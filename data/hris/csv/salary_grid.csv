@@ -1,0 +1,9 @@
+grade,min_salary,max_salary,status_label
+G1,22000,28000,Non-cadre
+G2,26000,34000,Non-cadre
+G3,32000,42000,Non-cadre
+G4,38000,52000,Non-cadre
+G5,46000,64000,Cadre
+G6,58000,80000,Cadre
+G7,74000,102000,Cadre
+G8,95000,160000,Cadre

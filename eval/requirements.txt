@@ -1,0 +1,4 @@
+# evaluate.py runs with the Python standard library only (Python >= 3.10).
+# Optional extras for better similarity metrics:
+rapidfuzz>=3.0
+sentence-transformers>=2.7

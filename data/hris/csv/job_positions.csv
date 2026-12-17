@@ -1,0 +1,40 @@
+position_id,title,job_family,grade,is_manager
+1,Directeur(rice) Général(e),Direction,G8,1
+2,Assistant(e) de Direction,Support fonctions,G2,0
+3,Directeur(rice) des Ressources Humaines,RH,G8,1
+4,HR Business Partner,RH,G5,0
+5,Chargé(e) RH,RH,G3,0
+6,Gestionnaire Paie,RH,G3,0
+7,Directeur(rice) Administratif(ve) et Financier(e),Finance,G8,1
+8,Comptable,Finance,G3,0
+9,Contrôleur(se) de Gestion,Finance,G4,0
+10,Directeur(rice) Technique (CTO),Ingénierie,G8,1
+11,Tech Lead,Ingénierie,G6,1
+12,Développeur(se) Senior,Ingénierie,G5,0
+13,Développeur(se) Confirmé(e),Ingénierie,G4,0
+14,Développeur(se) Junior,Ingénierie,G3,0
+15,Ingénieur(e) DevOps,Ingénierie,G5,0
+16,Responsable Data & IA,Data,G7,1
+17,Data Scientist,Data,G5,0
+18,Data Engineer,Data,G4,0
+19,ML Engineer,Data,G5,0
+20,RSSI,Sécurité,G7,1
+21,Analyste Sécurité,Sécurité,G4,0
+22,Délégué(e) à la Protection des Données (DPO),Sécurité,G6,0
+23,Responsable Qualité & Conformité HDS,Sécurité,G5,0
+24,Directeur(rice) Produit,Produit,G7,1
+25,Product Manager,Produit,G5,0
+26,Product Owner,Produit,G4,0
+27,UX Designer,Produit,G4,0
+28,Directeur(rice) Commercial(e),Commercial,G7,1
+29,Key Account Manager,Commercial,G5,0
+30,Commercial(e),Commercial,G4,0
+31,Responsable Support,Support,G5,1
+32,Technicien(ne) Support N2,Support,G3,0
+33,Technicien(ne) Support N1,Support,G2,0
+34,Directeur(rice) Juridique,Juridique,G7,1
+35,Juriste,Juridique,G4,0
+36,Stagiaire,Stage,G1,0
+37,Alternant(e),Alternance,G1,0
+38,Team Lead Support,Support,G4,1
+39,Sales Manager,Commercial,G6,1

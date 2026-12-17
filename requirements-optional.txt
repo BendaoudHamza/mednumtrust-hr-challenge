@@ -1,0 +1,8 @@
+# Heavier, optional tools. Install only what you need.
+docling>=2.0             # layout-aware PDF/HTML parsing with tables (downloads models)
+paddleocr>=2.7           # alternative OCR (needs paddlepaddle)
+easyocr>=1.7             # alternative OCR (PyTorch)
+ragas>=0.2               # RAG evaluation metrics
+langchain-text-splitters>=0.2   # HTMLHeaderTextSplitter, RecursiveCharacterTextSplitter
+llama-index-core>=0.11
+jupyterlab>=4.0

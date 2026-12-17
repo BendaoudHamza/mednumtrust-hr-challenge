@@ -1,0 +1,17 @@
+training_id,title,category,provider,duration_hours,cost_eur,mandatory
+1,Sensibilisation RGPD et données de santé,Conformité,MedNumTrust Academy,3,0,1
+2,Certification HDS - fondamentaux,Conformité,AFNOR Compétences,14,1450,0
+3,Cybersécurité : phishing et ingénierie sociale,Sécurité,MedNumTrust Academy,2,0,1
+4,ISO 27001 Lead Implementer,Sécurité,PECB,35,3200,0
+5,Python pour la data science,Data,DataLab Formation,21,1100,0
+6,LLM et RAG en production,Data,DataLab Formation,14,1600,0
+7,Kubernetes administrateur (CKA),Ingénierie,Linux Foundation,28,2400,0
+8,Management d'équipe - les essentiels,Management,Cegos,21,1900,0
+9,Entretien annuel : conduire et évaluer,Management,MedNumTrust Academy,4,0,0
+10,Prévention du harcèlement et des discriminations,Conformité,MedNumTrust Academy,2,0,1
+11,Négociation commerciale grands comptes,Commercial,Cegos,14,1500,0
+12,Anglais professionnel B2,Langues,Wall Street English,30,1200,0
+13,Gestes et postures / ergonomie du poste,Santé au travail,INRS Partenaire,3,250,0
+14,Sauveteur Secouriste du Travail (SST),Santé au travail,Croix-Rouge,14,320,0
+15,Accessibilité numérique RGAA,Produit,Access42,14,1300,0
+16,Support ITIL 4 Foundation,Support,Axelos Partner,21,1400,0

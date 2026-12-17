@@ -1,0 +1,11 @@
+department_id,code,name,cost_center,head_employee_id
+1,DG,Direction Générale,CC100,1
+2,RH,Ressources Humaines,CC110,5
+3,FIN,Finance,CC120,14
+4,ENG,Ingénierie Logicielle,CC200,24
+5,DATA,Data & IA,CC210,86
+6,SEC,Sécurité & Conformité,CC220,116
+7,PROD,Produit,CC230,132
+8,SALES,Commercial,CC300,150
+9,SUP,Support Client,CC310,178
+10,LEG,Juridique,CC130,212

@@ -1,0 +1,361 @@
+review_id,employee_id,review_year,reviewer_id,rating,objectives_met_pct,comments
+1,2,2023,1,3,64,Excellente implication sur le projet HDS.
+2,2,2024,1,3,76,"Très bonne année, objectifs dépassés."
+3,2,2025,1,4,78,"Très bonne année, objectifs dépassés."
+4,3,2025,1,3,76,Progression attendue sur l'autonomie.
+5,4,2023,1,3,72,
+6,4,2024,1,4,92,Montée en compétence rapide.
+7,4,2025,1,4,89,"Objectifs atteints, bonne collaboration."
+8,5,2023,1,2,59,Progression attendue sur l'autonomie.
+9,5,2024,1,3,59,"Objectifs atteints, bonne collaboration."
+10,5,2025,1,4,98,"Très bonne année, objectifs dépassés."
+11,6,2024,5,2,59,
+12,6,2025,5,3,81,Progression attendue sur l'autonomie.
+13,8,2023,5,5,110,"Résultats en deçà des attentes, plan d'accompagnement."
+14,8,2024,5,3,73,"Très bonne année, objectifs dépassés."
+15,8,2025,5,3,62,"Objectifs atteints, bonne collaboration."
+16,10,2024,5,2,51,
+17,10,2025,5,4,99,Excellente implication sur le projet HDS.
+18,11,2023,5,4,99,Progression attendue sur l'autonomie.
+19,11,2024,5,1,35,
+20,11,2025,5,2,38,"Résultats en deçà des attentes, plan d'accompagnement."
+21,13,2024,5,5,100,"Résultats en deçà des attentes, plan d'accompagnement."
+22,13,2025,5,3,72,
+23,14,2023,1,3,61,"Résultats en deçà des attentes, plan d'accompagnement."
+24,14,2024,1,4,99,Progression attendue sur l'autonomie.
+25,14,2025,1,2,51,"Très bonne année, objectifs dépassés."
+26,15,2023,14,3,71,"Très bonne année, objectifs dépassés."
+27,15,2024,14,3,76,Montée en compétence rapide.
+28,15,2025,14,3,70,
+29,20,2023,14,4,102,Montée en compétence rapide.
+30,20,2024,14,4,98,Progression attendue sur l'autonomie.
+31,20,2025,14,3,56,Montée en compétence rapide.
+32,21,2024,14,4,100,Excellente implication sur le projet HDS.
+33,21,2025,14,2,57,Excellente implication sur le projet HDS.
+34,23,2023,14,3,61,Montée en compétence rapide.
+35,23,2024,14,2,47,Progression attendue sur l'autonomie.
+36,23,2025,14,4,96,Montée en compétence rapide.
+37,24,2023,1,4,102,"Objectifs atteints, bonne collaboration."
+38,24,2024,1,3,58,
+39,24,2025,1,3,69,"Objectifs atteints, bonne collaboration."
+40,25,2024,24,3,70,Montée en compétence rapide.
+41,25,2025,24,3,76,Excellente implication sur le projet HDS.
+42,27,2023,24,4,93,Montée en compétence rapide.
+43,27,2024,24,3,63,"Objectifs atteints, bonne collaboration."
+44,27,2025,24,3,59,"Résultats en deçà des attentes, plan d'accompagnement."
+45,28,2023,24,3,57,"Objectifs atteints, bonne collaboration."
+46,28,2024,24,3,56,Excellente implication sur le projet HDS.
+47,28,2025,24,2,48,
+48,29,2023,24,2,47,Montée en compétence rapide.
+49,29,2024,24,3,62,Progression attendue sur l'autonomie.
+50,29,2025,24,4,86,"Objectifs atteints, bonne collaboration."
+51,35,2023,25,3,60,Montée en compétence rapide.
+52,35,2024,25,5,115,"Résultats en deçà des attentes, plan d'accompagnement."
+53,35,2025,25,4,94,Montée en compétence rapide.
+54,36,2023,29,2,34,"Très bonne année, objectifs dépassés."
+55,36,2024,29,3,68,
+56,36,2025,29,3,71,
+57,37,2023,25,4,78,Excellente implication sur le projet HDS.
+58,37,2024,25,4,98,Excellente implication sur le projet HDS.
+59,37,2025,25,4,86,Progression attendue sur l'autonomie.
+60,41,2023,27,3,58,
+61,41,2024,27,3,77,Progression attendue sur l'autonomie.
+62,41,2025,27,2,49,"Très bonne année, objectifs dépassés."
+63,42,2025,26,3,62,Progression attendue sur l'autonomie.
+64,43,2023,28,4,83,"Résultats en deçà des attentes, plan d'accompagnement."
+65,43,2024,28,5,106,"Résultats en deçà des attentes, plan d'accompagnement."
+66,43,2025,28,3,70,"Très bonne année, objectifs dépassés."
+67,45,2023,27,5,125,Montée en compétence rapide.
+68,45,2024,27,3,67,Montée en compétence rapide.
+69,45,2025,27,2,34,Montée en compétence rapide.
+70,47,2023,26,3,70,"Très bonne année, objectifs dépassés."
+71,47,2024,26,3,61,"Résultats en deçà des attentes, plan d'accompagnement."
+72,47,2025,26,2,41,"Très bonne année, objectifs dépassés."
+73,49,2023,28,4,90,Progression attendue sur l'autonomie.
+74,49,2024,28,3,66,Montée en compétence rapide.
+75,49,2025,28,4,84,"Objectifs atteints, bonne collaboration."
+76,51,2023,28,2,59,Montée en compétence rapide.
+77,51,2024,28,4,80,Excellente implication sur le projet HDS.
+78,51,2025,28,3,70,"Objectifs atteints, bonne collaboration."
+79,54,2023,28,3,57,"Objectifs atteints, bonne collaboration."
+80,54,2024,28,3,62,"Très bonne année, objectifs dépassés."
+81,54,2025,28,5,109,"Résultats en deçà des attentes, plan d'accompagnement."
+82,56,2023,25,4,99,"Objectifs atteints, bonne collaboration."
+83,56,2024,25,3,56,
+84,56,2025,25,4,91,"Résultats en deçà des attentes, plan d'accompagnement."
+85,57,2023,24,4,82,Progression attendue sur l'autonomie.
+86,57,2024,24,3,76,Progression attendue sur l'autonomie.
+87,57,2025,24,4,101,"Objectifs atteints, bonne collaboration."
+88,58,2023,25,4,89,"Objectifs atteints, bonne collaboration."
+89,58,2024,25,2,35,
+90,58,2025,25,3,67,
+91,59,2025,29,3,61,"Résultats en deçà des attentes, plan d'accompagnement."
+92,63,2023,26,4,84,Montée en compétence rapide.
+93,63,2024,26,3,59,Montée en compétence rapide.
+94,63,2025,26,4,83,Progression attendue sur l'autonomie.
+95,67,2023,29,4,97,"Objectifs atteints, bonne collaboration."
+96,67,2024,29,4,83,Montée en compétence rapide.
+97,67,2025,29,5,120,"Très bonne année, objectifs dépassés."
+98,69,2023,26,3,77,Montée en compétence rapide.
+99,69,2024,26,3,75,Excellente implication sur le projet HDS.
+100,69,2025,26,2,52,Progression attendue sur l'autonomie.
+101,71,2023,26,3,81,Progression attendue sur l'autonomie.
+102,71,2024,26,3,56,"Très bonne année, objectifs dépassés."
+103,71,2025,26,3,67,Excellente implication sur le projet HDS.
+104,72,2023,25,3,70,Montée en compétence rapide.
+105,72,2024,25,4,90,Progression attendue sur l'autonomie.
+106,72,2025,25,4,91,"Objectifs atteints, bonne collaboration."
+107,73,2023,26,3,61,Progression attendue sur l'autonomie.
+108,73,2024,26,4,80,"Objectifs atteints, bonne collaboration."
+109,73,2025,26,4,81,Montée en compétence rapide.
+110,75,2023,24,4,93,"Très bonne année, objectifs dépassés."
+111,75,2024,24,3,79,Progression attendue sur l'autonomie.
+112,75,2025,24,3,81,Excellente implication sur le projet HDS.
+113,76,2023,25,5,109,
+114,76,2024,25,4,85,
+115,76,2025,25,3,56,Montée en compétence rapide.
+116,78,2023,26,3,64,Excellente implication sur le projet HDS.
+117,78,2024,26,3,60,"Résultats en deçà des attentes, plan d'accompagnement."
+118,78,2025,26,4,96,
+119,79,2023,24,5,123,"Objectifs atteints, bonne collaboration."
+120,79,2024,24,4,87,
+121,79,2025,24,5,118,Progression attendue sur l'autonomie.
+122,82,2023,24,5,112,"Objectifs atteints, bonne collaboration."
+123,82,2024,24,4,84,"Objectifs atteints, bonne collaboration."
+124,82,2025,24,3,68,Excellente implication sur le projet HDS.
+125,83,2023,24,3,56,Montée en compétence rapide.
+126,83,2024,24,3,72,"Résultats en deçà des attentes, plan d'accompagnement."
+127,83,2025,24,2,37,Excellente implication sur le projet HDS.
+128,84,2025,24,4,86,Montée en compétence rapide.
+129,85,2023,29,3,64,Montée en compétence rapide.
+130,85,2024,29,2,48,
+131,85,2025,29,3,81,Excellente implication sur le projet HDS.
+132,86,2023,1,3,76,Progression attendue sur l'autonomie.
+133,86,2024,1,3,60,"Très bonne année, objectifs dépassés."
+134,86,2025,1,3,78,"Très bonne année, objectifs dépassés."
+135,87,2023,86,2,47,"Résultats en deçà des attentes, plan d'accompagnement."
+136,87,2024,86,5,116,"Résultats en deçà des attentes, plan d'accompagnement."
+137,87,2025,86,4,89,Montée en compétence rapide.
+138,88,2023,86,4,93,Excellente implication sur le projet HDS.
+139,88,2024,86,3,76,"Objectifs atteints, bonne collaboration."
+140,88,2025,86,5,120,Montée en compétence rapide.
+141,89,2023,86,3,61,"Objectifs atteints, bonne collaboration."
+142,89,2024,86,4,94,Progression attendue sur l'autonomie.
+143,89,2025,86,3,64,
+144,90,2023,86,3,77,
+145,90,2024,86,3,56,Progression attendue sur l'autonomie.
+146,90,2025,86,5,118,Excellente implication sur le projet HDS.
+147,94,2023,86,3,69,Montée en compétence rapide.
+148,94,2024,86,5,100,"Objectifs atteints, bonne collaboration."
+149,94,2025,86,4,80,Montée en compétence rapide.
+150,95,2023,86,3,64,"Objectifs atteints, bonne collaboration."
+151,95,2024,86,4,93,Montée en compétence rapide.
+152,95,2025,86,4,92,"Objectifs atteints, bonne collaboration."
+153,96,2023,86,1,30,"Objectifs atteints, bonne collaboration."
+154,96,2024,86,4,85,"Objectifs atteints, bonne collaboration."
+155,96,2025,86,4,92,"Résultats en deçà des attentes, plan d'accompagnement."
+156,99,2025,86,3,66,
+157,100,2023,86,5,125,
+158,100,2024,86,3,60,"Objectifs atteints, bonne collaboration."
+159,100,2025,86,3,72,"Très bonne année, objectifs dépassés."
+160,102,2023,86,4,81,"Résultats en deçà des attentes, plan d'accompagnement."
+161,102,2024,86,3,80,"Très bonne année, objectifs dépassés."
+162,102,2025,86,3,73,"Résultats en deçà des attentes, plan d'accompagnement."
+163,105,2025,86,2,55,Montée en compétence rapide.
+164,107,2024,86,3,77,
+165,107,2025,86,1,30,Progression attendue sur l'autonomie.
+166,108,2023,86,3,68,Progression attendue sur l'autonomie.
+167,108,2024,86,3,60,
+168,108,2025,86,4,80,Montée en compétence rapide.
+169,109,2023,86,3,73,"Très bonne année, objectifs dépassés."
+170,109,2024,86,4,82,"Résultats en deçà des attentes, plan d'accompagnement."
+171,109,2025,86,4,79,Montée en compétence rapide.
+172,110,2023,86,3,57,Montée en compétence rapide.
+173,110,2024,86,5,100,"Très bonne année, objectifs dépassés."
+174,110,2025,86,5,111,Excellente implication sur le projet HDS.
+175,111,2023,86,3,76,"Très bonne année, objectifs dépassés."
+176,111,2024,86,4,95,Montée en compétence rapide.
+177,111,2025,86,3,81,Montée en compétence rapide.
+178,113,2023,86,2,40,"Résultats en deçà des attentes, plan d'accompagnement."
+179,113,2024,86,3,56,"Résultats en deçà des attentes, plan d'accompagnement."
+180,113,2025,86,3,67,Excellente implication sur le projet HDS.
+181,114,2023,86,3,72,Progression attendue sur l'autonomie.
+182,114,2024,86,5,106,
+183,114,2025,86,3,72,Excellente implication sur le projet HDS.
+184,115,2023,86,3,80,Progression attendue sur l'autonomie.
+185,115,2024,86,4,102,Progression attendue sur l'autonomie.
+186,115,2025,86,4,89,Progression attendue sur l'autonomie.
+187,116,2023,1,1,30,
+188,116,2024,1,4,102,"Objectifs atteints, bonne collaboration."
+189,116,2025,1,3,61,"Objectifs atteints, bonne collaboration."
+190,117,2023,116,3,56,"Très bonne année, objectifs dépassés."
+191,117,2024,116,3,56,"Résultats en deçà des attentes, plan d'accompagnement."
+192,117,2025,116,3,61,Excellente implication sur le projet HDS.
+193,118,2023,116,3,57,Excellente implication sur le projet HDS.
+194,118,2024,116,4,79,"Résultats en deçà des attentes, plan d'accompagnement."
+195,118,2025,116,3,79,Excellente implication sur le projet HDS.
+196,119,2023,116,3,77,"Objectifs atteints, bonne collaboration."
+197,119,2024,116,4,93,"Objectifs atteints, bonne collaboration."
+198,119,2025,116,3,80,Excellente implication sur le projet HDS.
+199,120,2023,116,5,104,
+200,120,2024,116,2,41,
+201,120,2025,116,3,61,"Très bonne année, objectifs dépassés."
+202,122,2023,116,3,60,
+203,122,2024,116,3,60,Excellente implication sur le projet HDS.
+204,122,2025,116,3,65,
+205,125,2023,116,1,30,Montée en compétence rapide.
+206,125,2024,116,4,86,
+207,125,2025,116,3,64,Excellente implication sur le projet HDS.
+208,127,2023,116,4,92,Progression attendue sur l'autonomie.
+209,127,2024,116,3,81,Progression attendue sur l'autonomie.
+210,127,2025,116,3,56,"Résultats en deçà des attentes, plan d'accompagnement."
+211,130,2025,116,4,92,Excellente implication sur le projet HDS.
+212,132,2023,1,4,100,Excellente implication sur le projet HDS.
+213,132,2024,1,4,88,
+214,132,2025,1,3,56,"Objectifs atteints, bonne collaboration."
+215,133,2023,132,2,40,"Objectifs atteints, bonne collaboration."
+216,133,2024,132,4,88,Excellente implication sur le projet HDS.
+217,133,2025,132,4,101,
+218,138,2023,132,4,97,
+219,138,2024,132,3,75,"Objectifs atteints, bonne collaboration."
+220,138,2025,132,3,63,Progression attendue sur l'autonomie.
+221,141,2023,132,4,92,Excellente implication sur le projet HDS.
+222,141,2024,132,3,69,"Objectifs atteints, bonne collaboration."
+223,141,2025,132,4,79,
+224,142,2023,132,3,62,"Objectifs atteints, bonne collaboration."
+225,142,2024,132,3,70,"Très bonne année, objectifs dépassés."
+226,142,2025,132,4,87,"Très bonne année, objectifs dépassés."
+227,144,2024,132,4,93,
+228,144,2025,132,3,61,"Résultats en deçà des attentes, plan d'accompagnement."
+229,145,2023,132,1,34,Progression attendue sur l'autonomie.
+230,145,2024,132,3,62,Progression attendue sur l'autonomie.
+231,145,2025,132,3,59,Excellente implication sur le projet HDS.
+232,146,2023,132,3,76,Montée en compétence rapide.
+233,146,2024,132,3,76,Progression attendue sur l'autonomie.
+234,146,2025,132,3,61,"Très bonne année, objectifs dépassés."
+235,147,2023,132,3,60,"Très bonne année, objectifs dépassés."
+236,147,2024,132,3,58,
+237,147,2025,132,2,40,
+238,150,2023,1,3,56,
+239,150,2024,1,3,74,Excellente implication sur le projet HDS.
+240,150,2025,1,5,123,"Objectifs atteints, bonne collaboration."
+241,151,2023,150,5,102,Montée en compétence rapide.
+242,151,2024,150,2,41,"Très bonne année, objectifs dépassés."
+243,151,2025,150,3,67,"Très bonne année, objectifs dépassés."
+244,152,2023,150,4,97,"Très bonne année, objectifs dépassés."
+245,152,2024,150,5,109,
+246,152,2025,150,4,97,Progression attendue sur l'autonomie.
+247,153,2023,150,3,69,
+248,153,2024,150,4,103,Montée en compétence rapide.
+249,153,2025,150,3,76,"Très bonne année, objectifs dépassés."
+250,155,2023,150,4,83,
+251,155,2024,150,3,56,Montée en compétence rapide.
+252,155,2025,150,3,61,"Très bonne année, objectifs dépassés."
+253,156,2023,151,3,78,"Objectifs atteints, bonne collaboration."
+254,156,2024,151,4,90,"Objectifs atteints, bonne collaboration."
+255,156,2025,151,4,83,"Très bonne année, objectifs dépassés."
+256,157,2025,151,4,78,"Très bonne année, objectifs dépassés."
+257,159,2023,152,4,90,"Très bonne année, objectifs dépassés."
+258,159,2024,152,2,47,"Objectifs atteints, bonne collaboration."
+259,159,2025,152,4,97,Progression attendue sur l'autonomie.
+260,160,2023,152,4,85,Montée en compétence rapide.
+261,160,2024,152,4,94,"Résultats en deçà des attentes, plan d'accompagnement."
+262,160,2025,152,3,73,Excellente implication sur le projet HDS.
+263,163,2023,151,3,72,"Résultats en deçà des attentes, plan d'accompagnement."
+264,163,2024,151,4,80,Progression attendue sur l'autonomie.
+265,163,2025,151,5,109,"Objectifs atteints, bonne collaboration."
+266,165,2024,152,4,86,Excellente implication sur le projet HDS.
+267,165,2025,152,4,87,Progression attendue sur l'autonomie.
+268,168,2023,150,4,78,Excellente implication sur le projet HDS.
+269,168,2024,150,3,61,Progression attendue sur l'autonomie.
+270,168,2025,150,5,115,"Très bonne année, objectifs dépassés."
+271,169,2024,152,4,92,"Objectifs atteints, bonne collaboration."
+272,169,2025,152,3,80,Progression attendue sur l'autonomie.
+273,170,2023,152,4,82,"Résultats en deçà des attentes, plan d'accompagnement."
+274,170,2024,152,5,121,"Résultats en deçà des attentes, plan d'accompagnement."
+275,170,2025,152,4,93,
+276,171,2023,151,1,30,"Objectifs atteints, bonne collaboration."
+277,171,2024,151,4,80,Progression attendue sur l'autonomie.
+278,171,2025,151,1,31,"Résultats en deçà des attentes, plan d'accompagnement."
+279,172,2023,152,4,95,"Très bonne année, objectifs dépassés."
+280,172,2024,152,4,103,"Très bonne année, objectifs dépassés."
+281,172,2025,152,4,85,Progression attendue sur l'autonomie.
+282,173,2023,152,3,61,Progression attendue sur l'autonomie.
+283,173,2024,152,2,51,
+284,178,2023,1,3,78,"Très bonne année, objectifs dépassés."
+285,178,2024,1,4,95,"Très bonne année, objectifs dépassés."
+286,178,2025,1,3,60,Montée en compétence rapide.
+287,179,2023,178,4,79,Montée en compétence rapide.
+288,179,2024,178,3,67,"Objectifs atteints, bonne collaboration."
+289,179,2025,178,4,98,Montée en compétence rapide.
+290,180,2024,178,3,67,Montée en compétence rapide.
+291,180,2025,178,4,102,"Objectifs atteints, bonne collaboration."
+292,181,2023,180,4,90,Progression attendue sur l'autonomie.
+293,181,2024,180,4,80,"Très bonne année, objectifs dépassés."
+294,181,2025,180,2,54,"Très bonne année, objectifs dépassés."
+295,182,2024,180,3,68,"Très bonne année, objectifs dépassés."
+296,182,2025,180,4,78,Progression attendue sur l'autonomie.
+297,185,2023,180,4,87,Progression attendue sur l'autonomie.
+298,185,2024,180,3,74,"Très bonne année, objectifs dépassés."
+299,185,2025,180,4,86,"Objectifs atteints, bonne collaboration."
+300,186,2023,180,4,88,"Très bonne année, objectifs dépassés."
+301,186,2024,180,4,103,"Très bonne année, objectifs dépassés."
+302,186,2025,180,3,58,"Objectifs atteints, bonne collaboration."
+303,187,2023,180,3,73,"Objectifs atteints, bonne collaboration."
+304,187,2024,180,1,35,Montée en compétence rapide.
+305,187,2025,180,5,119,"Résultats en deçà des attentes, plan d'accompagnement."
+306,188,2023,180,3,76,
+307,188,2024,180,5,100,Excellente implication sur le projet HDS.
+308,188,2025,180,3,68,"Résultats en deçà des attentes, plan d'accompagnement."
+309,190,2023,180,3,81,"Objectifs atteints, bonne collaboration."
+310,190,2024,180,4,94,"Résultats en deçà des attentes, plan d'accompagnement."
+311,190,2025,180,3,73,"Très bonne année, objectifs dépassés."
+312,191,2023,179,5,107,"Résultats en deçà des attentes, plan d'accompagnement."
+313,193,2023,179,3,71,"Très bonne année, objectifs dépassés."
+314,193,2024,179,4,90,Montée en compétence rapide.
+315,193,2025,179,4,99,"Objectifs atteints, bonne collaboration."
+316,195,2025,179,3,69,"Objectifs atteints, bonne collaboration."
+317,197,2023,179,4,88,"Objectifs atteints, bonne collaboration."
+318,197,2024,179,5,107,Montée en compétence rapide.
+319,197,2025,179,3,56,"Très bonne année, objectifs dépassés."
+320,198,2023,179,4,85,
+321,198,2024,179,5,121,"Très bonne année, objectifs dépassés."
+322,198,2025,179,3,68,Montée en compétence rapide.
+323,200,2023,178,5,103,Excellente implication sur le projet HDS.
+324,200,2024,178,5,118,"Très bonne année, objectifs dépassés."
+325,200,2025,178,2,54,Excellente implication sur le projet HDS.
+326,202,2023,180,2,40,Montée en compétence rapide.
+327,202,2024,180,3,65,Excellente implication sur le projet HDS.
+328,202,2025,180,4,80,Progression attendue sur l'autonomie.
+329,203,2023,180,3,59,"Objectifs atteints, bonne collaboration."
+330,203,2024,180,2,39,Excellente implication sur le projet HDS.
+331,203,2025,180,3,56,
+332,204,2023,178,2,59,"Très bonne année, objectifs dépassés."
+333,204,2024,178,3,81,
+334,204,2025,178,4,98,"Très bonne année, objectifs dépassés."
+335,205,2023,180,3,67,"Très bonne année, objectifs dépassés."
+336,205,2024,180,3,67,Montée en compétence rapide.
+337,205,2025,180,3,59,Excellente implication sur le projet HDS.
+338,206,2024,180,3,67,"Objectifs atteints, bonne collaboration."
+339,206,2025,180,3,66,Progression attendue sur l'autonomie.
+340,208,2023,180,4,79,"Objectifs atteints, bonne collaboration."
+341,208,2024,180,3,63,"Résultats en deçà des attentes, plan d'accompagnement."
+342,208,2025,180,5,112,"Objectifs atteints, bonne collaboration."
+343,209,2023,178,3,71,
+344,209,2024,178,3,71,Progression attendue sur l'autonomie.
+345,209,2025,178,4,84,Montée en compétence rapide.
+346,212,2023,1,4,98,
+347,212,2024,1,3,80,
+348,212,2025,1,3,80,
+349,214,2023,212,4,87,"Résultats en deçà des attentes, plan d'accompagnement."
+350,214,2024,212,4,87,"Très bonne année, objectifs dépassés."
+351,214,2025,212,3,62,Excellente implication sur le projet HDS.
+352,215,2023,212,3,70,"Résultats en deçà des attentes, plan d'accompagnement."
+353,215,2024,212,4,83,"Très bonne année, objectifs dépassés."
+354,215,2025,212,3,59,
+355,216,2023,212,5,119,"Résultats en deçà des attentes, plan d'accompagnement."
+356,216,2024,212,3,70,
+357,216,2025,212,3,78,"Résultats en deçà des attentes, plan d'accompagnement."
+358,217,2023,212,3,64,
+359,217,2024,212,4,96,"Résultats en deçà des attentes, plan d'accompagnement."
+360,217,2025,212,4,97,Excellente implication sur le projet HDS.

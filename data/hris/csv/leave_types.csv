@@ -1,0 +1,8 @@
+leave_type_code,label,paid
+CP,Congés payés,1
+RTT,Réduction du temps de travail,1
+MAL,Arrêt maladie,1
+MAT,Congé maternité,1
+PAT,Congé paternité et d'accueil de l'enfant,1
+SS,Congé sans solde,0
+FAM,Congé pour événement familial,1

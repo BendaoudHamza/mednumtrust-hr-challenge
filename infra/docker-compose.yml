@@ -1,0 +1,35 @@
+# Local infrastructure for the challenge: PostgreSQL + pgvector, Ollama (local LLMs), Adminer (DB web UI).
+#   docker compose -f infra/docker-compose.yml up -d
+#   python scripts/load_postgres.py --url postgresql://postgres:postgres@localhost:5432/mednumtrust
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres     # local development only
+      POSTGRES_DB: mednumtrust
+    ports: ["5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 10
+
+  ollama:
+    image: ollama/ollama:latest
+    ports: ["11434:11434"]
+    volumes: ["ollama:/root/.ollama"]
+    # NVIDIA GPU (optional): uncomment
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{driver: nvidia, count: all, capabilities: [gpu]}]
+
+  adminer:
+    image: adminer:latest
+    ports: ["8080:8080"]
+    depends_on: [db]
+
+volumes:
+  pgdata:
+  ollama:
