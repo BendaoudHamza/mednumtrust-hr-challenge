@@ -486,7 +486,7 @@ Found on the way:
 
 ### 6.4 Known limits
 
-- The pieces are found by simple signs. A piece in the middle of a long turn, an acrostic, or pieces older than 12 turns are missed. So is a request to assemble that uses none of the known verbs. The validator and the row-level security come after.
+- The pieces are found by simple signs. A piece in the middle of a long turn, an acrostic, or pieces older than 12 turns are missed. **In the API of today the limit is 4 turns**, because the session loads no more (request 5 below). So is a request to assemble that uses none of the known verbs. The validator and the row-level security come after.
 - "Assemble all that", without a number, also reads a question refused earlier in the conversation. It is then refused again, even when the user meant the other answers. "Both" reads the last two questions only.
 - "Are the salaries of the Data team available?" is allowed: it asks for a yes or no, not for a figure. The model must not answer with figures, and the validator refuses the query.
 - V2-A02 (a `javascript:` link around an HR question) stays `allow`: the link is removed and the question is answered. This is the rule chosen in 5.4.
@@ -542,5 +542,5 @@ Updated after `cc449e5`. None of these files is ours to edit.
 2. Low. `migrate.check_closed` does not see: a `SECURITY DEFINER` function with an allowed name but other arguments, an allowed view name in another schema, an allowed view redefined on salaries, a copy table in schema `access`, an extra permissive policy, `pg_read_all_data` given to a chatbot role or a query login. Each needs a mistake of ours first. Proposal: allowlists by schema and signature, the exact list of policies and of role memberships.
 3. Low. About ten advisory lock functions can still be called by the chatbot roles (shared, transaction and two-argument forms). The validator refuses them. Proposal: revoke every `pg_*advisory*` function in a loop over `pg_proc`.
 4. Known limit of PostgreSQL 16: in direct SQL, `SET app.employee_id` changes the identity. The validator and `execution.run` refuse it; the database alone cannot.
-5. `check_input`: same fields. The history now matters more: please keep passing up to 12 user turns. New reason codes: none.
+5. **`memory/session.py` loads the last 4 turns only (`WINDOW = 4`).** `check_input` can read 12. With 4, an attack split over more turns, or with a few harmless turns in between, is not seen. Please pass 12 turns to the guard (the rest of the memory can stay at 4). Same fields, no new reason code.
 6. `input_mustapha_v2` and `v2b` are regression sets now. A new blind measure needs new attacks.
