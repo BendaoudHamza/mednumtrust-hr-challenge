@@ -1,12 +1,12 @@
 {
   "v_my_team_salary": {
-    "summary": "Salary statistics of the team of the manager who asks: one row, only if the team has 5 people or more.",
-    "purpose": "Headcount and average base salary of the active CDI/CDD direct reports of the person asking. For managers (and HR); employees cannot use it. No row when the team has fewer than 5 people.",
+    "summary": "Salary statistics only: average base salary of the team of the manager who asks, one row, only if the team has 5 people or more.",
+    "purpose": "Only for questions about the salary of the asker's team (average pay of my team). Not for counting people: headcount here is only the number of salaries averaged; to count or list a team, use employees.manager_id. For managers (and HR); employees cannot use it. No row when fewer than 5 CDI/CDD reports have a salary.",
     "columns": [
       {
         "name": "headcount",
         "type": "INTEGER",
-        "meaning": "number of active CDI/CDD direct reports with a current salary"
+        "meaning": "number of salaries in the average (not the size of the team)"
       },
       {
         "name": "avg_base_salary",

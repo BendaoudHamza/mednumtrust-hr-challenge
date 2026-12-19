@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 
 import nl2sql
 import rag
+from rag import corroborate
 from api import safety
 from api.contract import ChatRequest, Retrieved, Source, SqlResult
 from core.config import GENERATION_MODEL, REFERENCE_DATE
@@ -109,6 +110,14 @@ def _from_database(question, user, lang, answer_lang, style, result):
     return out["status"]
 
 
+def _corroborate(question, user, result):
+    """A figure of a reference table (salary grid...) also cites the current document that states it (rag/corroborate.py)."""
+    source, debug = corroborate.source_for(question, user["role"], result.sql, result.sql_result.rows)
+    result.debug["corroborate"] = debug
+    if source:
+        result.sources = [*result.sources, Source(**source)]
+
+
 def _preference(message, user, lang, stored):
     """-> (result or None, message to continue with, preferences of this turn, sentence to put before the answer)."""
     wish = prefs.detect(message)
@@ -194,7 +203,8 @@ def answer(req: ChatRequest) -> Result:
     memory["entities"] = session.entities(question)
     try:
         if way["route"] == "sql":
-            _from_database(question, user, way["lang"], answer_lang, style, result)
+            if _from_database(question, user, way["lang"], answer_lang, style, result) == "ok" and result.sql_result:
+                _corroborate(question, user, result)
         elif way["route"] == "hybrid":
             # The person's data from the database, then the rule from the documents applied to it.
             need, label = rules.NEEDS[way["need"]][way["lang"] == "en"], rules.NEEDS[way["need"]][2 + english]

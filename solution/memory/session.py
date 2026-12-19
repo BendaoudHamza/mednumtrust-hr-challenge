@@ -146,7 +146,9 @@ LINKING_WORDS = set("quel quelle quels quelles combien pour dans avec what which
 # Words of a follow-up that point to the previous question, or only ask: the rewriting replaces them.
 POINTERS = set("celui celle ceux celles leur leurs elle elles cela meme question same thing pareil idem maintenant plutot aussi also about then "
                "puis they them their theirs that those this donne montre affiche give show split repartition breakdown detail detaille where "
-               "whom quoi alors sinon merci please".split())
+               "whom quoi alors sinon merci please "
+               # "d'entre eux", "parmi elles", "among them": the group of the previous question, replaced by its words
+               "entre parmi among lesquels lesquelles".split())
 
 
 JOIN = re.compile(r"\b(et|and) (le|la|les|l|pour|en|son|sa|ses|combien|quel\w*|the|for|in|his|her|how|what)\b")

@@ -276,7 +276,7 @@
     "Join only the tables that the question needs: a useless join duplicates rows.",
     "Division: multiply by 100.0 for a percentage and round it to 1 decimal. Round average salaries to 0 decimals, other averages to 1.",
     "Prefer one flat SELECT with joins. Use WITH only when an aggregate of an aggregate is needed, and then select only columns that the WITH part returns.",
-    "Ages: v_age_by_department and v_age_by_site give the average age per group (NULL when the group is too small). A manager's team average salary: v_my_team_salary (one row; no row when the team has fewer than 5 people)."
+    "Ages: v_age_by_department and v_age_by_site give the average age per group (NULL when the group is too small). A manager's team average SALARY only: v_my_team_salary (one row; no row when fewer than 5 people). Counting or listing a team never uses v_my_team_salary."
   ],
   "glossary": {
     "salaire": "salary",
@@ -471,18 +471,25 @@
     },
     {
       "triggers": [
+        "band",
+        "fourchette",
         "grade",
         "grades",
-        "minimum",
-        "maximum",
         "grille",
-        "band"
+        "maximum",
+        "maximum+grade",
+        "minimum",
+        "minimum+grade",
+        "pay band",
+        "plafond+grade",
+        "salary band",
+        "salary range"
       ],
       "unless": [
         "cadre",
         "cadres"
       ],
-      "text": "The band (min, max) of a grade is in salary_grid alone. Only a question about people also needs: ",
+      "text": "A grade's minimum, maximum or range ('salaire maximum du grade G7', 'fourchette', 'salary band') is the published band in salary_grid alone, never the salaries table: SELECT min_salary, max_salary FROM salary_grid WHERE grade = '...'. Real salaries only when the question is about people (who earns, the best paid, the average of a group). A question about people of a grade also needs: ",
       "pattern": "JOIN job_positions p ON p.position_id = e.position_id JOIN salary_grid g ON g.grade = p.grade"
     },
     {

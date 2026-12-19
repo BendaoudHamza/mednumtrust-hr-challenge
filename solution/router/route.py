@@ -67,8 +67,9 @@ def _rules(text):
     need = rules.hybrid_need(text)
     if need:
         return "hybrid", f"own data needed: {need}", need
+    # A rule, a procedure or a right has no period: only counts do ("combien d'arrêts maladie ?").
     if rules.NEEDS_PERIOD.search(text) and not rules.PERIOD.search(text) and not rules.FIRST_PERSON.search(text) \
-            and not rules.NO_PERIOD_NEEDED.search(text):
+            and not rules.NO_PERIOD_NEEDED.search(text) and not rules.DOCUMENT.search(text):
         return "clarify", "which_period", None
     if rules.PEOPLE_BY_MODE.search(text) and not rules.FIRST_PERSON.search(re.sub(r"\b(mon equipe|my team)\b", "", text)):
         return "sql", "people by work mode", None

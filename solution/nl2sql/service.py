@@ -22,6 +22,24 @@ FIRST_PERSON = re.compile(r"\b(mon|ma|mes|moi|je|j'|my|me|i)\b", re.I)
 TEAM = re.compile(r"\b(équipe|equipe|team|collaborateurs|collègues|collegues|subordonnés|subordonnes|reports|n-1)\b", re.I)
 
 
+# Words that ask for the HR-only columns themselves: then a refusal is the right answer, not a correction.
+ASKS_STATUS = re.compile(r"\b(statut|status|motifs?|reason|en cong[ée] longue? dur[ée]e|on leave|licenci\w*|d[ée]mission\w*)\b", re.I)
+
+
+def _hr_column_by_mistake(sql, question, user):
+    """"Active" written with employees.status (rule R1 names both) by someone who may not read it: worth a correction."""
+    if user["role"] == "hr_admin" or ASKS_STATUS.search(question):
+        return None
+    try:
+        found = execution._hr_columns(execution._parse(sql))
+    except Exception:
+        return None
+    if "status" in found:
+        return ("employees.status is not readable for this user: an active employee is employees.termination_date IS NULL; "
+                "do not use employees.status")
+    return None
+
+
 def _vocabulary(kb):
     if "vocabulary" not in kb:
         kb["vocabulary"] = fold(json.dumps([kb["docs"], kb["rules"], kb["domain"]], ensure_ascii=False, default=str))
@@ -90,7 +108,8 @@ def answer(question, user, lang=None, context=None, *, exclude=(), model=None, a
             return finish(safety.refusal_message("restricted_data", answer_lang), "refused")
 
         sql = checks.repair_aliases(checks.freeze_clock(sql), columns)
-        problem = checks.style_problem(sql) or checks.invented_filter(sql, question, *links.hints, *learned)
+        problem = checks.style_problem(sql) or checks.invented_filter(sql, question, *links.hints, *learned) \
+            or _hr_column_by_mistake(sql, question, user)
         # Our own checks are always "sql": a mistake of the model, worth a correction.
         verdict = {"ok": False, "reason": problem, "category": "sql"} if problem else safety.validate_sql(sql, user)
         step["decision"] = "valid" if verdict["ok"] else f"rejected ({verdict['category']}): {verdict['reason']}"

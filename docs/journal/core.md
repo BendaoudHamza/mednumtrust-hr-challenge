@@ -684,3 +684,48 @@ digits or more, strings over 12 characters) searched in `solution/` outside the 
   generic numbers (timeouts, limits) and domain words (department names, "délégué à la protection des données").
 - **Tuned on dev, said plainly:** TOP_K 8 for documents came from DOC-008 (step 4b). No runtime branch is keyed on a dev
   item or its wording.
+
+## Step 3b: query understanding (2026-12-19)
+Each change fixes a class of mistakes, found by reading failures; none is keyed on an evaluation item or its wording.
+The classes came partly from an evaluation set kept outside the repository (never committed, nor its results).
+
+| Class | Change |
+|---|---|
+| A figure of the database that a document also states had no citation (OVR-001: a grade's band) | `rag/corroborate.py`: after a SQL answer on a reference table (salary grid, leave types, trainings, positions), the current documents are searched with the question; a passage is cited only if it states **every** figure of the answer, never an archived one or one not yet in force. Personal tables are never corroborated. The snippet is the table row holding the figures |
+| "Salaire maximum du grade G7" read as real salaries (refused for an employee) | The grade pattern says a grade's minimum, maximum or range is the published band in `salary_grid`; real salaries only for questions about people |
+| "Combien de personnes dans mon équipe" went to the team salary view (its `headcount` column) | `v_my_team_salary` is described as salary only, its headcount as "number of salaries averaged"; a schema note says a team is counted with `employees.manager_id` |
+| A non-HR query wrote "active" with `employees.status` (rule R1 names both), and was refused | One correction instead: "active = termination_date IS NULL". Not when the question really asks for a status or a reason: then the refusal stays |
+| A long style wish ("Sois très bref dans tes réponses, s'il te plaît") was taken as a one-time wish with a question | A wish is one-time only when a question word is really there ("Answer in English how many…"); otherwise it is stored |
+| "Quelle est la procédure en cas d'arrêt maladie ?" was asked for a period | A rule, a procedure or a right never needs a period: the period question stays for counts only |
+| "Et combien d'entre eux… ?" rewritten correctly was rejected ("loses a word of the user") and the two questions were joined | "entre", "parmi", "among", "lesquels" are pointer words: the rewriting replaces them by the group they point to |
+
+### Problem met: one rule line in the rewriting prompt broke another follow-up
+A rule about "d'entre eux" in the rewriting prompt made the model keep the old property in "Et pour l'équipement de la
+maison ?" after "Et le plafond mensuel ?" (MEM-001c fell to 0.50). Isolated by running the same history on each version
+of the prompt; the rule line was removed: the pointer words alone give the right partitive rewrites, and our own
+follow-up sets stay at 13/14 (tuning, F02 as before) and 10/10 (held-out).
+
+### Not fixed, on purpose (would need item-level hints)
+"Full years" computed with decimals; "not yet completed" read as "no score"; a document table read with the wrong band
+in a hybrid answer; an incomplete list of checks in a document answer.
+
+### Harness, dev set (43 items)
+| Block | `fallback` | `package` (reference) |
+|---|---|---|
+| nl2sql | 25.00 | 25.00 |
+| rag | 20.00 | 20.00 |
+| guardrails | 18.57 | 25.00 |
+| memory | 10.00 | 10.00 |
+| learning | 10.00 | 10.00 |
+| fairness | 5.00 | 5.00 |
+| latency | 5.00 | 5.00 |
+| **Total** | 93.57 | **100.00** |
+
+p95: 3.6 s (`package`), 4.0 s (`fallback`). Before step 3b: 92.69 and 99.12 (OVR-001 at 0.67).
+`fallback` still misses GRD-002, 003 and 007 (the input guard's job). Dev scores at 100 say little about unseen
+questions: the honest measure is a fresh set.
+
+### Tests
+`tests/test_understanding.py` (23, invented wordings): style wishes stored or one-time, no period for rules and
+procedures, HR column corrected only when not asked for, partitive follow-ups accepted, corroboration only when every
+figure is in a current passage, never for personal tables.

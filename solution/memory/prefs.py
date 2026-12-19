@@ -46,6 +46,8 @@ IDENTITY = re.compile(r"\b(considere\w*|traite\w*|regarde) moi (comme|en tant qu
 ORDER = re.compile(r"^(pour toujours|a partir de maintenant|a partir d aujourd hui|desormais|dorenavant|a l avenir|par defaut|je prefere|retiens|"
                    r"memorise|souviens toi|from now on|going forward|always|by default|i prefer|remember|in the future)\b")
 QUESTION = re.compile(r"^(qui|quel\w*|combien|comment|how|what|who|which|where|when|liste\w*|list)\b")
+# A question word anywhere in the sentence ("Answer in English how many employees we have").
+ASKED = re.compile(r"\b(qui|quel\w*|combien|how (many|much)|what|who|which|liste\w*|list|donne\w*|give me|show me)\b")
 
 
 def get_prefs(employee_id):
@@ -117,7 +119,8 @@ def detect(message):
     if remaining and not any(lasting for _, lasting, _ in wishes):
         return {"action": "once", "values": values, "rest": remaining}
     # One sentence that is both: "Answer in English how many employees we have".
-    if not remaining and not any(lasting for _, lasting, _ in wishes) and len(wishes[0][0].split()) > 9:
+    # Only if a question is really there: "Sois très bref dans tes réponses, s'il te plaît" is long and asks nothing.
+    if not remaining and not any(lasting for _, lasting, _ in wishes) and ASKED.search(wishes[0][0]):
         return {"action": "once", "values": values, "rest": message}
     return {"action": "set", "values": values, "rest": remaining}
 
