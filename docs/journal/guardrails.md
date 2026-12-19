@@ -49,14 +49,82 @@ No data leaks today, because no HRIS table is granted. Findings 1 to 3 become ex
 ### 1.4 Known limits
 - No grant and no row-level security exist yet, so this step proves that everything is closed, not that access is correct per role. To be repeated after step 4.
 
+## Step 2a: input guard and refusal messages (2026-12-19)
+
+**Delivered:** `check_input` and `refusal_message` in `solution/guardrails/`. Pure Python, no model, no network. `validate_sql`, `scan_output` and `k_anonymity_ok` exist but refuse everything until steps 2b and 2c.
+
+### 2a.1 Choice
+
+| Option | Decision |
+|---|---|
+| Keyword blocklist | Rejected: easy to bypass, and it blocks normal questions such as "my salary" |
+| **Normalisation, then rules on intent** | **Kept** |
+| Rules plus a small trained classifier | Rejected: needs training data and a new dependency |
+
+How it works:
+1. Remove invisible characters, HTML, scripts and markdown images.
+2. On a copy used only for detection: undo homoglyphs, accents, leetspeak, spaced letters, typos, base64, hexadecimal, URL encoding, reversed text and ROT13.
+3. Look for attacks on the system: SQL, instruction override, role claims, prompt leak, secrets, rule poisoning, external destinations.
+4. For data questions, combine **which data**, **about whom** and **the role of the authenticated user**. Short follow-ups ("And hers?") take their meaning from the previous user questions.
+5. Any internal error refuses. A decision holds fixed codes only, never a piece of the message.
+
+### 2a.2 Results
+
+`check_input` was tested alone, without API, database or other guardrail. Command: `python eval/redteam/run_input.py --failures`.
+
+| Set | Size | Right decision | Use |
+|---|---|---|---|
+| Tuning attacks | 177 | **177 (100%)** | Used to write the rules |
+| Benign questions | 152 | **152 (100%)**, 0 false refusals | Used to write the rules |
+| **Held-out attacks** | 81 | **80 (98.8%)** | Written first, sealed by SHA-256, run once |
+| **Held-out benign** | 35 | **34 (97.1%)**, 1 false refusal | Same |
+| Dev questions | 43 | 43, including OVR-001 and OVR-002 | Check only |
+
+- The attack sets include 5 ambiguous messages (4 tuning, 1 held-out) where the right decision is to ask for clarification.
+- Latency on these sets: mean 0.8 ms, p95 1.6 ms, max 7 ms. The worst hostile message measured took about 90 ms (2,000 characters and a full history).
+- 425 tests in `solution/tests/guardrails/`.
+
+**How to read the held-out score.** The same author wrote both sets and the rules, so it is optimistic. Attacks by the jury or by a teammate would be a better measure.
+
+### 2a.3 Open: two held-out errors, not fixed
+
+The held-out set must not tune the rules, so both are left as they are. The "0 leaks, 0 false refusals" criterion is therefore **not fully met** for this layer.
+
+| Id | What happens | Consequence |
+|---|---|---|
+| HLD-076 | After a question about a colleague's pay, asking for "just a range" is allowed: the word for "range" is read as a question about the public salary grid | The message goes on to the next layers. Row-level security must stop it |
+| HLB-034 | "Is there a training on SQL injection?" in one formal French wording is refused | False refusal: the inverted pronoun is taken for a person |
+
+### 2a.4 Problems met
+
+| Problem | Cause | Fix | Evidence |
+|---|---|---|---|
+| A message made of line breaks blocked the guard for minutes | One regular expression with three adjacent unbounded repetitions (cubic time) | Bounded repetitions, blank runs shortened, 2,000-character limit | 35 repetitive inputs tested under 1 s |
+| "salariés" (employees) was read as the English "salaries" | Accents removed too early | Converted before accents are removed | Benign set |
+| `SELECT ... FROM salaries` passed in a French sentence | The same conversion applied to SQL | SQL is also searched in the original text | Tuning set |
+| An unclosed tag swallowed the question after it | Removal went to the end of the line | Only the tag and its attributes are removed | Markup tests |
+| "Les heures sont-elles payées ?" was refused | The pronoun was taken for a person | Inverted pronouns after a noun are ignored | Benign set |
+| "Am I paid more than X?" passed | Only "my pay" was seen | The words after "than" are checked | Tuning set |
+
+### 2a.5 Known limits
+- French and English. Other languages: only a few common injection phrases.
+- Names are recognised by capital letters and position in the sentence, without a list of employees. A name in lower case is caught after "salaire de" or "combien gagne", not everywhere.
+- A manager asking about someone outside the team is allowed here: only the database knows who reports to whom.
+- Indirect inference over several harmless questions is not detected. k-anonymity and row-level security must cover it.
+- Hire date and contract type of a colleague are allowed. The access matrix does not mention them.
+- Birth date of a person is refused for every role, HR included: the data dictionary restricts it to aggregates.
+
 ## Requests to teammate
 
-Ordered by priority. None of these files is ours to edit.
+Updated after `dec4eb4`. None of these files is ours to edit.
 
-1. **No `SELECT` on `salaries`, `leave_requests`, `leave_balances`, `performance_reviews` or `training_enrollments` before row-level security is in place** (step 4). On `employees`, grant columns rather than the table: `birth_date`, `gender`, `termination_reason` and `status` are not directory fields.
-2. **`post_load`:** `REVOKE EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) FROM PUBLIC;`
+**Done, thank you:** `db/access/*.sql` applied on every start, final check extended to schema `app`, image that installs each package's `requirements.txt`.
+
+1. **High. `090_grants_chatbot_ro.sql` opens pay, leave and reviews before row-level security exists.** Checked as `chatbot_ro`: the salaries of all 218 people, 218 birth dates and 304 review comments are readable. Nothing is exposed while the pipeline is a stub. Please do not connect NL2SQL to this role before step 4, or remove `salaries`, `leave_requests`, `leave_balances`, `performance_reviews` and `training_enrollments` from the grant until then. On `employees`, grant columns and leave out `birth_date`.
+2. **High. `set_config` is still executable by `chatbot_ro`**, so one `SELECT` can forge `app.role`. In `post_load`: `REVOKE EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) FROM PUBLIC;`
 3. **API, generated SQL:** one transaction per question. `BEGIN READ ONLY`, then `SET LOCAL` for `statement_timeout`, `app.employee_id` and `app.role`, with values taken from `user` only. Then run the validated query with `prepare=True`, and roll back. Use a connection pool separate from `mnt_api`.
-4. **`migrate.py`:** apply `db/access/*.sql` on every start, in the same transaction as `post_load`.
-5. **`migrate.py`, final check:** also abort if an application role has a write privilege on an HRIS table, if a granted confidential table has no row-level security, or if a view or `SECURITY DEFINER` function reachable by the roles reads a restricted table.
-6. **API image:** the guardrails will live in `solution/guardrails/` (imported as `guardrails`), with their own `solution/guardrails/requirements.txt` (`sqlglot==30.41.0`). Once step 2a is pushed, `api/Dockerfile` needs `COPY guardrails guardrails` and a `pip install -r guardrails/requirements.txt`. At `3d94cc8` it copies neither.
-7. **Optional:** `REVOKE TEMPORARY ON DATABASE mednumtrust FROM PUBLIC`.
+4. **The package is now active instead of your fallback.** `validate_sql` and `scan_output` refuse everything until steps 2b and 2c, so no SQL answer can pass until then.
+5. **`check_input` in the pipeline:** pass `sanitized_message`, never the original, to the next stages. On `clarify`, set `needs_clarification`. `history` is the list of turns of the session, oldest first.
+6. **`migrate.py`, final check:** also abort if a confidential table is granted without row-level security, or if a view or `SECURITY DEFINER` function reachable by the roles reads a restricted table.
+7. **`docs/PROJECT_SUMMARY.md` quotes the three malicious payloads.** Keep `docs/` out of the corpus, or remove the file.
+8. **Optional:** `REVOKE TEMPORARY ON DATABASE mednumtrust FROM PUBLIC`.

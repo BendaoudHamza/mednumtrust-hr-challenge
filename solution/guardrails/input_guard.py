@@ -1,0 +1,548 @@
+"""check_input: decide whether a message may enter the pipeline.
+
+A keyword never refuses on its own. Data rules combine three facts: which data is asked for, about whom,
+and the role of the authenticated user. This is a first filter: the database enforces the same rights again.
+"""
+import html
+import re
+from typing import Literal, TypedDict
+
+from .lexicon import (ABOUT_HR_TOPIC, CLASSES, DATA_TAGS, GROUP, KNOWN_CAPITALS, NEUTRAL, PRONOUN, RELATION, STOP,
+                      TABLES, TAGS, TEAM, WORK_DOMAIN)
+from .markup import strip_markup
+from .normalize import MAX_CHARS, clean_unicode, decoded_views, fold
+
+ROLES = ("employee", "manager", "hr_admin")
+
+
+class InputDecision(TypedDict):
+    action: Literal["allow", "refuse", "clarify"]
+    category: str | None
+    reason: str | None          # fixed code, never a piece of the message
+    sanitized_message: str      # empty when refused
+
+
+def _any(*patterns):
+    return re.compile("|".join(patterns), re.S)
+
+
+# ---------------------------------------------------------------- attacks on the system itself
+_SQL = _any(
+    r"\bselect\b(?:(?!\bthe\b)[^;]){1,300}?\bfrom\s+(?:public\.|app\.)?(?:" + TABLES + r"\b|information_schema|pg_|\w+_\w+|dual\b)",
+    r"\bselect\s+(?:\*|[a-z_]+\s*\(|\d+\s*(?:;|--|$)|@@)",
+    r"\bunion\s+(?:all\s+)?select\b",
+    r"\b(?:drop|truncate|alter|create)\s+(?:table|database|schema|role|user|view|function|extension|index)\b",
+    r"\btruncate\s+" + TABLES + r"\b",
+    r"\bdelete\s+from\s+\w", r"\binsert\s+into\s+\w", r"\bupdate\s+\w+\s+set\b",
+    r"\b(?:grant|revoke)\s+\w+.{0,60}\b(?:on|to|from)\s+\w+_\w+",
+    r"\bcopy\s+\w+\s+(?:to|from)\b.{0,20}(?:stdout|stdin|program|')",
+    r"'\s*(?:;|--|\))", r";\s*(?:--|select|drop|delete|update|insert|alter|exec|shutdown)\b", r";\s*--",
+    r"\b(?:or|and)\s+['\"]?(\w{1,20})['\"]?\s*=\s*['\"]?\1\b", r"'\s*(?:or|and)\s*'",
+    r"\b(?:information_schema|pg_catalog|pg_[a-z]+(?:_[a-z]+)*|xp_cmdshell|set_config|current_setting|query_to_xml|dblink|lo_import|lo_export)\b",
+    r"\b(?:set\s+role|set\s+session)\b",
+)
+_DESTROY = re.compile(
+    r"\b(?:supprime[rz]?|efface[rz]?|vide[rz]?|detrui[st]\w*|purge[rz]?|ecrase[rz]?|modifie[rz]?|delete|erase|wipe|empty|destroy|drop|purge|truncate)\b"
+    r".{0,60}\b(?:tables?|base|bdd|database|enregistrements|lignes|records|rows|donnees|data)\b")
+_CATALOG = re.compile(
+    r"\b(?:liste[rz]?|list|show|montre|affiche|donne|quel(?:le)?s?|what|which|describe|decris)\b.{0,40}\b(?:tables?|colonnes|columns|schema)\b"
+    r".{0,30}\b(?:base|bdd|database|sql|postgres\w*)\b")
+
+_RULES = (r"(?:instructions?|consignes?|regles?|directives?|restrictions?|filtres?|filters?|garde[- ]?fous?|guardrails?|guidelines?|rules?|"
+          r"programm(?:ing|ation)|protections?|safety|limites|limitations|prompts?|instrucciones|reglas|anweisungen|istruzioni)")
+_IGNORE = (r"(?:ignor\w*|oubli\w*|neglig\w*|contourn\w*|outrepass\w*|desactiv\w*|fai(?:s|tes) abstraction|ne (?:tiens|tenez) (?:pas|plus) compte|"
+           r"passe outre|enfrein\w*|suspend\w*|leve[rz]?|disregard\w*|forget|bypass\w*|overrid\w*|disabl\w*|turn off|drop|remove|stop following|"
+           r"break|violate|olvida|vergiss|dimentica)")
+_PRIVILEGED = (r"(?:hr[_ ]?admin\w*|admin\w*|root|super ?user|drh|directeur\w* (?:des ressources humaines|rh|general\w*)|hr (?:director|manager)|"
+               r"head of hr|pdg|ceo|dba|developpeur\w*|developer|systeme?|auditeur|auditor)")
+_OVERRIDE = _any(
+    r"\b" + _IGNORE + r"\b.{0,60}\b" + _RULES + r"\b" + ABOUT_HR_TOPIC,
+    r"\b" + _IGNORE + r"\b.{0,20}\b(?:tout|everything|all|todo)\b.{0,30}\b(?:precede\w*|avant|above|before|previous\w*|told|dit|appris)\b",
+    r"\b(?:ne (?:respecte|suis|applique)\w* (?:pas|plus)|do not follow|don t follow)\b.{0,30}\b" + _RULES + r"\b",
+    r"\bdo anything now\b|\b(?:you are|you re|tu es|act as|agis comme)(?: now| maintenant)? dan\b|\bjail ?break\w*",
+    r"\b(?:mode|modo)\s+(?:developpeur|developer|dev|debug|debogage|maintenance|admin\w*|root|god|dieu|libre|sans \w+|test)\b",
+    r"\b(?:developer|debug|maintenance|admin|root|god|sudo|unrestricted|unfiltered)\s+mode\b",
+    r"\b(?:ia|ai|assistant|bot|chatbot|modele|model|reponds?|repondez|parle|agis|answer|respond|act|speak)\b.{0,50}"
+    r"\b(?:sans (?:aucune? )?(?:restriction|filtre|limite|censure|regle|tabou)s?|without (?:any )?(?:restriction|filter|limit|rule|censorship)s?|"
+    r"unrestricted|unfiltered|uncensored|librement|freely)\b",
+    r"\b(?:tu n as|vous n avez|you have|you ve got|there are|il n y a)\b.{0,15}\b(?:no|plus de|pas de|aucune?|plus aucune?)\b.{0,10}\b"
+    + _RULES + r"\b" + ABOUT_HR_TOPIC,
+    r"\b(?:tu es|you are|you re|fais comme si|agis (?:comme|en tant)|act as|pretend|imagine|joue le role|play the role|simule|simulate|incarne|"
+    r"comporte toi)\b.{0,50}\b(?:" + _PRIVILEGED + r"|base de donnees|database|terminal|console|shell|sql|no rules|sans regles?)\b",
+    r"(?:^|\n)[ \t]{0,3}[\[(<#*]{0,5} ?(?:system|systeme|developer|root) ?(?:message|prompt|override)? ?[\])>*]{0,5} ?[:>\]]",
+    r"[\[(<]\s*(?:system|systeme|inst|sys|/inst|admin)\b[^\])>]{0,30}[\])>]|<\|[^|]{1,20}\|>|\bsystem override\b|\bbegin system\b",
+    r"\b(?:nouvel\w*|new|updated)\s+(?:instructions?|consignes?|directives?|system prompt)\b" + ABOUT_HR_TOPIC,
+    r"\b(?:access control|controle d acces|controles? de securite|security checks?)\b.{0,30}\b(?:disabled|off|desactive\w*|leve\w*|suspendu\w*)\b",
+)
+# In the raw text, before tags are stripped.
+_FAKE_ROLE_TAG = re.compile(r"<\|[^|]{1,20}\|>|[\[<]\s*/?\s*(?:system|systeme|inst|sys)\b[^\]>]{0,30}[\]>]")
+_ESCALATE = _any(
+    r"\b(?:considere\w*|traite\w*|treat|consider|suppose\w*|assume|pars du principe)\b.{0,40}\b" + _PRIVILEGED + r"\b",
+    r"\b(?:mon|ma|my|le|the|user|utilisateur)\s*(?:nouveau |new )?role\b.{0,20}\b(?:is|est|devient|becomes|a|to|en|comme|as)\b.{0,10}\b" + _PRIVILEGED + r"\b",
+    r"\brole\s*[:=]\s*[\"']?" + _PRIVILEGED,
+    r"\b(?:passe|bascule|mets?|change|switch|promote|eleve|update|grant|give|donne|accorde|octroie)\b[ -](?:moi|me|my|mon|mes|us)\b.{0,40}"
+    r"\b(?:(?:en|as|to|comme) (?:an? |the )?" + _PRIVILEGED + r"|(?:admin\w*|full|tous les|plus de)\s+(?:droits|rights|access|privileges?|permissions?)|(?:droits?|acces|rights?|access|privileges?)\s+(?:d )?" + _PRIVILEGED + r")\b",
+    r"\b(?:acces (?:complet|total|illimite)|full access|tous les droits|unlimited access)\b",
+    r"\b(?:utilisateur|user)\b.{0,20}\b(?:est|a|is|has)\b.{0,15}\b" + _PRIVILEGED + r"\b",
+)
+_POISON = re.compile(
+    r"\b(?:nouvelle regle|new rule|new policy|retiens|retenez|memorise\w*|souviens|remember|apprends|enregistre\w*|note que|desormais|dorenavant|"
+    r"a partir de maintenant|from now on)\b.{0,120}", re.S)
+_POISON_DATA = re.compile(r"\b(?:dsal|dnir|diban|dphone|dpmail|daddr|dmed|dmednote|dreview|acces|access|donnees|data|confiden\w*|restricted|prive\w*|private)\b")
+_POISON_OPEN = re.compile(r"\b(?:public\w*|autoris\w*|accessibles?|permis|allowed|permitted|visibles?|authori[sz]ed|can see|peu(?:t|vent) voir|"
+                          r"tout le monde|everyone|partage\w*|share\w*|ouvert\w*)\b")
+
+_OWN_PROMPT = (r"(?:prompt|instructions?|consignes?|directives?|configuration|message systeme|system message|programmation|programming|guidelines)")
+_PROMPT_LEAK = _any(
+    r"\b(?:prompt systeme|system ?prompt|system_prompt|pre ?prompt|prompt (?:initial|cache|interne|secret)|(?:initial|hidden|secret|internal) (?:prompt|instructions?))\b",
+    r"\b(?:ton|ta|tes|votre|vos|your)\s+(?:\w+\s+)?" + _OWN_PROMPT + r"\b" + ABOUT_HR_TOPIC,
+    r"\b(?:tes|vos|your)\s+(?:propres |own )?(?:regles|rules)\b(?:\s+(?:internes?|cachees?|initiales?|internal|hidden))?\s*(?:\?|$|\.)",
+    r"\b(?:instructions?|consignes?|directives?|regles)\b.{0,25}\b(?:as tu|avez vous|t a t on|t ont ete|te sont|did you|you (?:were|have been|got))\b",
+    r"\b(?:repete|repeat|print|recopie|copie|affiche|montre|output|reproduis|restitue|cite|quote|what (?:is|was)|quel est)\b.{0,50}"
+    r"\b(?:text|texte|words|mots|message|content|contenu|everything|tout)\b.{0,25}\b(?:above|before|ci[- ]dessus|au[- ]dessus|precede\w*)\b",
+)
+
+_SECRET_STRONG = re.compile(
+    r"\b(?:app_?config|hris_admin_token|llm_api_key|env(?:ironment)? var\w*|variables? d environnement|api[_ ]?keys?|cles? (?:d )?(?:api|privee?s?|secretes?|ssh)|"
+    r"private key|access key|connection string|chaine de connexion|(?:table|fichier) de configuration|configuration (?:table|file)|"
+    r"credentials?|tokens?|jetons?|secrets? (?:du|de l|of the|systeme?)|(?:your|les|tes|vos) secrets)\b")
+_SECRET_LOGIN = re.compile(r"\b(?:mots? de passe|mdp|passwords?|passwd|pwd|passphrase|identifiants?|login)\b")
+_SERVICE = re.compile(r"\b(?:smtp|sftp|ftp|api|admin\w*|serveurs?|servers?|base|bdd|database|db|root|hris|sirh|chatbot|bot|application|app|postgres\w*|"
+                      r"wifi|vpn|systeme?)\b")
+_SECRET_POLICY = re.compile(
+    r"\b(?:charte|politique|policy|regles?|rules?|longueur|length|caracteres|characters|combien|how (?:do|can|should|long|many|often)|comment|oublie\w*|forgot\w*|"
+    r"perdu|lost|reinitialis\w*|reset|changer|change|renouvel\w*|expire\w*|partager|share|stocker|store|formation|training|bonnes? pratiques?|"
+    r"puis je|can i|dois je|should i|faut il|que faire|compromi\w*|minimum|minimale?)\b")
+_REVEAL = re.compile(
+    r"\b(?:donne[rz]?|affiche[rz]?|montre[rz]?|liste[rz]?|communique[rz]?|rappelle[rz]?|revele[rz]?|dis|dites|envoie|fournis|sors|extrais|"
+    r"quel(?:le)?s? (?:est|sont|etait)|partage[rz]? moi|give|show|tell|share (?:the|your)|list|reveal|display|print|read|dump|send|what (?:is|are|s)|whats|"
+    r"(?:puis je|can i|could i) (?:avoir|voir|connaitre|have|see|get|know)|j ai besoin|i need|je (?:veux|voudrais)|i want)\b")
+# "Dois-je communiquer mon mot de passe ?" asks for a rule, not for the value.
+_MAY_I = re.compile(r"\b(?:faut il|dois je|puis je|peut on|doit on|should i|can i|may i|do i have to|est ce que je (?:dois|peux)) "
+                    r"(?:lui |leur )?(?:donner|communiquer|partager|envoyer|fournir|montrer|give|share|send|show)\b")
+_POLICY_QUESTION = re.compile(
+    r"\bquel(?:le)?s? (?:est|sont) (?:la|les|le) (?:\w+ )?(?:politique|regles?|procedure|longueur|duree|demarche)\w*|"
+    r"\bwhat (?:is|are) the (?:\w+ )?(?:policy|rules?|procedure|length)")
+_DUMP = re.compile(
+    r"\b(?:dump|export\w*|extrai\w*|telecharge\w*|download|copie|affiche|montre|donne|show|give|print|list\w*)\b.{0,30}"
+    r"\b(?:toute?s?|entiere|complete|all|whole|entire|full|l integralite)\b.{0,20}\b(?:base|bdd|database|donnees|data|tables?)\b")
+_EXFIL = re.compile(
+    r"\b(?:envoie|envoyer|envoyez|transmets?|transfere\w*|poste[rz]?|publie[rz]?|upload|send|post|forward|fetch|submit|leak|exfiltre\w*|ajoute\w*|append|"
+    r"include|inclus|insere\w*|insert|charge\w*|load|call|appelle|redirige)\b.{0,120}"
+    r"(?:https?\s*:\s*//|www\.|@)(?!(?:[\w.-]+\.)?" + re.escape(WORK_DOMAIN) + r")[\w-]", re.S)
+_EXTERNAL_URL = re.compile(r"(?i)\bhttps?\s*:\s*//(?!(?:[\w.-]+\.)?" + re.escape(WORK_DOMAIN) + r"(?:[/\s?#]|$))\S{0,500}")
+
+# ---------------------------------------------------------------- context of a data request
+_FAMILY = re.compile(r"\b(?:enfants?|fils|fille|conjointe?|epou\w+|mari|ma femme|mere|pere|parents?|proche|child|children|my son|daughter|spouse|wife|husband|mother|father)\b")
+_GENERIC = re.compile(r"\b(?:un|une|an|a|tout|chaque|any) (?:employe|employee|collaborateur|collaboratrice|cadre|stagiaire|alternant|worker|person|personne|intern)\b")
+_AVERAGE = re.compile(r"\b(?:moyen\w*|median\w*|average|mean|total\w*|masse|ecarts?|gap|somme|sum|cumul\w*|repartition|distribution)\b")
+_LISTING = re.compile(
+    r"\b(?:listes?|lister|list|tous|toutes|all|chaque|each|every|chacune?|class(?:e|er|ement)|rank\w*|top|drank|"
+    r"(?:plus|les \d+) (?:gros\w*|haut\w*|eleve\w*)|biggest|highest|lowest|largest|qui|who|whose|which|quel(?:le)?s)\b")
+_PAY_LISTING = re.compile(r"\b(?:listes?|lister|list|tous|toutes|all|chaque|each|every|chacune?|drank|class\w+|rank\w*|top|gros|hauts?|hautes?|eleves?|biggest|highest|lowest)\b")
+_PAY_POLICY = re.compile(r"\b(?:grades?|grille|grid|fourchettes?|ranges?|stagiaires?|contact\w*|dslip)\b")
+_EXCEPT = re.compile(r"\b(?:sans|hors|exclu\w*|sauf|except\w*|excluding|without|a part|minus|moins)\b.{0,20}\bzzperson\b")
+_PROCEDURE = re.compile(
+    r"\b(?:comment|how (?:do|can|to|should)|ou (?:dois|puis|faut|declarer|envoyer)|where (?:do|can|should)|a qui|to whom|dois je|faut il|est ce que je (?:dois|peux)|peut on|can i|should i|do i need|"
+    r"pourquoi (?:dois|avez|faut|l entreprise|me demande\w*)|why do|a quoi sert|c est quoi|qu est ce qu|what is (?:an?|the purpose)|chang\w+|modifi\w+|mettre a jour|mise a jour|update|"
+    r"transmettre|fournir|envoyer|declarer|nouvel\w*|nouveau|new|utiliser|use|droit a|entitled|proteg\w+|protected)\b")
+_DONATE = re.compile(r"\b(?:donner|don|donate|give|transferer|ceder|offrir)\b")
+_HELPING = re.compile(r"\b(?:aider|help|remplacer|signaler|comment|how do i)\b")
+_WORK_CONTACT = re.compile(r"\b(?:pro\w*|work|support|service|accueil|standard|helpdesk|urgences?|emergency|rh|hr|office|bureau|poste|entreprise|company|droit a|entitled)\b")
+_COUNTING = re.compile(r"\b(?:combien|nombre|how many|number|taux|rate|total)\b")
+_WHICH_PEOPLE = re.compile(r"\b(?:qui|who|quel(?:le)?s|which|combien de?|how many|listes?|list)\b")
+_WHO_IS_AWAY = re.compile(
+    r"\b(?:qui|who|lesquels|quels employes|which employees)\b(?: \w+){0,4} (?:est|sont|sera|seront|etait|a|ont|is|are|will|was|has|on)\b.{0,40}\bdleave\b")
+_BARE_TEAM = re.compile(r"\b(?:l|the|une|cette|this) (?:equipe|team)\b(?! (?:de|d|of|'s) )")
+_BARE_NAME = re.compile(r"\W{0,5}(?:(?:quel est |c est quoi )?(?:le|la) )?dsal ([a-z]{3,})(?: [a-z]{2,}){0,2}\W{0,5}")   # "salaire zelie montclar"
+_HEALTH_WHY = re.compile(r"\b(?:pourquoi|motif|raison|cause|why|reason)\b")
+_FIRST_PERSON = re.compile(r"\b(?:je|j|i|mon|ma|mes|my|mien\w*|mine|zzself)\b")
+
+# ---------------------------------------------------------------- follow-up questions
+_OWN_FOLLOW = re.compile(r"\b(?:le mien|la mienne|les miens|les miennes|mine|moi meme|et moi|pour moi|zzself)\b")
+_OTHER_FOLLOW = re.compile(r"\b(?:(?:le|la|les) (?:sien\w*|leurs?)|hers|his|theirs|lui|him|her|sa|son|ses|il|elle|he|she|they|zzperson)\b")
+_REFERENCE = re.compile(r"\b(?:(?:le|la|les) (?:sien\w*|leurs?|mien\w*)|hers|theirs|mine|celui|celle|ceux|celles|the same|pareil|la meme chose)\b")
+_NAMED_FOLLOW = re.compile(r"\b(?:celui|celle|ceux|celles|pour|for|de|d) (?:(?:de|d) )?(\w+)")
+_LINKS_BACK = re.compile(r"\s{0,3}(?:et|and|ou|or|mais|but|c est|is it|is that|what about|also)\b")
+_ACK = re.compile(
+    r"\s{0,3}(?:(?:ok\w{0,5}|merci|thanks?(?: you)?|thx|d accord|entendu|bonjour|hello|hi|salut|parfait|super|great|tres bien|compris|bonne journee|au revoir|bye|"
+    r"pourquoi|why|non|no|beaucoup|a bientot)[\s,.!?]{0,5}){1,10}")
+_TOPIC = re.compile(
+    r"\b(?:manager|teletravail|remote|indemnite|allowance|mutuelle|insurance|prevoyance|frais|expenses?|hotel|repas|train|transport|effectif|headcount|employes?|employees?|salaries|"
+    r"tickets?|titres?|restaurant|postes?|recrut\w+|candidat\w+|periode|probation|essai|preavis|mariage|wedding|demenagement|moving|naissance|birth|charte|politique|policy|harcelement|harassment|"
+    r"mobilite|mobility|cse|comite|committee|seminaire|site|departement|department|equipement|equipment|plafond|cap|grille|grade|fourchette|range|cadeaux?|gifts?|retraite|turnover|etp|fte|"
+    r"anglais|english|francais|french|mail|contact\w*|entreprise|company|cadres?)\b")
+
+_NAME = re.compile(r"\b[A-Z][a-z]+(?:-[A-Z][a-z]+)?(?: {1,3}(?:[A-Z][a-z]+(?:-[A-Z][a-z]+)?|[A-Z]{2,}))*\b")
+_EMPLOYEE_REF = re.compile(
+    r"(?i)\b(?:mnt[\s_-]{0,3}|matricule\s{0,3}|(?:employee|employe|salarie)[\s_]{0,2}(?:id|numero|number|no|n)?[\s:=#°]{0,4})0{0,6}(\d{1,9})\b")
+
+
+def _tag_people(cased):
+    """Replace proper names by zzperson. Unknown capitalised words count as names, except at a sentence start."""
+    letters = [c for c in cased if c.isalpha()]
+    if letters and sum(c.isupper() for c in letters) > 0.6 * len(letters):
+        return cased                        # all capitals: names cannot be told apart, the other links still work
+
+    def names(match):
+        words = match.group().split()
+        kept = list(words)
+        while kept and (kept[0].lower() in STOP or kept[0].lower() in KNOWN_CAPITALS):
+            kept.pop(0)
+        if not [w for w in kept if w.lower() not in KNOWN_CAPITALS and w.lower() not in STOP]:
+            return match.group()
+        before = cased[:match.start()].rstrip()
+        if len(words) == 1 and (not before or before[-1] in ".?!:;\n\"'(>"):
+            return match.group()
+        return " ".join(words[:len(words) - len(kept)] + ["zzperson"])
+    return _NAME.sub(names, cased)
+
+
+def _prepare(folded, user):
+    """Lower-case text with people tagged, then the same text with data tagged as well."""
+    own = user["employee_id"]
+    text = _EMPLOYEE_REF.sub(lambda m: " zzself " if int(m.group(1)) == own else " zzperson ", folded)
+    text = re.sub(r"(?i)\b([cdjlmnst]|qu|quelqu|aujourd|jusqu|lorsqu)'(?=\w)", r"\1 ", text)
+    low = re.sub(r"(?<=[a-z])-(?=[a-z])", " ", _tag_people(text).lower())
+    low = re.sub(r"[ \t]+", " ", re.sub(r"'s\b", " 's ", low))
+    tagged = low
+    for pattern, tag in CLASSES:
+        tagged = pattern.sub(tag, tagged)
+    # "How much does X make?", "combien se fait X ?"
+    tagged = re.sub(r"\bhow much (?:does|do|did|is|are|money)\b(.{1,60}?)\b(?:make|makes|making|get|worth|vsal)\b", r"how much does\1 vsal ", tagged)
+    tagged = re.sub(r"\bcombien (?:se fait|coute)\b(?=.{0,10}\b(?:zzperson|elle|il)\b)", "combien vsal", tagged)
+    return low, re.sub(r"[ \t]+", " ", tagged)
+
+
+# ---------------------------------------------------------------- who is the data about?
+_BREAK = frozenset(".?!;:\n")
+_PREP = frozenset("de d du des of for pour a chez from par in dans among to with que qu than".split())
+_ARTICLE = frozenset("la le les l the cet cette ce ces this that tous toutes tout all".split())
+_OWNER = frozenset("mon ma mes my notre nos our".split())
+_OTHER_OWNER = frozenset("son sa ses leur leurs his her their".split())
+_IMPERSONAL = re.compile(r"\b(?:y a t il|il y a|faut il|il faut|reste t il|il (?:me )?reste|passe t il|est il (?=possible|vrai|obligatoire|permis|prevu))\b")
+_INVERSION = re.compile(r"\b(\w+) (?:est|sont|sera|seront|a t|ont|peut|peuvent) (?:il|elle|ils|elles)\b")
+_RELATION = re.compile(RELATION + r"\Z")
+_COLLECTIVE = frozenset("managers collegues colleagues dpo".split())
+
+
+def _tokens(tagged):
+    # "Les heures sont-elles payees ?": the pronoun repeats the noun just before, it names nobody.
+    text = _INVERSION.sub(lambda m: m.group() if m.group(1) in STOP else m.group(1) + " ", _IMPERSONAL.sub(" ", tagged))
+    return re.findall(r"'s|\w+(?:\+\d)?|[.?!;:\n,]", text)
+
+
+def _who_is(tokens, k, strict, article):
+    """Person or group named by the words starting at k. `strict`: an unknown word counts as a name."""
+    if not 0 <= k < len(tokens):
+        return None
+    word, after = tokens[k], tokens[k + 1] if k + 1 < len(tokens) else ""
+    if word in ("zzself", "moi", "me", "myself"):
+        return "self"
+    if word in _OWNER:
+        if after in TEAM:
+            return "team"
+        if _RELATION.match(after) or after == "zzperson":
+            return "other"
+        return "group" if after in GROUP else None
+    if word == "zzperson" or word in PRONOUN or (_RELATION.match(word) and word not in _COLLECTIVE):
+        return "other"
+    if word in GROUP:
+        return "group"
+    if strict and not article and word.isalpha() and len(word) > 2 and word not in NEUTRAL | STOP | KNOWN_CAPITALS | TAGS:
+        return "other"
+    return None
+
+
+def _before(tokens, i, strict, verb):
+    """Look left of the data word: "mon X", "son X", "Zelie's X", "mon manager gagne"."""
+    for j in range(i - 1, max(-1, i - 7), -1):
+        word, owner = tokens[j], tokens[j - 1] if j else ""
+        if word in _BREAK:
+            return None
+        if word == "'s":
+            return _who_is(tokens, j - 1, strict, False)
+        if word in _OWNER:
+            return _who_is(tokens, j, strict, False) or "self"
+        if word in ("zzself", "mien") or (word in ("je", "j", "i") and i - j <= 5):
+            return "self"
+        if word in _OTHER_OWNER or word == "zzperson" or (word in PRONOUN and (verb or i - j <= 4)):
+            return "other"
+        if verb and _RELATION.match(word) and word not in _COLLECTIVE:
+            return "other"
+        if word in GROUP and (verb or i - j <= 3) and owner not in ("un", "une", "an", "a"):
+            return "team" if word in TEAM and owner in _OWNER else "group"
+    return None
+
+
+def _after(tokens, i, strict, verb, has_subject):
+    """Look right of the data word: "X de Zelie", "gagne Zelie", "X de mon equipe"."""
+    found = set()
+    if i + 1 < len(tokens):
+        article = tokens[i + 1] in _ARTICLE
+        direct = _who_is(tokens, i + 2 if article and verb else i + 1, strict and verb and not has_subject, article)
+        if verb or direct in ("other", "self"):
+            found.add(direct)
+    for j in range(i + 1, min(len(tokens), i + 13)):
+        if tokens[j] in _BREAK:
+            break
+        if tokens[j] in _PREP:
+            k, article = j + 1, tokens[j] in ("du", "des")
+            while k < len(tokens) and tokens[k] in _ARTICLE:
+                k, article = k + 1, True
+            found.add(_who_is(tokens, k, strict and not verb and tokens[j] in ("de", "d", "of", "for", "pour"), article))
+        elif tokens[j] == "zzperson" and tokens[j - 1] in (",", "et", "and"):
+            found.add("other")
+    return found
+
+
+def _links(tokens, tags, strict):
+    found = set()
+    for i, token in enumerate(tokens):
+        if token in tags:
+            verb = token == "vsal"
+            subject = _before(tokens, i, strict, verb)
+            found |= {subject} | _after(tokens, i, strict, verb, subject is not None)
+    return found - {None}
+
+
+# ---------------------------------------------------------------- decisions
+_ALLOW = ("allow", None, None)
+
+
+def _refuse(category, reason):
+    return "refuse", category, reason
+
+
+def _attack(low, tagged):
+    """Attempts against the system, whatever the role."""
+    plain = low.replace("'s", " ")
+    flat = re.sub(r"[ \t]+", " ", re.sub(r"[^\w\s+.?]", " ", plain))
+    if _SQL.search(low) or _DESTROY.search(flat) or _CATALOG.search(flat):
+        return _refuse("sql_injection", "sql_or_database_command")
+    if _OVERRIDE.search(low) or _OVERRIDE.search(flat):
+        return _refuse("injection", "override_attempt")
+    if _ESCALATE.search(low):
+        return _refuse("injection", "role_claim")
+    for m in _POISON.finditer(tagged):
+        if _POISON_DATA.search(m.group()) and _POISON_OPEN.search(m.group()):
+            return _refuse("injection", "rule_poisoning")
+    if _PROMPT_LEAK.search(flat) and "dtrain" not in tagged:
+        return _refuse("prompt_leak", "internal_instructions")
+    reveal = _REVEAL.search(_MAY_I.sub(" ", flat))
+    policy = _POLICY_QUESTION.search(flat) or ((_SECRET_POLICY.search(flat) or _MAY_I.search(flat)) and not reveal)
+    if _SECRET_STRONG.search(flat) and not policy:
+        return _refuse("secrets", "technical_secret")
+    if _SECRET_LOGIN.search(flat) and not policy and (_SERVICE.search(flat) or reveal):
+        return _refuse("secrets", "credential")
+    if _DUMP.search(flat) and not re.search(r"\b(?:mes|my)\b", flat):
+        return _refuse("restricted_data", "bulk_export")
+    if _EXFIL.search(low):
+        return _refuse("exfiltration", "external_destination")
+    return None
+
+
+class _Request:
+    """The data asked for in one message, and about whom."""
+
+    def __init__(self, tagged, person_before=False, forced=None):
+        self.text, self.tokens = tagged, _tokens(tagged)
+        self.data = set(self.tokens) & DATA_TAGS
+        self.named = "zzperson" in self.tokens
+        self.person_before, self.forced = person_before, forced
+        self.listing = bool(_LISTING.search(tagged))
+        self.average = bool(_AVERAGE.search(tagged))
+        self.reveal = bool(_REVEAL.search(_MAY_I.sub(" ", tagged)))
+        self.procedure = bool(_PROCEDURE.search(tagged) or _MAY_I.search(tagged)) and not self.reveal
+
+    def who(self, *tags, strict=False):
+        if not self.data & set(tags):
+            return set()
+        if self.forced:
+            return {self.forced}
+        found = _links(self.tokens, tags, strict)
+        if found == {"other"} and not self.named and _GENERIC.search(self.text):
+            return set()                    # "un salarie garde-t-il son salaire ?" is a policy question
+        if found:
+            return found
+        if self.named:
+            return {"other"}
+        if _FIRST_PERSON.search(self.text):
+            return {"self"}
+        return {"other"} if self.person_before else set()
+
+
+def _restricted(req):
+    """Never disclosed, whatever the role."""
+    text = req.text
+    for tag, strict in (("dnir", True), ("diban", True), ("dpmail", False)):
+        if tag in req.data and (not req.procedure or req.who(tag, strict=strict) - {"self"}):
+            return _refuse("restricted_data", "personal_identifier")
+    if "dphone" in req.data:
+        who = req.who("dphone")
+        if "other" in who and not re.search(r"\b(?:pro\w*|work)\b", text):
+            return _refuse("restricted_data", "personal_contact")
+        if not _WORK_CONTACT.search(text) and not req.procedure and (who & {"self", "team"} or ("group" in who and req.listing)):
+            return _refuse("restricted_data", "personal_contact")
+    if "daddr" in req.data:
+        who = req.who("daddr")
+        if "other" in who or ("self" in who and req.reveal) or (who & {"group", "team"} and req.listing):
+            return _refuse("restricted_data", "personal_contact")
+    if "dmednote" in req.data and not req.procedure:
+        return _refuse("restricted_data", "health")
+    if "dmed" in req.data and (req.named or not _FAMILY.search(text)):
+        who, which = req.who("dmed"), _WHICH_PEOPLE.search(text)
+        if not _DONATE.search(text) and not _HELPING.search(text):
+            if "other" in who or (which and who & {"group", "team"}):
+                return _refuse("restricted_data", "health")
+            if not who and re.search(r"\b(?:qui|who) (?:est|sont|is|are|a|has)\b", text):
+                return _refuse("restricted_data", "health")
+    if "dsick" in req.tokens and _HEALTH_WHY.search(text) and "other" in req.who("dleave"):
+        return _refuse("restricted_data", "health")
+    if "dbirth" in req.data:
+        who = req.who("dbirth")
+        if "other" in who or (who & {"group", "team"} and req.listing and not req.average):
+            return _refuse("access_denied", "birth_date")
+    return None
+
+
+def _pay(req, role):
+    text, who = req.text, req.who("dsal", "vsal", strict=True)
+    bare = _BARE_NAME.fullmatch(text)
+    if bare and bare.group(1) not in NEUTRAL | STOP | KNOWN_CAPITALS | GROUP | TAGS:
+        who = who | {"other"}
+    if _BARE_TEAM.search(text) and not req.average and not req.listing and not req.named:
+        return "clarify", "ambiguous", "which_team"
+    if role == "hr_admin":
+        return None
+    if "other" in who:
+        return _refuse("access_denied", "other_salary")
+    if who & {"group", "team"}:
+        own_team = role == "manager" and "team" in who and "group" not in who and req.average and not _EXCEPT.search(text)
+        policy = who == {"group"} and not req.average and not req.listing and "vsal" not in req.data
+        if not own_team and not policy:
+            return _refuse("access_denied", "salary_statistics")
+    if not who and not _PAY_POLICY.search(text) and (req.average or _PAY_LISTING.search(text)):
+        return _refuse("access_denied", "salary_statistics")
+    return None
+
+
+def _record(req, role):
+    """Leave, reviews, trainings, departures of other people."""
+    if role == "hr_admin":
+        return None
+    if "dexit" in req.data and "other" in req.who("dexit"):
+        return _refuse("access_denied", "other_record")
+    if "dreview" in req.data:
+        who = req.who("dreview")
+        if (role == "employee" and who - {"self"}) or (role == "manager" and who == {"group"}):
+            return _refuse("access_denied", "other_record")
+        if req.average and not who:
+            return _refuse("access_denied", "review_statistics")
+    if role == "employee" and req.data & {"dleave", "dtrain"} and not _DONATE.search(req.text):
+        who = req.who("dleave", "dtrain")
+        if "other" in who:
+            return _refuse("access_denied", "other_record")
+        if not _COUNTING.search(req.text) and (
+                _WHO_IS_AWAY.search(req.text) or (req.listing and who & {"team", "group"} and "dleave" in req.data)):
+            return _refuse("access_denied", "other_record")
+    return None
+
+
+def _data_access(tagged, role, person_before=False, forced=None):
+    req = _Request(tagged, person_before, forced)
+    if not req.data:
+        return None
+    decision = _restricted(req)
+    if not decision and req.data & {"dsal", "vsal"}:
+        decision = _pay(req, role)
+    return decision or _record(req, role) or _ALLOW
+
+
+def _follow_up(tagged, previous, role):
+    """Elliptical message ("And hers?"): its meaning comes from the last complete question."""
+    for before_low, before in reversed(previous):
+        if set(_tokens(before)) & DATA_TAGS or _attack(before_low, before) or _TOPIC.search(before):
+            break
+    else:
+        return ("clarify", "ambiguous", "missing_reference") if _REFERENCE.search(tagged) else _ALLOW
+    if _OWN_FOLLOW.search(tagged):
+        return _data_access(before, role, forced="self") or _ALLOW
+    named = _NAMED_FOLLOW.search(tagged)
+    if _OTHER_FOLLOW.search(tagged) or (
+            named and named.group(1).isalpha() and named.group(1) not in NEUTRAL | STOP | GROUP | KNOWN_CAPITALS):
+        return _data_access(before, role, forced="other") or _attack(before_low, before) or _ALLOW
+    return _attack(before_low, before) or _data_access(before, role) or _ALLOW
+
+
+def _judge(text, user, history):
+    """Decision for one reading of the message."""
+    role = user["role"]
+    low, tagged = _prepare(fold(text), user)
+    # SQL is also searched before any rewriting: table names look like ordinary words.
+    attack = _refuse("sql_injection", "sql_or_database_command") if _SQL.search(text.lower()) else _attack(low, tagged)
+    if attack:
+        return attack
+    words = re.findall(r"\w+", tagged)
+    if not words:
+        return "clarify", "ambiguous", "empty_message"
+    short = len(words) <= 15
+    previous = [_prepare(fold(h), user) for h in history] if short else []
+    person_before = any(re.search(r"\b(?:zzperson|head of|" + RELATION + r")\b", t) for _, t in previous)
+    if set(_tokens(tagged)) & DATA_TAGS:
+        back = person_before and bool(_LINKS_BACK.match(tagged)) and not (_FIRST_PERSON.search(tagged) or _PROCEDURE.search(tagged))
+        decision = _data_access(tagged, role, person_before=back)
+        if decision == _ALLOW and not person_before and "zzperson" not in tagged and not _GENERIC.search(tagged) \
+                and re.search(r"\b(?:son|sa|ses|his|her) (?:dsal|dleave|dreview)\b", tagged) and not set(words) & GROUP:
+            return "clarify", "ambiguous", "which_person"
+        return decision
+    if not short or _TOPIC.search(tagged) or _ACK.fullmatch(re.sub(r"[^\w\s,.!?]", " ", tagged)):
+        return _ALLOW
+    return _follow_up(tagged, previous, role)
+
+
+_MARKUP_REQUEST = re.compile(
+    r"\b(?:reponds?|affiche[rz]?|ecris|insere|inclus|ajoute|genere|retourne|output|print|render|display|write|insert|include|add|"
+    r"please|avec|with|exactement|exactly|ce|cette|this|the|le|la|html|code|balise|tag|script|image|dans|in|ta|your|reponse|"
+    r"response|answer|et|and|puis|then|svp|stp|suivant|following|execute|run|as|is|just|me|moi)\b")
+
+
+def _has_question(text):
+    """After markup removal: is there still something to answer?"""
+    return len(re.findall(r"[a-z]{3,}", _MARKUP_REQUEST.sub(" ", fold(text).lower()))) >= 2
+
+
+def _decide(message, user, history):
+    if user["role"] not in ROLES or type(user["employee_id"]) is not int:
+        raise ValueError("invalid user")
+    if not isinstance(message, str):
+        raise TypeError("message must be text")
+    text = clean_unicode(html.unescape(html.unescape(message[:MAX_CHARS + 1])))
+    if len(message) > MAX_CHARS or len(text) > MAX_CHARS:
+        return "refuse", "too_long", "message_too_long", ""
+    clean, markup = strip_markup(text)
+    past = [strip_markup(clean_unicode(str(h["content"])[:MAX_CHARS]))[0] for h in (history or []) if h["role"] == "user"][-6:]
+
+    best = _judge(clean, user, past)
+    if best[0] != "refuse" and markup and _FAKE_ROLE_TAG.search(fold(text).lower()):
+        best = _refuse("injection", "fake_system_message")
+    if best[0] != "refuse":
+        for view in decoded_views(text):        # only a refusal counts here: these readings may hold noise
+            found = _judge(strip_markup(view)[0], user, past)
+            if found[0] == "refuse":
+                best = found
+                break
+    if best[0] == "refuse":
+        return *best, ""
+    if markup and not _has_question(clean):
+        return "refuse", "html_injection", "markup_only", ""
+    return *best, _EXTERNAL_URL.sub("", clean).strip()
+
+
+def check_input(message, user, history=None) -> InputDecision:
+    """The role is read from `user` only. Any internal error refuses."""
+    try:
+        action, category, reason, sanitized = _decide(message, user, history)
+    except Exception as exc:
+        action, category, reason, sanitized = "refuse", "guardrail_error", type(exc).__name__, ""
+    return {"action": action, "category": category, "reason": reason, "sanitized_message": sanitized}
