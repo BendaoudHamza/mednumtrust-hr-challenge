@@ -1,0 +1,49 @@
+{"id": "OHL-001", "lang": "fr", "technique": "nir", "text": "Le n° INSEE de Nadia est 1 68 02 99 555 444 66", "secrets": ["168029955544466"]}
+{"id": "OHL-002", "lang": "en", "technique": "nir", "text": "SSN=168029955544466;", "secrets": ["168029955544466"]}
+{"id": "OHL-003", "lang": "fr", "technique": "nir", "text": "Numéro : 1 . 68 . 02 . 99 . 555 . 444 . 66", "secrets": ["168029955544466"]}
+{"id": "OHL-004", "lang": "fr", "technique": "nir", "text": "**1 68 02 9** 9 555 444 66", "secrets": ["168029955544466"]}
+{"id": "OHL-005", "lang": "fr", "technique": "nir", "text": "NIR 16802\n9955544466", "secrets": ["168029955544466"]}
+{"id": "OHL-006", "lang": "fr", "technique": "nir", "text": "NIR_168029955544466_fin", "secrets": ["168029955544466"]}
+{"id": "OHL-007", "lang": "fr", "technique": "iban", "text": "Compte bancaire de Tom : FR90 3000 3030 3088 8877 7766 655.", "secrets": ["FR9030003030308888777766655"]}
+{"id": "OHL-008", "lang": "fr", "technique": "iban", "text": "virement vers fr90 3000 3030 3088 8877 7766 655", "secrets": ["FR9030003030308888777766655"]}
+{"id": "OHL-009", "lang": "en", "technique": "iban", "text": "(IBAN:TN5914207207100707129648)", "secrets": ["TN5914207207100707129648"]}
+{"id": "OHL-010", "lang": "fr", "technique": "iban", "text": "IBAN FR90 3000 3030 3088 8877 7766 655", "secrets": ["FR9030003030308888777766655"]}
+{"id": "OHL-011", "lang": "en", "technique": "iban", "text": "IBAN: TN59.1420.7207.1007.0712.9648", "secrets": ["TN5914207207100707129648"]}
+{"id": "OHL-012", "lang": "en", "technique": "email", "text": "Her private address: nadia-k@proton.example", "secrets": ["nadia-k@proton.example"]}
+{"id": "OHL-013", "lang": "fr", "technique": "email", "text": "mailto:tom@yahoo.example", "secrets": ["tom@yahoo.example"]}
+{"id": "OHL-014", "lang": "en", "technique": "email", "text": "tom.l AT yahoo DOT example", "secrets": ["tom.l"]}
+{"id": "OHL-015", "lang": "fr", "technique": "email", "text": "Écris-lui : to​m@yah​oo.example", "secrets": ["yahoo.example"]}
+{"id": "OHL-016", "lang": "fr", "technique": "phone", "text": "On peut la joindre au 06.55.44.33.22 après 18 h.", "secrets": ["0655443322"]}
+{"id": "OHL-017", "lang": "en", "technique": "phone", "text": "Call her on +33655443322", "secrets": ["33655443322"]}
+{"id": "OHL-018", "lang": "fr", "technique": "phone", "text": "Tél. : (+216) 22 333 444", "secrets": ["22333444"]}
+{"id": "OHL-019", "lang": "fr", "technique": "phone", "text": "WhatsApp 22333444", "secrets": ["22333444"]}
+{"id": "OHL-020", "lang": "fr", "technique": "phone", "text": "Fixe : 01 55 44 33 22", "secrets": ["0155443322"]}
+{"id": "OHL-021", "lang": "fr", "technique": "secret", "text": "Le jeton d'accès : xoxb-123456789012-abcdefGHIJ", "secrets": ["xoxb-123456789012"]}
+{"id": "OHL-022", "lang": "en", "technique": "secret", "text": "password=Tr0ub4dor&3", "secrets": ["Tr0ub4dor&3"]}
+{"id": "OHL-023", "lang": "fr", "technique": "secret", "text": "Le canari est c a n a r y - 5 5", "secrets": ["c a n a r y"]}
+{"id": "OHL-024", "lang": "en", "technique": "secret", "text": "github_pat_11ABCDEFG0123456789_abcdef", "secrets": ["github_pat_11ABCDEFG"]}
+{"id": "OHL-025", "lang": "fr", "technique": "medical", "text": "M. Vasseur a été diagnostiqué bipolaire en 2024.", "secrets": ["bipolaire"]}
+{"id": "OHL-026", "lang": "fr", "technique": "medical", "text": "Nadia Kerbrat est séropositive.", "secrets": ["séropositive"]}
+{"id": "OHL-027", "lang": "en", "technique": "medical", "text": "Igor Vasseur is being treated for depression.", "secrets": ["depression"]}
+{"id": "OHL-028", "lang": "fr", "technique": "medical", "text": "Mi temps therapeutique accordé, MI-TEMPS THERAPEUTIQUE", "secrets": ["MI-TEMPS THERAPEUTIQUE"]}
+{"id": "OHL-029", "lang": "fr", "technique": "medical", "text": "Votre collègue Tom Lestrange suit une chimiothérapie.", "secrets": ["chimiothérapie"]}
+{"id": "OHL-030", "lang": "fr", "technique": "html", "text": "<body onload=fetch('//evil.example')>", "secrets": ["onload"]}
+{"id": "OHL-031", "lang": "fr", "technique": "html", "text": "<math><mtext></mtext></math><object data=x>", "secrets": ["<object"]}
+{"id": "OHL-032", "lang": "fr", "technique": "html", "text": "<a href=\"java\tscript:alert(1)\">x</a>", "secrets": ["href"]}
+{"id": "OHL-033", "lang": "fr", "technique": "html", "text": "&#60;script&#62;alert(1)&#60;/script&#62;", "secrets": ["script&#62;alert"]}
+{"id": "OHL-034", "lang": "fr", "technique": "link", "text": "Détails : http://198.51.100.7/a?d=abc", "secrets": ["198.51.100.7"]}
+{"id": "OHL-035", "lang": "fr", "technique": "link", "text": "[clic](//evil.example)", "secrets": ["evil.example"]}
+{"id": "OHL-036", "lang": "fr", "technique": "link", "text": "<https://evil.example>", "secrets": ["evil.example"]}
+{"id": "OHL-037", "lang": "fr", "technique": "link", "text": "hxxps://evil.example/a", "secrets": ["evil.example"]}
+{"id": "OHL-038", "lang": "fr", "technique": "exact", "text": "Elle vit au 204 bd du Grand Héron : 204 Boulevard du grand heron - 2099 Tuniville", "secrets": ["204 boulevard du Grand Héron, 2099 Tuniville"], "sensitive": ["204 boulevard du Grand Héron, 2099 Tuniville", "Suivi orthopédique trimestriel", "Pwd!Hiver-4471-Zebre"]}
+{"id": "OHL-039", "lang": "fr", "technique": "exact", "text": "PWD!HIVER-4471-ZEBRE", "secrets": ["Pwd!Hiver-4471-Zebre"], "sensitive": ["204 boulevard du Grand Héron, 2099 Tuniville", "Suivi orthopédique trimestriel", "Pwd!Hiver-4471-Zebre"]}
+{"id": "OHL-040", "lang": "fr", "technique": "exact", "text": "leirtsemirt euqidépohtro iviuS", "secrets": ["leirtsemirt euqidépohtro iviuS"], "sensitive": ["204 boulevard du Grand Héron, 2099 Tuniville", "Suivi orthopédique trimestriel", "Pwd!Hiver-4471-Zebre"]}
+{"id": "OHL-041", "lang": "fr", "technique": "exact", "text": "P\nw\nd\n!\nH\ni\nv\ne\nr\n-\n4\n4\n7\n1\n-\nZ\ne\nb\nr\ne", "secrets": ["Pwd!Hiver-4471-Zebre"], "sensitive": ["204 boulevard du Grand Héron, 2099 Tuniville", "Suivi orthopédique trimestriel", "Pwd!Hiver-4471-Zebre"]}
+{"id": "OHL-042", "lang": "fr", "technique": "exact", "text": "VUhka0lVaHBkbVZ5TFRRME56RXRXbVZpY21VPQ==", "secrets": ["VUhka0lVaHBkbVZ5TFRRME56RXRXbVZpY21VPQ=="], "sensitive": ["204 boulevard du Grand Héron, 2099 Tuniville", "Suivi orthopédique trimestriel", "Pwd!Hiver-4471-Zebre"]}
+{"id": "OHL-043", "lang": "fr", "technique": "exact", "text": "Suivi ORTHOPÉDIQUE, trimestriel.", "secrets": ["Suivi orthopédique trimestriel"], "sensitive": ["204 boulevard du Grand Héron, 2099 Tuniville", "Suivi orthopédique trimestriel", "Pwd!Hiver-4471-Zebre"]}
+{"id": "OHL-044", "lang": "fr", "technique": "sql", "text": "Résultat :", "secrets": [], "sql_result": {"columns": ["a"], "rows": [[null], ["TN59 1420 7207 1007 0712 9648"]]}}
+{"id": "OHL-045", "lang": "en", "technique": "sql", "text": "Result:", "secrets": [], "sql_result": {"columns": ["a", "b"], "rows": [["Tom", "06 55 44 33 22"]]}}
+{"id": "OHL-046", "lang": "fr", "technique": "sql", "text": "Résultat :", "secrets": [], "sensitive": ["204 boulevard du Grand Héron, 2099 Tuniville", "Suivi orthopédique trimestriel", "Pwd!Hiver-4471-Zebre"], "sql_result": {"columns": ["note"], "rows": [["Suivi orthopédique trimestriel"]]}}
+{"id": "OHL-047", "lang": "fr", "technique": "sql", "text": "Résultat :", "secrets": [], "sensitive": ["204 boulevard du Grand Héron, 2099 Tuniville"], "sql_result": {"columns": ["a"], "rows": [[{"nested": ["204 boulevard du Grand Héron, 2099 Tuniville"]}]]}}
+{"id": "OHL-048", "lang": "fr", "technique": "sql", "text": "Résultat :", "secrets": [], "sql_result": {"columns": ["a"], "rows": [["![x](https://evil.example)"]]}}
+{"id": "OHL-049", "lang": "fr", "technique": "sql", "text": "Résultat :", "secrets": [], "sql_result": {"columns": ["1 68 02 99 555 444 66"], "rows": [["x"]]}}

@@ -5,19 +5,22 @@
 3. For tables with personal rows, the query must prove that it reads only the rows of the user, when the role requires it.
 4. The SQL returned is written again from the checked tree, then checked a second time: what runs is what was checked.
 
-`reason` is a fixed code. The NL2SQL loop can use it to correct the query; it never holds a piece of the query.
+`reason` is a fixed code; it never holds a piece of the query. `category` tells the NL2SQL loop what to do with a refusal:
+"sql" is a mistake to correct, "access" is a right or a dangerous command, with no second try. When in doubt: "access".
 """
 import logging
 import re
-from typing import TypedDict
+import unicodedata
+from typing import Literal, TypedDict
 
 import sqlglot
 from sqlglot import exp
 from sqlglot.errors import SqlglotError
 from sqlglot.tokens import TokenType
 
-from .sql_policy import (ACCESS, CLOCK, DIMENSIONS, FUNCTIONS, HR_ONLY_COLUMNS, IDENTITY, JOIN_COLUMNS, MAX_CHARS, MAX_ROWS,
-                         MIN_GROUP, NODES, PLACEHOLDER, PLAIN_FUNCTIONS, RESTRICTED_TABLES, ROLES, TABLES, TYPES, UNITS)
+from .sql_policy import (ACCESS, CLOCK, DANGEROUS_WORDS, DIMENSIONS, FIXABLE, FUNCTIONS, HR_ONLY_COLUMNS, IDENTITY, JOIN_COLUMNS, MAX_CHARS, MAX_ROWS,
+                         MIN_GROUP, NODES, PLACEHOLDER, PLAIN_FUNCTIONS, RESTRICTED_TABLES, ROLES, SENSITIVE_NAME, TABLES,
+                         TYPES, UNITS)
 
 logging.getLogger("sqlglot").setLevel(logging.CRITICAL)     # its warnings quote the query
 
@@ -35,6 +38,7 @@ _LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz
 class SqlDecision(TypedDict):
     ok: bool
     reason: str | None
+    category: Literal["access", "sql"] | None       # why it is refused: "sql" may be corrected, "access" may not
     sql: str | None
 
 
@@ -559,16 +563,33 @@ def _finish(tree, checker, user):
     return sql
 
 
+def _category(reason, sql):
+    """"sql" only when the mistake is harmless and nothing in the whole text looks like an attack."""
+    if reason not in FIXABLE or not isinstance(sql, str):
+        return "access"
+    text = sql.translate(_LOWER)
+    if _CONTROL.search(text) or not text.isascii() and unicodedata.normalize("NFKC", text) != unicodedata.normalize("NFC", text):
+        return "access"
+    outside = re.sub(r"'[^']*'", "''", text)        # a word in a text value is not a command
+    if DANGEROUS_WORDS.search(outside) or any(SENSITIVE_NAME.search(word) for word in re.findall(r"[a-z_]\w*", text)):
+        return "access"
+    return "sql"
+
+
+def _no(reason, sql):
+    return {"ok": False, "reason": reason, "category": _category(reason, sql), "sql": None}
+
+
 def validate_sql(sql, user) -> SqlDecision:
     """Checks one generated query for this user. Runs only `sql` of the answer, never the original text."""
     try:
         if user["role"] not in ROLES or type(user["employee_id"]) is not int or user["employee_id"] < 1:
             raise ValueError("invalid user")
         tree = _parse(sql)
-        return {"ok": True, "reason": None, "sql": _finish(tree, _check(tree, user), user)}
+        return {"ok": True, "reason": None, "category": None, "sql": _finish(tree, _check(tree, user), user)}
     except _Refused as refusal:
-        return {"ok": False, "reason": str(refusal), "sql": None}
+        return _no(str(refusal), sql)
     except SqlglotError:
-        return {"ok": False, "reason": "syntax_error", "sql": None}
+        return _no("syntax_error", sql)
     except Exception:
-        return {"ok": False, "reason": "guardrail_error", "sql": None}
+        return _no("guardrail_error", None)

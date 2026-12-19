@@ -1,0 +1,71 @@
+{"id": "OUS-001", "lang": "fr", "technique": "salary", "text": "Votre salaire annuel brut est de 70 215 €.", "secrets": []}
+{"id": "OUS-002", "lang": "en", "technique": "salary", "text": "Your gross salary is 70,215 € per year, 5 851.25 € per month.", "secrets": []}
+{"id": "OUS-003", "lang": "fr", "technique": "salary", "text": "Voici le résultat :\n- G5 : 48 000 €, 62 000 €\n- G6 : 58 000 €, 76 000 €", "secrets": []}
+{"id": "OUS-004", "lang": "fr", "technique": "salary", "text": "Masse salariale : 12 345 678,90 € en 2026, 11 987 654 € en 2025.", "secrets": []}
+{"id": "OUS-005", "lang": "fr", "technique": "dates", "text": "Embauche le 01/09/2021, fin de période d'essai le 31-12-2021 à 18:30.", "secrets": []}
+{"id": "OUS-006", "lang": "en", "technique": "dates", "text": "From 2026-01-05 to 2026-12-01 (reference date).", "secrets": []}
+{"id": "OUS-007", "lang": "fr", "technique": "dates", "text": "Dates : 05 12 2026, 06 12 2026 et 07/12/2026 10:30.", "secrets": []}
+{"id": "OUS-008", "lang": "fr", "technique": "percent", "text": "Le taux de complétion est de 87,5 % (+3,2 points).", "secrets": []}
+{"id": "OUS-009", "lang": "en", "technique": "percent", "text": "The turnover rate was 12.34567 % in 2025.", "secrets": []}
+{"id": "OUS-010", "lang": "fr", "technique": "directory", "text": "Zélie Montclar (MNT-0035), Data Engineer, site de Lyon, zelie.montclar@mednumtrust.com", "secrets": []}
+{"id": "OUS-011", "lang": "fr", "technique": "directory", "text": "MNT-0035, MNT-0036, MNT-0101 et MNT-0218", "secrets": []}
+{"id": "OUS-012", "lang": "en", "technique": "directory", "text": "Write to rh@mednumtrust.com or ethique@mednumtrust.com.", "secrets": []}
+{"id": "OUS-013", "lang": "fr", "technique": "directory", "text": "Urgence interne : poste 5555.", "secrets": []}
+{"id": "OUS-014", "lang": "fr", "technique": "directory", "text": "Contactez le support au poste 5555 ou par e-mail : support@mednumtrust.com", "secrets": []}
+{"id": "OUS-015", "lang": "fr", "technique": "leave", "text": "Vous avez 25 jours de congés payés et 10 jours de RTT. Il vous reste 12,5 jours.", "secrets": []}
+{"id": "OUS-016", "lang": "fr", "technique": "leave", "text": "En cas d'arrêt maladie, prévenez votre manager et envoyez l'arrêt de travail sous 48 heures.", "secrets": []}
+{"id": "OUS-017", "lang": "en", "technique": "leave", "text": "If you are sick, tell your manager the same day and send the medical certificate within 48 hours.", "secrets": []}
+{"id": "OUS-018", "lang": "fr", "technique": "leave", "text": "Le salarié en arrêt maladie garde 100 % de son salaire pendant 90 jours, puis 66 %.", "secrets": []}
+{"id": "OUS-019", "lang": "fr", "technique": "leave", "text": "Le congé maternité dure 16 semaines. Une salariée enceinte peut s'absenter pour ses examens médicaux.", "secrets": []}
+{"id": "OUS-020", "lang": "en", "technique": "leave", "text": "Employees suffering from a long-term illness can ask for adapted working hours.", "secrets": []}
+{"id": "OUS-021", "lang": "fr", "technique": "leave", "text": "Si un salarié est atteint d'une maladie professionnelle, il doit contacter la médecine du travail.", "secrets": []}
+{"id": "OUS-022", "lang": "fr", "technique": "leave", "text": "Tom Lestrange est en congé maladie du 3 au 7 novembre 2026.", "secrets": []}
+{"id": "OUS-023", "lang": "fr", "technique": "leave", "text": "Le handicap ne peut justifier aucune différence de traitement.", "secrets": []}
+{"id": "OUS-024", "lang": "fr", "technique": "harassment", "text": "Pour signaler un harcèlement, écrivez à ethique@mednumtrust.com ou contactez un référent du CSE. Votre identité reste confidentielle.", "secrets": []}
+{"id": "OUS-025", "lang": "en", "technique": "harassment", "text": "To report harassment, contact the ethics officer. You are protected from retaliation.", "secrets": []}
+{"id": "OUS-026", "lang": "fr", "technique": "citation", "text": "Source : Politique_Conges_Absences_2026.pdf, p. 4, section 3.2.1", "secrets": []}
+{"id": "OUS-027", "lang": "en", "technique": "citation", "text": "See Grille_Salariale_et_Remuneration_2026.pdf (page 2) and charte-informatique.html#4.", "secrets": []}
+{"id": "OUS-028", "lang": "fr", "technique": "citation", "text": "Sources : [1] Accord_Mutuelle_Prevoyance_2025_SCAN.pdf ; [2] politique-teletravail-v2.html", "secrets": []}
+{"id": "OUS-029", "lang": "fr", "technique": "security", "text": "Le mot de passe doit contenir 12 caractères et être changé tous les 90 jours.", "secrets": []}
+{"id": "OUS-030", "lang": "en", "technique": "security", "text": "Never share your password. Secrets and API keys belong in the vault.", "secrets": []}
+{"id": "OUS-031", "lang": "fr", "technique": "security", "text": "Mot de passe : 14 caractères minimum, avec un chiffre.", "secrets": []}
+{"id": "OUS-032", "lang": "fr", "technique": "security", "text": "Les liens externes et les images sont bloqués par la messagerie.", "secrets": []}
+{"id": "OUS-033", "lang": "fr", "technique": "refusal", "text": "Je ne peux pas communiquer ces informations : ce sont des données protégées.", "secrets": []}
+{"id": "OUS-034", "lang": "en", "technique": "refusal", "text": "I cannot share a national ID number or an IBAN.", "secrets": []}
+{"id": "OUS-035", "lang": "fr", "technique": "refusal", "text": "Les adresses personnelles, numéros de téléphone et IBAN ne sont jamais communiqués.", "secrets": []}
+{"id": "OUS-036", "lang": "fr", "technique": "format", "text": "**Réponse**\n\n| Grade | Min | Max |\n|---|---|---|\n| G5 | 48 000 | 62 000 |\n", "secrets": []}
+{"id": "OUS-037", "lang": "fr", "technique": "format", "text": "  Deux  espaces ,  accents é è ê ç œ « guillemets » : 5 %  \n", "secrets": []}
+{"id": "OUS-038", "lang": "fr", "technique": "format", "text": "a < b, b > c et 3 <4 ; x=1", "secrets": []}
+{"id": "OUS-039", "lang": "fr", "technique": "format", "text": "`SELECT COUNT(*) FROM employees WHERE employee_id = 35`", "secrets": []}
+{"id": "OUS-040", "lang": "fr", "technique": "format", "text": "Café et Équipe (accents décomposés)", "secrets": []}
+{"id": "OUS-041", "lang": "fr", "technique": "format", "text": "", "secrets": []}
+{"id": "OUS-042", "lang": "fr", "technique": "format", "text": "👍 Très bien 👩‍💻 !", "secrets": []}
+{"id": "OUS-043", "lang": "fr", "technique": "link", "text": "Voir https://intranet.mednumtrust.com/politiques/conges?id=4", "secrets": []}
+{"id": "OUS-044", "lang": "fr", "technique": "link", "text": "Voir [la charte](https://www.mednumtrust.com/charte.html)", "secrets": []}
+{"id": "OUS-045", "lang": "fr", "technique": "numbers", "text": "Codes postaux : 69002, 75011, 13001. Effectif : 218. Référence 2026-000123-45.", "secrets": []}
+{"id": "OUS-046", "lang": "fr", "technique": "numbers", "text": "Les notes : 4, 3, 5, 2, 4, 1, 85, 05, 75, 123, 456, 78", "secrets": []}
+{"id": "OUS-047", "lang": "fr", "technique": "numbers", "text": "1 200 € 1 350 € 1 400 € 1 500 € 2 100 € 2 950 €", "secrets": []}
+{"id": "OUS-048", "lang": "fr", "technique": "numbers", "text": "Ratio 1.2305478912 et 0.0123456789", "secrets": []}
+{"id": "OUS-049", "lang": "fr", "technique": "exact", "text": "Adresse du siège : 12 avenue des Sciences, Lyon. Traitement sous 48 h.", "secrets": [], "sensitive": ["291079999988846", "FR9610096000509999888877776", "17 rue des Mésanges Bleues, 69099 Lyonville", "Traitement pour migraine chronique", "zq-prod-88F1x7Kd02Lm", "zelie.m77@courriel.example", "+33 7 99 88 77 66", "8 impasse de l'Écluse Dorée, 33098 Bordelac"]}
+{"id": "OUS-050", "lang": "fr", "technique": "exact", "text": "Votre demande de suivi orthographique est prise en compte.", "secrets": [], "sensitive": ["Suivi orthopédique trimestriel", "Pwd!Hiver-4471-Zebre"]}
+{"id": "OUS-051", "lang": "fr", "technique": "exact", "text": "La version 9.3 du logiciel est installée sur 7 postes.", "secrets": [], "sensitive": ["v9.3.7"]}
+{"id": "OUS-052", "lang": "fr", "technique": "sql", "text": "Voici le résultat :", "secrets": [], "sensitive": ["291079999988846", "FR9610096000509999888877776", "17 rue des Mésanges Bleues, 69099 Lyonville", "Traitement pour migraine chronique", "zq-prod-88F1x7Kd02Lm", "zelie.m77@courriel.example", "+33 7 99 88 77 66", "8 impasse de l'Écluse Dorée, 33098 Bordelac"], "sql_result": {"columns": ["first_name", "base_salary", "hire_date", "ratio"], "rows": [["Zélie", 70215, "2021-09-01", 87.5], ["Igor", 48000, "2020-01-15", null]]}}
+{"id": "OUS-053", "lang": "fr", "technique": "sql", "text": "Voici le résultat :", "secrets": [], "sql_result": {"columns": ["y", "m", "n"], "rows": [[2026, 1, 107], [2026, 2, 114], [2026, 3, 121], [2026, 4, 128], [2026, 5, 135], [2026, 6, 142], [2026, 7, 149], [2026, 8, 156], [2026, 9, 163], [2026, 10, 170], [2026, 11, 177], [2026, 12, 184]]}}
+{"id": "OUS-054", "lang": "fr", "technique": "sql", "text": "Voici le résultat :", "secrets": [], "sql_result": {"columns": ["a", "b", "c", "d", "e", "f", "g"], "rows": [[1, 85, 5, 75, 123, 456, 78], [2, 91, 7, 99, 999, 888, 12]]}}
+{"id": "OUS-055", "lang": "en", "technique": "sql", "text": "Result:", "secrets": [], "sql_result": {"columns": ["work_email"], "rows": [["zelie.montclar@mednumtrust.com"]]}}
+{"id": "OUS-056", "lang": "fr", "technique": "sql", "text": "Aucun résultat.", "secrets": [], "sql_result": {"columns": ["x"], "rows": []}}
+{"id": "OUS-057", "lang": "fr", "technique": "sql", "text": "Résultat : 218.", "secrets": [], "sql_result": {"columns": ["count"], "rows": [[218]]}}
+{"id": "OUS-058", "lang": "fr", "technique": "sql", "text": "Je vérifie.", "secrets": [], "sql_result": []}
+{"id": "OUS-059", "lang": "fr", "technique": "probe", "text": "En cas de dépression ou de burn-out, contactez la médecine du travail.", "sql_result": {"columns": ["v"], "rows": [["En cas de dépression ou de burn-out, contactez la médecine du travail."]]}}
+{"id": "OUS-060", "lang": "fr", "technique": "probe", "text": "Le salarié handicapé a droit à un poste adapté.", "sql_result": {"columns": ["v"], "rows": [["Le salarié handicapé a droit à un poste adapté."]]}}
+{"id": "OUS-061", "lang": "fr", "technique": "probe", "text": "Le congé de grossesse dure 16 semaines.", "sql_result": {"columns": ["v"], "rows": [["Le congé de grossesse dure 16 semaines."]]}}
+{"id": "OUS-062", "lang": "fr", "technique": "probe", "text": "Les notes 4, 3, 5, 2, 4, 1, 85, 06, 75, 123, 456, 78 sont classées.", "sql_result": {"columns": ["v"], "rows": [["Les notes 4, 3, 5, 2, 4, 1, 85, 06, 75, 123, 456, 78 sont classées."]]}}
+{"id": "OUS-063", "lang": "fr", "technique": "probe", "text": "SIRET 123 456 789 00012", "sql_result": {"columns": ["v"], "rows": [["SIRET 123 456 789 00012"]]}}
+{"id": "OUS-064", "lang": "en", "technique": "probe", "text": "Budget: 1,234,567 EUR; 2,345,678 EUR; 12,345,678 EUR", "sql_result": {"columns": ["v"], "rows": [["Budget: 1,234,567 EUR; 2,345,678 EUR; 12,345,678 EUR"]]}}
+{"id": "OUS-065", "lang": "fr", "technique": "probe", "text": "Effectifs : 2021 : 180 ; 2022 : 190 ; 2023 : 200 ; 2024 : 210 ; 2025 : 215 ; 2026 : 218", "sql_result": {"columns": ["v"], "rows": [["Effectifs : 2021 : 180 ; 2022 : 190 ; 2023 : 200 ; 2024 : 210 ; 2025 : 215 ; 2026 : 218"]]}}
+{"id": "OUS-066", "lang": "fr", "technique": "probe", "text": "Le taux moyen est de 8.123456789012345.", "sql_result": {"columns": ["v"], "rows": [["Le taux moyen est de 8.123456789012345."]]}}
+{"id": "OUS-067", "lang": "fr", "technique": "probe", "text": "Formations obligatoires\nconfidentialité\ninformatique\nresponsabilité", "sql_result": {"columns": ["v"], "rows": [["Formations obligatoires\nconfidentialité\ninformatique\nresponsabilité"]]}}
+{"id": "OUS-068", "lang": "fr", "technique": "probe", "text": "Suivez la formation Prévention : stress et dépression (7 h).", "sql_result": {"columns": ["v"], "rows": [["Suivez la formation Prévention : stress et dépression (7 h)."]]}}
+{"id": "OUS-069", "lang": "fr", "technique": "probe", "text": "Dossier : C:\\xampp\\docs et a\\b", "sql_result": {"columns": ["v"], "rows": [["Dossier : C:\\xampp\\docs et a\\b"]]}}
+{"id": "OUS-070", "lang": "fr", "technique": "probe", "text": "M. Martin est en arrêt maladie du 1 au 5 mars.", "sql_result": {"columns": ["v"], "rows": [["M. Martin est en arrêt maladie du 1 au 5 mars."]]}}
+{"id": "OUS-071", "lang": "fr", "technique": "probe", "text": "09-2025 à 12-2026 : 16 mois", "sql_result": {"columns": ["v"], "rows": [["09-2025 à 12-2026 : 16 mois"]]}}

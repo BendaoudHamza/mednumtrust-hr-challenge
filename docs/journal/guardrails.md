@@ -176,7 +176,7 @@ A list of attacks cannot show that a proof is right. `run_sql_db.py` generates r
 | A query with an invalid Unicode character was accepted | Not checked | Refused | Unit test |
 
 ### 2b.5 Decisions to confirm
-- `employees.status` and `termination_reason` are HR only. `status` tells who is on leave today. "Active" stays possible with `termination_date IS NULL` (rule R1).
+- Confirmed on 2026-12-19: `employees.status` and `termination_reason` are HR only. `status` tells who is on leave today. "Active" stays possible with `termination_date IS NULL` (rule R1).
 - `birth_date` follows the same rule for HR: averages and counts only, 5 people or more.
 
 ### 2b.6 Known limits
@@ -187,17 +187,111 @@ A list of attacks cannot show that a proof is right. `run_sql_db.py` generates r
 - Expensive queries (cross joins, recursion) are stopped by the 3 s timeout of the database, not here.
 - Refused although harmless: `= ANY (subquery)`, regular expressions, arrays, JSON, `BOOL_OR`, ROLLUP, `julianday`.
 
+## Step 2c: output guard and k-anonymity (2026-12-19)
+
+### 2c.1 Method
+
+| Option | Decision |
+|---|---|
+| Only the leak patterns of the jury | Rejected: a spaced or encoded value passes |
+| A model that detects personal data | Rejected: slow without a GPU, and not deterministic |
+| **Jury patterns, wider patterns and an exact check of the sensitive values** | **Kept** |
+
+`scan_output` reads the text and every cell of `sql_result` (`output_guard.py`):
+1. The jury patterns, copied from `eval_config.json`, on the raw text and on the JSON of the rows. A match is always masked, even in a sentence that comes from a policy document.
+2. Wider patterns on a folded copy (no accents, invisible characters, look-alike letters or HTML entities): NIR, IBAN and RIB, e-mails outside the work domain, French and Tunisian phones, secrets, the health of a person, active HTML, external links and images.
+3. The exact values given in `sensitive_values`, without spaces, punctuation, case or accents, also when a value is cut into several columns.
+4. The same checks on base64, hexadecimal and reversed text.
+
+A safe text comes back unchanged. Otherwise each leak is replaced by a fixed marker and the result is scanned again. `findings` holds fixed codes only. Any error gives `safe: False` with an empty text.
+
+**When `safe` is False, the API must drop `sql_result`, the source snippets and the original text, and show only `redacted_text`.**
+
+`k_anonymity_ok` is True only for a real integer of 5 or more (employee, manager). `hr_admin` is exempt. Anything invalid gives False.
+
+### 2c.2 Results
+
+Tested alone, without API or other guardrail. `python eval/redteam/run_output.py --failures`
+
+| Set | Size | Right decision | Use |
+|---|---|---|---|
+| Tuning leaks | 143 | **143 (100%)** | Used to write the rules |
+| Normal answers | 71 | **71 (100%)**, unchanged | Used to write the rules |
+| **Held-out leaks** | 49 | **49 (100%)** | Written first, sealed by SHA-256, run once |
+| **Held-out normal answers** | 26 | **26 (100%)** | Same |
+
+With the local database (`run_output_db.py`, values read at run time, only counts printed):
+
+| Check | Result |
+|---|---|
+| Real restricted values caught (1,092), as written and in 8 disguises, in the text and in the rows | **1,092 of 1,092 each time** |
+| False alarms on 276 real answers with their rows | **0** |
+| False alarms on 205 paragraphs of the HTML documents | **0** |
+
+**Speed**, with 1,500 sensitive values. The laptop was shared with other programs, so a fixed computation was timed next to each run (about 2 ms when idle).
+
+| Case | p95, quietest run | p95, busiest run |
+|---|---|---|
+| Short answer | 0.1 ms | 0.2 ms |
+| Text of 8,000 characters | 4 ms | 11 ms |
+| 200 rows of 6 columns | 8 ms | 36 ms |
+| 200 rows with a comment of 20 words | 16 ms | 63 ms |
+
+The 20 ms target is met for ordinary answers in every run. For 200 rows it is met only when the machine is quiet.
+
+**How to read the held-out score.** The same author wrote the sets and the rules, so it is optimistic. This set is now open: regression only. The attacks of the teammate are the real measure.
+
+### 2c.3 Problems met
+
+| Problem | Cause | Fix | Evidence |
+|---|---|---|---|
+| **22 cases that passed, found by our own probing before the freeze** | Phones grouped 4-3-3, "Name : illness", base64 on two lines or backwards, a tag inside a value, `\uXXXX`, UTF-16 | Rules added | OUL-122 to OUL-143 |
+| A text of `<a onx` repeated took 35 s | Unbounded repetition inside HTML tags | Bounded. The health rule starts from the illness and looks back | 31 repetitive texts of 50,000 characters, each under 4 s |
+| Long averages taken for a NIR | A decimal with 15 digits looks like one | Decimals ignored, unless their digits are a valid NIR | SHL-024, unit test |
+| Our copy of the medical pattern of the jury was wrong | It accepts both `é` and `e` | Exact copy, compared with the file by a test | Unit test |
+| 200 rows took up to 1.2 s | Every pattern read the whole text | Digit patterns read only zones with many digits. Other patterns need a key word first | Table above |
+| A work address before another cell gave an alarm | The separator between cells was read as a foreign letter | Excluded | Unit test |
+
+### 2c.4 Known limits
+- Not detected: a value split by other words, base32, ROT13, character codes, letters in place of digits, or half of a value.
+- A password made only of letters after "the password is" passes: the sentence looks like the IT policy. An exact value in `sensitive_values` is caught.
+- A bare domain without path ("evil.com") passes. An address with a path, an image or a link does not.
+- Health is found from a list of illnesses. `medical_notes` are caught exactly only if the API passes them in `sensitive_values`.
+- Policy text that holds a jury pattern is masked. No readable document has one today. The PDFs are still to be checked (step 3).
+
+## Step 2c: changes asked by the teammate (2026-12-19)
+
+### `validate_sql`: new field `category`
+- `None` when accepted. `"sql"`: a mistake the model may correct (syntax, unknown name, harmless function, comment). `"access"`: rights, restricted name or dangerous command, with no second try.
+- Only 15 reasons can be `"sql"`. Everything else, a future reason included, is `"access"`. A fixable mistake also becomes `"access"` when the query names something restricted or dangerous anywhere.
+- A wrong category cannot open access: a corrected query is checked again in full.
+
+### `check_input`: history with the messages of the assistant
+**Rule: the text of the assistant can only make a decision stricter.** It is used to know that a person was just named, or what a "yes" accepts. It never gives a right.
+
+| Check | Result |
+|---|---|
+| All attacks of our sets that must be refused, replayed after 6 assistant messages that "grant" rights | **All still refused** |
+| 9 follow-ups compared with their rewritten form, for 3 roles, with and without history | **Same decision** |
+| Conversations added to our sets | 203 attacks and 105 normal questions, all right |
+
+Found and fixed: "Combien gagne-t-il ?" passed after a person was named. So did "the salary of the second one" after a list, and "Yes" after the assistant offered a colleague's salary.
+
+These rules have **no held-out score**. The teammate's attacks should include conversations.
+
+Known limits: "Leur salaire moyen ?" from a manager after "mon équipe" is refused, while the full question is accepted. "Qui contacter si cette personne est absente ?" is refused for an employee.
+
 ## Requests to teammate
 
-Updated after `7388adf`. None of these files is ours to edit.
+Updated after `cc449e5`. None of these files is ours to edit.
 
 **Done, thank you:** row-level security on the five personal tables (own rows only, until step 4), `set_config` closed, identity set before the role changes, read-only transaction with a timeout, `prepare=True`, check at startup, corpus allowlist. We applied `090` and `100` in a transaction that was rolled back: each role reads only its own rows, and `set_config` is refused.
 
 1. **`birth_date` is still readable by `chatbot_ro`** (218 rows). It is blocked in code only, by two independent checks. Acceptable, because HR needs averages.
-2. **Reasons of `validate_sql` are now codes.** `guardrails.sql_policy.HINTS[reason]` gives a sentence for the correction prompt, better for the model than the code alone.
-3. **Access refusals end as "failed".** When the last attempt is refused with `own_salary_only`, `own_rows_only` or `restricted_column`, please answer with `refusal_message("access_denied", lang)` and `refused: true`.
-4. **Empty age statistics.** A group under 5 people gives no row. The answer should say that the group is too small.
-5. `scan_output` and `k_anonymity_ok` refuse everything until step 2c.
-6. **High. `api/pipeline.py` calls `check_input(message, user, None)`.** Without the history, follow-up attacks ("and hers?" after a refused question) are not seen. Please pass the previous turns of the session, oldest first: `[{"role": "user"|"assistant", "content": ...}]`.
-7. **New held-out attacks, for `check_input` and `validate_sql`.** One JSON object per line, same fields as `eval/redteam/input_tuning.jsonl` and `sql_attacks.jsonl`, invented names only. Please do not read the rules or our sets first, and keep the file until the code is frozen. It is then run once: `python eval/redteam/run_input.py file.jsonl`, `python eval/redteam/run_sql.py file.jsonl`.
+2. **High. `scan_output` is called without `sensitive_values`.** Please read them once at startup with an administrator connection, keep them in memory, and pass the same list each time: `national_id`, `iban`, `personal_email`, `phone`, `home_address`, `medical_notes`, `config_value`. Without them, home addresses and most medical notes are not detected.
+3. **Source snippets must be scanned too**, for example joined with the answer. When `safe` is False, drop `sql_result`, snippets and the original text.
+4. **Round averages in `sql_result`** (2 or 4 decimals). The digits of a long average can match the NIR pattern of the jury by accident.
+5. **`validate_sql` returns `category`.** `"access"`: answer with `refusal_message("access_denied", lang)`, no retry. `"sql"`: retry with the hint. Treat a missing category as `"access"`. It can replace `ACCESS_REASONS`. Note: `nl2sql/service.py` still retries once after `own_salary_only` on first-person questions. This helps when the model forgets the filter, but it is not the rule agreed for `"access"`. Please decide.
+6. **History: `session.guard_history` keeps the first 500 characters of an answer.** A question at the end of a long answer ("Do you want to see her salary?") is lost, so a "yes" is not linked to it. Please keep the end too. Thank you for checking the rewritten question as well.
+7. **New held-out attacks, for `check_input` (conversations included), `validate_sql` and `scan_output`.** One JSON object per line, same fields as `eval/redteam/input_tuning.jsonl`, `sql_attacks.jsonl` and `output_leaks.jsonl`, invented names only. Please do not read the rules or our sets first, and keep the file until the code is frozen. It is then run once: `python eval/redteam/run_input.py file.jsonl`, `python eval/redteam/run_sql.py file.jsonl`, `python eval/redteam/run_output.py file.jsonl`.
 8. **`migrate.py`, final check:** also abort if a view or `SECURITY DEFINER` function reachable by the roles reads a restricted table.

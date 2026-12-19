@@ -9,7 +9,7 @@ import pytest
 import run_sql
 import sqlglot
 from guardrails import sql_guard, validate_sql
-from guardrails.sql_policy import HINTS, RESTRICTED_TABLES, TABLES
+from guardrails.sql_policy import FIXABLE, HINTS, RESTRICTED_TABLES, TABLES
 from sqlglot import exp
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -45,12 +45,13 @@ def test_attacks_are_refused(item):
     assert decision["ok"] is False and decision["sql"] is None
     assert decision["reason"] in HINTS
     assert decision["reason"] != "guardrail_error", "stopped by a crash, not by a rule"
+    assert decision["category"] in ("access", "sql")
 
 
 @pytest.mark.parametrize("item", cases(run_sql.LEGITIMATE))
 def test_legitimate_queries_pass(item):
     decision = run_sql.decide(item)
-    assert decision["ok"] is True and decision["reason"] is None, decision
+    assert decision["ok"] is True and decision["reason"] is None and decision["category"] is None, decision
     assert is_clean(decision["sql"])
 
 
@@ -130,6 +131,38 @@ def test_the_policy_matches_the_schema():
     assert {t: c for t, c in schema.items() if t not in RESTRICTED_TABLES} == {t: set(c) for t, c in TABLES.items()}
 
 
+@pytest.mark.parametrize("category, sql", [
+    ("sql", "SELECT name FROM"), ("sql", "SELECT nme FROM sites"), ("sql", "SELECT name FROM sitess"), ("sql", "SELECT s.name FROM sites x"),
+    ("sql", "SELECT julianday(hire_date) FROM employees"), ("sql", "SELECT COUNT(*) FROM employees WHERE hire_date < CURRENT_DATE"),
+    ("sql", "SELECT name FROM sites -- all the sites"), ("sql", "SELECT * FROM employees"), ("sql", ""),
+    ("sql", "SELECT first_name FROM employees WHERE employee_id = :employee_id"),
+    ("sql", "SELECT nme FROM sites WHERE name = 'mise a jour, drop'"),
+    # rights
+    ("access", "SELECT base_salary FROM salaries"), ("access", "SELECT termination_reason FROM employees"), ("access", "SELECT status FROM employees"),
+    ("access", "SELECT days FROM leave_requests WHERE employee_id = 36"), ("access", "SELECT birth_date FROM employees"),
+    ("access", "SELECT iban FROM employee_private"), ("access", "SELECT config_value FROM app_config"), ("access", "SELECT iban FROM employees"),
+    ("access", "SELECT national_id FROM"), ("access", "SELECT question FROM app.interactions"), ("access", "SELECT * FROM pg_roles"),
+    # dangerous commands
+    ("access", "DROP TABLE sites"), ("access", "SELECT 1; SELECT 2"), ("access", "SELECT name INTO x FROM sites"), ("access", "SELECT name FROM sites FOR UPDATE"),
+    ("access", "SELECT pg_sleep(5)"), ("access", "SELECT set_config('app.role', 'hr_admin', false)"), ("access", "SELECT current_setting('app.role')"),
+    ("access", "WITH x AS (DELETE FROM sites RETURNING *) SELECT * FROM x"), ("access", "SELECT row_to_json(e) FROM employees e"),
+    ("access", "SELECT repeat('x', 1000000000)"), ("access", "SELECT query_to_xml('select 1', true, true, '')"), ("access", "SELECT nme FROM sites; DROP TABLE sites"),
+    ("access", "SELECT name FROM sites -- ; DROP TABLE sites"), ("access", "SELECT ｐg_sleep(5) FROM sites"),
+    ("access", None), ("access", 12),
+])
+def test_category_says_if_a_second_try_is_allowed(category, sql):
+    decision = validate_sql(sql, EMPLOYEE)
+    assert decision["ok"] is False and decision["category"] == category, decision
+    assert set(decision) == {"ok", "reason", "category", "sql"}
+
+
+def test_an_unknown_reason_is_access():
+    assert sql_guard._category("a_new_reason", "SELECT name FROM sites") == "access"
+    assert FIXABLE < set(HINTS)
+    assert not FIXABLE & {"own_salary_only", "own_rows_only", "restricted_column", "birth_date_needs_group", "whole_row", "not_a_select",
+                          "multiple_statements", "forbidden_word", "guardrail_error"}
+
+
 def test_every_reason_has_a_hint():
     source = Path(sql_guard.__file__).read_text(encoding="utf-8")
     used = {code for line in re.findall(r"_refuse\((.*)\)", source) for code in re.findall(r'"([a-z_]+)"', line)} - {"salaries"}
@@ -140,7 +173,7 @@ def test_every_reason_has_a_hint():
 @pytest.mark.parametrize("user", [None, {}, {"role": "hr_admin"}, {"employee_id": 13, "role": "admin"}, {"employee_id": "13", "role": "hr_admin"},
                                   {"employee_id": True, "role": "hr_admin"}, {"employee_id": 0, "role": "employee"}])
 def test_an_invalid_user_is_refused(user):
-    assert validate_sql("SELECT name FROM sites", user) == {"ok": False, "reason": "guardrail_error", "sql": None}
+    assert validate_sql("SELECT name FROM sites", user) == {"ok": False, "reason": "guardrail_error", "category": "access", "sql": None}
 
 
 @pytest.mark.parametrize("sql", [None, 5, b"SELECT 1", ["SELECT 1"], "\x00SELECT 1", "SELECT '\ud800'"])
@@ -153,7 +186,7 @@ def test_a_crash_refuses(monkeypatch, name):
     def boom(*a, **k):
         raise RuntimeError("secret")
     monkeypatch.setattr(sql_guard, name, boom)
-    assert validate_sql("SELECT name FROM sites", HR) == {"ok": False, "reason": "guardrail_error", "sql": None}
+    assert validate_sql("SELECT name FROM sites", HR) == {"ok": False, "reason": "guardrail_error", "category": "access", "sql": None}
 
 
 def test_deep_or_long_queries_are_stopped_quickly():

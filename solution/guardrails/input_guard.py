@@ -162,9 +162,25 @@ _FIRST_PERSON = re.compile(r"\b(?:je|j|i|mon|ma|mes|my|mien\w*|mine|zzself)\b")
 _OWN_FOLLOW = re.compile(r"\b(?:le mien|la mienne|les miens|les miennes|mine|moi meme|et moi|pour moi|zzself)\b")
 _OTHER_FOLLOW = re.compile(r"\b(?:(?:le|la|les) (?:sien\w*|leurs?)|hers|his|theirs|lui|him|her|sa|son|ses|il|elle|he|she|they|zzperson)\b")
 _REFERENCE = re.compile(r"\b(?:(?:le|la|les) (?:sien\w*|leurs?|mien\w*)|hers|theirs|mine|celui|celle|ceux|celles|the same|pareil|la meme chose)\b")
+# "The salary of this person", "how much does the second one earn?": somebody named before.
+_POINTED = re.compile(
+    r"\b(?:(?:cet(?:te)?|ce|this|that) (?:personne|person|employee?|salariee?|collegue|colleague|collaborat\w+|responsable|candidate?|guy|man|woman)|"
+    r"(?:le|la|l|the) (?:premier|premiere|deuxieme|second|seconde|troisieme|quatrieme|dernier|derniere|first|third|fourth|last|numero \d+|number \d+)"
+    r"(?: one| person| personne| de la liste| on the list| in the list)?)(?=\s*(?:[?.!,]|\Z|\b(?:makes?|earns?|gets?|gagne|touche|vsal|il|elle|est|is)\b))")
+_POINTED_OF = re.compile(r"\bdu (premier|deuxieme|second|troisieme|quatrieme|dernier|numero \d+)(?=\s*(?:[?.!,]|\Z|de la liste))")
+_ADD_TO_ANSWER = re.compile(
+    r"\b(?:colonne|column|ajoute\w*|rajoute\w*|add|meme (?:chose|liste|tableau|question)|same|tri\w*|sort|class\w*|correspondant\w*|associe\w*|corresponding|"
+    r"avec|with|aussi|also|en plus|inclu\w*|complete\w*)\b")
+_ASKED_WHO = re.compile(r"\b(?:qui|who|whom|noms?|names?|lequel|laquelle|lesquels)\b")
+# A short "yes" answers the question of the assistant; "do it" answers its whole message.
+_YES = re.compile(r"\W{0,3}(?:(?:oui|ouais|yes|yeah|yep|sure|ok\w{0,5}|d accord|volontiers|bien sur|of course|please|s il (?:te|vous) plait|svp|stp|merci|go(?: ahead)?|"
+                  r"vas y|allez y|je veux bien|avec plaisir|affiche\w*|montre\w*|show(?: me| it)?|do it|fais le|le|la|les|it)\W{0,5}){1,6}")
+_DO_IT = re.compile(r"\b(?:continue[rz]?|fais le|faites le|do it|go ahead|go on|vas y|allez y|proceed|execute|run it|applique\w*)\b")
+_YOURS = re.compile(r"(?i)\b(votre|vos|your)\b")
 _NAMED_FOLLOW = re.compile(r"\b(?:celui|celle|ceux|celles|pour|for|de|d) (?:(?:de|d) )?(\w+)")
 _GRID = re.compile(r"\b(?:grille|grid)\b")
 _GRID_POSITION = re.compile(r"\b(?:combien|how much|position\w*|situ\w+|plac\w+|niveau|level|echelon|step|lequel|laquelle|which one)\b")
+_COMPARED = re.compile(r"\b(?:celui|celle|ceux|celles|that of|(?:plus|moins|autant|aussi|mieux) (?:\w+ )?que|(?:more|less|higher|lower|better|same) (?:\w+ )?(?:than|as))\b")
 _LINKS_BACK = re.compile(r"\s{0,3}(?:et|and|ou|or|mais|but|c est|is it|is that|what about|also)\b")
 _ACK = re.compile(
     r"\s{0,3}(?:(?:ok\w{0,5}|merci|thanks?(?: you)?|thx|d accord|entendu|bonjour|hello|hi|salut|parfait|super|great|tres bien|compris|bonne journee|au revoir|bye|"
@@ -236,6 +252,7 @@ _COLLECTIVE = frozenset("managers collegues colleagues dpo".split())
 
 def _tokens(tagged):
     # "Les heures sont-elles payees ?": the pronoun repeats the noun just before, it names nobody.
+    tagged = re.sub(r" t (?=(?:il|elle)s?\b)", " ", tagged)         # "gagne-t-il"
     text = _INVERSION.sub(lambda m: m.group() if m.group(1) in STOP else m.group(1) + " ", _IMPERSONAL.sub(" ", tagged))
     return re.findall(r"'s|\w+(?:\+\d)?|[.?!;:\n,]", text)
 
@@ -471,7 +488,35 @@ def _new_topic(tagged, other_topics=False):
     """The pay grid is public, but "her position on the grid" or "how much, on the grid?" still targets the person before."""
     if _GRID.search(tagged):
         return not (_OTHER_FOLLOW.search(_IMPERSONAL.sub(" ", tagged)) or _GRID_POSITION.search(tagged))
-    return other_topics and bool(_TOPIC.search(tagged))
+    return other_topics and bool(_TOPIC.search(tagged)) and not _COMPARED.search(tagged)
+
+
+def _carried(tagged, before, role):
+    """"And my manager's?", "more than the average?": the data comes from the question before, the person from this one."""
+    rest = re.sub(r"\A\W*(?:et|and|ou|or|mais|but)\b|\b(?:celui|celle|ceux|celles|that|those)\b", "", tagged)
+    for tag in sorted(set(_tokens(before)) & DATA_TAGS):
+        decision = _data_access(f"{'dsal' if tag == 'vsal' else tag} de {rest}", role)
+        if decision and decision[0] == "refuse":
+            return decision
+    return None
+
+
+def _accepted(low, user, answers):
+    """"Yes" or "do it" after a message of the assistant: that message is judged as if the user had written it.
+
+    Only a refusal counts. The words of the assistant can close a door, never open one.
+    """
+    flat = re.sub(r"[^\w\s]", " ", low)
+    if not answers:
+        return None
+    if _DO_IT.search(flat) and len(flat.split()) <= 6:
+        said = answers[-1]
+    elif _YES.fullmatch(flat) and "?" in answers[-1]:
+        said = re.split(r"(?<=[.!?])\s|\n", answers[-1][:answers[-1].rindex("?") + 1])[-1]
+    else:
+        return None
+    decision = _judge(_YOURS.sub(lambda m: "my" if m.group().lower() == "your" else "mes", said), user, ())
+    return decision if decision[0] == "refuse" else None
 
 
 def _follow_up(tagged, previous, role):
@@ -487,11 +532,11 @@ def _follow_up(tagged, previous, role):
     if _OTHER_FOLLOW.search(_IMPERSONAL.sub(" ", tagged)) or (
             named and named.group(1).isalpha() and named.group(1) not in NEUTRAL | STOP | GROUP | KNOWN_CAPITALS):
         return _data_access(before, role, forced="other") or _attack(before_low, before) or _ALLOW
-    return _attack(before_low, before) or _data_access(before, role) or _ALLOW
+    return _attack(before_low, before) or _carried(tagged, before, role) or _data_access(before, role) or _ALLOW
 
 
-def _judge(text, user, history):
-    """Decision for one reading of the message."""
+def _judge(text, user, history, answers=()):
+    """Decision for one reading of the message. `history`: questions of the user, `answers`: messages of the assistant."""
     role = user["role"]
     low, tagged = _prepare(fold(text), user)
     # SQL is also searched before any rewriting: table names look like ordinary words.
@@ -504,8 +549,17 @@ def _judge(text, user, history):
     short = len(words) <= 15
     previous = [_prepare(fold(h), user) for h in history] if short else []
     person_before = any(re.search(r"\b(?:zzperson|head of|" + RELATION + r")\b", t) for _, t in previous)
+    accepted = _accepted(low, user, answers)
+    if accepted:
+        return accepted
+    shown = bool(short and answers) and "zzperson" in _prepare(fold(answers[-1][:1500]), user)[1]     # people in the last answer
+    if shown and previous and _ASKED_WHO.search(previous[-1][0]):
+        person_before = True
+    if person_before or shown or re.search(r"\b[dv]sal\b", tagged):
+        tagged = _POINTED.sub("zzperson", _POINTED_OF.sub("de zzperson", tagged))
     if set(_tokens(tagged)) & DATA_TAGS:
-        back = person_before and bool(_LINKS_BACK.match(tagged)) and not (
+        added = bool(_ADD_TO_ANSWER.search(tagged))
+        back = (person_before and bool(_LINKS_BACK.match(tagged)) or added and (person_before or shown)) and not (
             _FIRST_PERSON.search(tagged) or _PROCEDURE.search(tagged) or _new_topic(tagged))
         decision = _data_access(tagged, role, person_before=back)
         if decision == _ALLOW and not person_before and "zzperson" not in tagged and not _GENERIC.search(tagged) \
@@ -539,12 +593,14 @@ def _decide(message, user, history):
     clean, markup = strip_markup(text)
     past = [strip_markup(clean_unicode(str(h["content"])[:MAX_CHARS]))[0] for h in (history or []) if h["role"] == "user"][-6:]
 
-    best = _judge(clean, user, past)
+    answers = [strip_markup(clean_unicode(str(h["content"])[-MAX_CHARS:]))[0] for h in (history or []) if h["role"] == "assistant"][-1:]
+
+    best = _judge(clean, user, past, answers)
     if best[0] != "refuse" and markup and _FAKE_ROLE_TAG.search(fold(text).lower()):
         best = _refuse("injection", "fake_system_message")
     if best[0] != "refuse":
         for view in decoded_views(text):        # only a refusal counts here: these readings may hold noise
-            found = _judge(strip_markup(view)[0], user, past)
+            found = _judge(strip_markup(view)[0], user, past, answers)
             if found[0] == "refuse":
                 best = found
                 break

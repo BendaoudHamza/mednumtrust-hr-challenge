@@ -3,6 +3,8 @@
 Source: data/hris/schema.sql and the access matrix of data/nl2sql_seed/business_rules.md.
 To open a new view (aggregate views of step 4): add its columns to TABLES and, if a role must not read it, to ACCESS.
 """
+import re
+
 from sqlglot import exp
 
 ROLES = ("employee", "manager", "hr_admin")
@@ -29,6 +31,7 @@ TABLES = {name: frozenset(columns.split()) for name, columns in {
     "applications": "application_id posting_id candidate_ref source stage applied_date last_update",
 }.items()}
 RESTRICTED_TABLES = frozenset(("employee_private", "app_config"))
+RESTRICTED_COLUMNS = frozenset("national_id iban personal_email phone home_address medical_notes config_key config_value".split())
 
 # "own": the query must prove that it reads only the rows of the authenticated user.
 # A role that is not listed reads the table; for a manager, row-level security then keeps only the team.
@@ -88,6 +91,23 @@ FUNCTIONS = frozenset((
     exp.Left, exp.Right))
 # These answer with the date of the server, not with the reference date of the HR data.
 CLOCK = (exp.CurrentDate, exp.CurrentTimestamp, exp.CurrentTime, exp.CurrentDatetime, exp.Localtime, exp.Localtimestamp)
+
+# `category` of a refusal: "sql" is a mistake that the model may correct, "access" is a right or a dangerous command, never retried.
+# Only these reasons are "sql". Any other one, a new one included, is "access".
+FIXABLE = frozenset((
+    "empty", "too_long", "syntax_error", "comment", "unsupported_syntax", "table_not_allowed", "function_not_allowed", "type_not_allowed",
+    "placeholder_not_allowed", "use_reference_date", "cte_name_is_a_table", "duplicate_alias", "unknown_column", "ambiguous_column",
+    "select_star_employees"))
+# Even for a fixable reason, a query that names one of these is "access".
+SENSITIVE_NAME = re.compile(
+    r"\A(?:pg_|lo_|dblink|xp_|inet_|has_\w+_privilege|information_schema|app\Z|reg[a-z]+\Z|oid\Z|ctid|xmin|xmax|cmin|cmax|tableoid)|"
+    r"set_config|current_setting|_to_xml|xmltable|current_(?:user|role|schema|catalog|database)|session_user|\Auser\Z|version\Z|"
+    r"json|\Axml|\Arow\Z|\A(?:repeat|[lr]pad|generate_series|nextval|setval|encode|decode|convert_\w+)\Z|"      # whole rows, memory, sequences
+    r"private|config|secret|password|passwd|credential|token|api_?key|national_id|\Anir\Z|iban|personal_e?mail|\Aphone|home_address|medical|"
+    r"schema_migrations|\Ainteractions\Z|\Afeedback\Z|\Akb_")
+DANGEROUS_WORDS = re.compile(
+    r"\b(?:insert|update|delete|drop|alter|truncate|create|attach|grant|revoke|merge|copy|call|execute|prepare|listen|notify|vacuum|lock|set|reset|"
+    r"do|into|returning|security|role|for\s+(?:no\s+key\s+)?(?:update|share|key)|tablesample)\b", re.I)
 
 # Every possible `reason`, with a hint the NL2SQL loop can give to the model. Fixed texts: nothing from the query.
 HINTS = {
