@@ -222,6 +222,7 @@ Peak **5,546 MiB of 8,188** during two full harness runs. The reranker runs on C
 | Filters nobody asked for (`city = 'Paris'`, year 2025, on-site only) | The 7B model copies them from examples | Rejected in code when the value is not in the question | `test_checks.py` |
 | Retries of 3 to 5 s for a column on the wrong alias | Small slips of the model | Repaired in code when only one table fits. Dev p95 9.7 s to 4.5 s, together with flatter queries | `test_checks.py` |
 | A change in the code reinstalled PyTorch (2 GB, several minutes) | The folder mounted during the build cancelled the cache | Requirements copied on their own first. Rebuild after a change: 3 s | Docker build |
+| The disk went from 22 GB free to under 1 GB | Each image test and each build kept its own 2 GB copy of PyTorch in the Docker cache | Image tests without PyTorch; unused build cache removed (10 GB). Docker's disk file does not shrink by itself | `docker system df` |
 
 ### 2.13 What still fails
 - **Unknown words are ignored.** "Pionniers" is not defined anywhere, and the assistant gives the headcount per department as if it were. LRN-001b earns 5.78 points this way, by partial credit: nothing is learned yet.

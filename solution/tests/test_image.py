@@ -42,6 +42,12 @@ def context(tmp_path):
     return target
 
 
+@pytest.fixture(autouse=True)
+def light(context):
+    """The requirements of nl2sql are PyTorch: 2 GB of build cache per variant, and nothing to do with this test."""
+    (context / "nl2sql" / "requirements.txt").unlink(missing_ok=True)
+
+
 def test_image_without_the_teammates_folders(context):
     assert not (context / "guardrails").exists()
     assert build_and_import(context, "mnt-rh-api:test-without") == "fail_closed"
