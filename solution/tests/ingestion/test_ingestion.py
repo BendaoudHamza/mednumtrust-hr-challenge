@@ -304,12 +304,33 @@ def test_the_benchmark_ranks_and_counts():
 
 
 # ---------------------------------------------------------------- determinism
-def test_two_runs_give_the_same_files_and_the_committed_ones(tmp_path):
-    with_ocr = ocr.available()
+FILES = ("chunks.jsonl", "structured_tables.jsonl", "sanitization_report.jsonl")
+
+
+def compare_with_the_committed_files(folder, with_ocr):
+    """Two runs, same bytes, and the same lines as solution/ingestion/out (without the two OCR documents if with_ocr is False)."""
     with ThreadPoolExecutor(2) as pool:
-        list(pool.map(lambda name: build.run(tmp_path / name, with_ocr=with_ocr), ("a", "b")))
-    for name in ("chunks.jsonl", "structured_tables.jsonl", "sanitization_report.jsonl"):
-        first, second = (tmp_path / "a" / name).read_bytes(), (tmp_path / "b" / name).read_bytes()
+        list(pool.map(lambda name: build.run(folder / name, with_ocr=with_ocr), ("a", "b")))
+    for name in FILES:
+        first, second = (folder / "a" / name).read_bytes(), (folder / "b" / name).read_bytes()
         assert first == second and b"\r" not in first
-        if with_ocr:
-            assert first.decode("utf-8").splitlines() == (OUT / name).read_text(encoding="utf-8").splitlines(), f"{name}: run python -m ingestion.build"
+        committed = [line for line in (OUT / name).read_text(encoding="utf-8").splitlines()
+                     if with_ocr or json.loads(line)["source_id"] not in (SCAN, ORG)]
+        assert first.decode("utf-8").splitlines() == committed, f"{name}: run python -m ingestion.build"
+
+
+def test_html_and_text_pdfs_give_the_committed_files(tmp_path):
+    compare_with_the_committed_files(tmp_path, with_ocr=False)
+
+
+def test_ocr_gives_the_committed_files(tmp_path):
+    if ocr.version() != ocr.BUILT_WITH:
+        pytest.skip(f"OCR not compared: the committed files were made with Tesseract {ocr.BUILT_WITH}, this machine has {ocr.version()}")
+    compare_with_the_committed_files(tmp_path, with_ocr=True)
+
+
+@pytest.mark.parametrize("installed", [None, "5.3.0 fra:00000000"])
+def test_another_tesseract_skips_the_ocr_with_a_message(installed, tmp_path, monkeypatch):
+    monkeypatch.setattr(ocr, "version", lambda: installed)
+    with pytest.raises(pytest.skip.Exception, match="5.5.3"):
+        test_ocr_gives_the_committed_files(tmp_path)

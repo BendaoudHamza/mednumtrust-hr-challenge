@@ -85,7 +85,7 @@ We also looked once for other hiding places in the PDFs: 0 invisible text (rende
 
 **OCR quality**, compared with what we read on the images: scan page 2, 0 wrong character; table of contributions, 16 cells of 16; org chart, 18 lines of 18, with the five committees and the 10 names.
 
-**Tests**: 46 passed. Guardrails not changed (same files as `46278c1`) and still green: 885, 477 and 619 passed.
+**Tests**: 46 passed (49 since the change below). Guardrails not changed (same files as `46278c1`) and still green: 885, 477 and 619 passed.
 
 ### 3.4 Problems met
 
@@ -109,6 +109,25 @@ We also looked once for other hiding places in the PDFs: 0 invisible text (rende
 - "Organigramme : direction et départements" is our heading: that part of the image has none. The chart gives a department and a name, without writing "director".
 - `n_tokens` is an estimate (4 characters per token).
 - The benchmark is small (47 questions), and 30 were written by us after reading the documents.
+
+## After step 3 (2026-12-19)
+
+**Determinism test on another machine.** The test compared the OCR output of any Tesseract with the committed files. It is now two tests:
+- HTML and text PDFs: always compared, two runs, same bytes;
+- scan and org chart: compared only with the engine that made the files (`ocr.BUILT_WITH`: Tesseract 5.5.3 and the hash of its French model). Otherwise the test is skipped, and the message gives both versions.
+
+The model counts as much as the version: two installations of the same Tesseract may have different French models. 49 tests pass here.
+
+**Diffusion or confidentiality mentions.** Checked in the manifest (no such field, nothing in the notes), the headers, the footers and the text.
+
+| Documents | Mention |
+|---|---|
+| Leave, remote work v3, pay grid, expenses, org chart, onboarding (6 PDFs) | Footer: "Usage interne - MedNumTrust SAS - Document non contractuel hors accord signé" |
+| Pay grid, also in the text | "Diffusion : tous salariés. Les montants individuels sont confidentiels et ne sont communiqués qu'au salarié concerné et à la DRH." |
+| Health agreement (scan) | None |
+| 9 intranet pages | None |
+
+No document is restricted to a role. The footer is not in the chunks; the sentence of the pay grid is. Nothing was changed in the chunks.
 
 ## Requests to teammate
 

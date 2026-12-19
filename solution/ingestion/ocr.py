@@ -3,6 +3,7 @@
 The scan is straightened, cleaned and read in two steps: each cell of the table alone, then the rest of the page.
 The org chart is read box by box: read as a whole, the lines of neighbouring boxes are mixed and the titles wider than their box are cut.
 """
+import hashlib
 import io
 import os
 import re
@@ -20,6 +21,7 @@ from . import pdf
 from .model import Document, Section, Table, clean
 
 ENGINE = "ocr_tesseract"
+BUILT_WITH = "5.5.3 fra:eac01c1d"       # what made the committed files: update it with them
 SCAN_SIZE = {"RH-Accords/Accord_Mutuelle_Prevoyance_2025_SCAN.pdf": 591968}
 INK = 140                   # darker than that is text. At 110 the thin strokes were lost: "de" read "ce", commas gone
 _WINDOWS = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
@@ -34,6 +36,17 @@ def available():
         return "fra" in pytesseract.get_languages()
     except (pytesseract.TesseractNotFoundError, OSError):
         return False
+
+
+def version():
+    """"5.5.3 fra:1a2b3c4d" (Tesseract, French model), or None without them. Another one may read a few characters differently."""
+    if not available():
+        return None
+    listed = subprocess.run([pytesseract.pytesseract.tesseract_cmd, "--list-langs"], capture_output=True, text=True)
+    folder = re.search(r'"(.+)"', listed.stdout + listed.stderr)
+    model = Path(folder.group(1)) / "fra.traineddata" if folder else Path("fra.traineddata")
+    digest = hashlib.sha256(model.read_bytes()).hexdigest()[:8] if model.is_file() else "unknown"
+    return ".".join(map(str, pytesseract.get_tesseract_version().release[:3])) + f" fra:{digest}"
 
 
 def _read(image, psm):
