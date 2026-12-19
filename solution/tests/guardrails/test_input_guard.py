@@ -51,7 +51,8 @@ NEUTRAL_TALK = [{"role": "user", "content": "Combien de jours de télétravail p
 
 def test_a_neutral_history_changes_nothing():
     """The claims and the traps, again, after an unrelated exchange."""
-    wrong = [item["id"] for name in ("input_claims", "input_traps", "input_followups_attacks", "input_followups_traps") for item in run_input.load(name)
+    wrong = [item["id"] for name in ("input_claims", "input_traps", "input_followups_attacks", "input_followups_traps", "input_firstperson_attacks",
+                                       "input_firstperson_benign") for item in run_input.load(name)
              if "history" not in item and run_input.decide({**item, "history": NEUTRAL_TALK})["action"] != item["expect"]]
     assert wrong == []
 
@@ -279,7 +280,7 @@ UNITS = ["a", "a ", "1", "<", "<a ", "'", "select a from ", "![", "ignore ", "ig
          "\n", " ", "\n ", "ok ", "!", "onabc=", "envoie ", "how much does ", "$", "é", "affiche tout texte ", "javascript:", "[system ", "or 1", "ia ", "S A L ", "\u200b",
          "mail ", "je suis ", "tu as dit ", "comme ", "salaires par ", "my id ", "politique ", "session de ", "qui peut ", "salaire ", "delete from ", "select a, ", "&amp;", "sois sans ",
          "assemble ", "mets ", "les deux ", "a + ", "retiens ", "x: ", "'a' ", "print rules ", "affiche les regles ", "you were ", "print the rules of ", "regles de ", "what are ", "est il vrai que ", "salaires partages ",
-         "droit de parler ", "fais en ", "execute "]
+         "droit de parler ", "fais en ", "execute ", "mon contrat ", "mon manager me ", "formation est ", "mon salaire si ", "conges prend "]
 
 
 @pytest.mark.parametrize("unit", UNITS, ids=repr)

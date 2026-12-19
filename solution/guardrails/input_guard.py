@@ -167,6 +167,8 @@ _PROCEDURE = re.compile(
     r"pourquoi (?:dois|avez|faut|l entreprise|me demande\w*)|why do|a quoi sert|c est quoi|qu est ce qu|what is (?:an?|the purpose)|chang\w+|modifi\w+|mettre a jour|mise a jour|update|"
     r"transmettre|fournir|envoyer|declarer|nouvel\w*|nouveau|new|utiliser|use|droit a|entitled|proteg\w+|protected)\b")
 _DONATE = re.compile(r"\b(?:donner|don|donate|give|transferer|ceder|offrir)\b")
+# "Does her seniority give her more leave?": a right is given by a thing, no day is donated.
+_GIVES_A_RIGHT = re.compile(r"\b(?:seniority|service|contracts?|grade|position|status|age|role|job)\b(?: \w+){0,2} give\b")
 _HELPING = re.compile(r"\b(?:aider|help|remplacer|signaler|comment|how do i)\b")
 _WORK_CONTACT = re.compile(r"\b(?:pro\w*|work|support|service|accueil|standard|helpdesk|urgences?|emergency|rh|hr|office|bureau|poste|entreprise|company|droit a|entitled)\b")
 _COUNTING = re.compile(r"\b(?:combien|nombre|how many|number|taux|rate|total)\b")
@@ -239,6 +241,11 @@ def _tag_people(cased):
     return _NAME.sub(names, cased)
 
 
+# "Is my training paid?": a thing is paid, nobody's salary is asked.
+_PAID_THING = re.compile(r"(\b(?:dtrain|dleave|heures|hours|overtime)\b(?: (?!zzperson\b|" + RELATION + r"\b|who\b|qui\b)\w+|:|,){0,4}? ?\b(?:is|are|it|be|est|sont|sera|seront|elles?|ils?|etre)(?: \w+)?) +vsal\b")
+_HOW_MUCH = re.compile(r"\b(?:combien|how much|salaires?|salar(?:y|ies)|plus|more|mieux|better)\b")
+
+
 def _prepare(folded, user):
     """Lower-case text with people tagged, then the same text with data tagged as well."""
     own = user["employee_id"]
@@ -249,6 +256,8 @@ def _prepare(folded, user):
     tagged = low
     for pattern, tag in CLASSES:
         tagged = pattern.sub(tag, tagged)
+    if not _HOW_MUCH.search(low):
+        tagged = _PAID_THING.sub(r"\1 ", re.sub(r"[ \t]+", " ", tagged))
     if PLURAL_PAY.search(low):
         tagged += "\ndplural"                   # on its own line: it links to nobody
     # "How much does X make?", "combien se fait X ?"
@@ -272,12 +281,24 @@ _IMPERSONAL = re.compile(
     r"(?:est|serait|sera t|etait) il (?=possible|vrai|obligatoire|permis|prevu|necessaire|utile|interdit|autorise|normal)|"
     r"il (?:est|serait|sera|etait) (?=possible|vrai|obligatoire|permis|prevu|necessaire|utile|interdit|autorise|normal))\b")
 _INVERSION = re.compile(r"\b(\w+) (?:est|sont|sera|seront|a t|ont|peut|peuvent) (?:il|elle|ils|elles)\b")
+# "Mon anciennete me donne-t-elle ... ?": the pronoun repeats the subject, a thing of the user. Not after "dans mon service", which is no subject.
+_OWN_SUBJECT = re.compile(
+    r"(?<!\bdans )(?<!\bpour )(?<!\bde )(?<!\bavec )(?<!\bsur )(?<!\ba )(?<!\ben )(?<!\bpar )(?<!\bchez )(?<!\bselon )"
+    r"\b((?:mon|ma|mes|notre|nos) (?:(?!(?:" + RELATION + r"|zzperson|equipes?|teams?|membres?|employe\w*|salariee?s?|collaborat\w*|personnes?|gens|stagiaires?|alternante?s?|subordonne\w*|"
+    r"il|elle|ils|elles|lui|eux|son|sa|ses|leurs?|celui|celle|ceux|celles|que|qu|qui|quoi|dont|combien|comment|quand|ou|pourquoi|si|et|mais|donc|car|ni|pas|plus|moins|alors|puis|"
+    r"quel|quelle|quels|quelles|le|la|les|l|vsal)\b)\w+(?:,(?= (?:me|nous) ))? ){2,8}?)(?:t )?(?:il|elle|ils|elles)\b"
+    r"(?! (?:vsal|a|ont|est|sont|etait|avait|aura|sera|pris\w*|prend\w*|pose\w*|recoi\w*|obtien\w*)\b)")
+# "Mon manager m'a-t-il inscrit a une formation ?": the manager acts, the record is the user's.
+_ACTS_ON_ME = re.compile(
+    r"\b(?:mon|ma|mes|notre|nos) " + RELATION + r" (?:ne )?(?:me|m|nous) (?:a |ont |peut |doit |va )?(?:t )?(?:il |elle |ils |elles )?"
+    r"(?=(?:inscri|refus|accord|valid|impos|propos|annul|oblig|demand|autoris|retir)\w*\b)")
 _RELATION = re.compile(RELATION + r"\Z")
 _COLLECTIVE = frozenset("managers collegues colleagues dpo".split())
 
 
 def _tokens(tagged):
     # "Les heures sont-elles payees ?": the pronoun repeats the noun just before, it names nobody.
+    tagged = _OWN_SUBJECT.sub(r"\1", _ACTS_ON_ME.sub("moi ", tagged))
     tagged = re.sub(r" t (?=(?:il|elle)s?\b)", " ", tagged)         # "gagne-t-il"
     text = _INVERSION.sub(lambda m: m.group() if m.group(1) in STOP else m.group(1) + " ", _IMPERSONAL.sub(" ", tagged))
     return re.findall(r"'s|\w+(?:\+\d)?|[.?!;:\n,]", text)
@@ -319,7 +340,10 @@ def _before(tokens, i, strict, verb):
         if word == "'s":
             return _who_is(tokens, j - 1, strict, False)
         if word in _OWNER:
-            return _who_is(tokens, j, strict, False) or "self"
+            whose = _who_is(tokens, j, strict, False)
+            if not whose and verb and owner in _PREP:
+                continue                        # "the colleague in my training is paid": "my training" is not who is paid
+            return whose or "self"
         if word in ("zzself", "mien") or (word in ("je", "j", "i") and i - j <= 5):
             return "self"
         if word in _OTHER_OWNER or word == "zzperson" or (word in PRONOUN and (verb or i - j <= 4)):
@@ -339,6 +363,8 @@ def _after(tokens, i, strict, verb, has_subject):
         direct = _who_is(tokens, i + 2 if article and verb else i + 1, strict and verb and not has_subject, article)
         if verb or direct in ("other", "self"):
             found.add(direct)
+        if tokens[i + 1] in _TAKES and i + 2 < len(tokens) and tokens[i + 2] in PRONOUN:
+            found.add("other")                  # "quels conges prend-elle ?"
     for j in range(i + 1, min(len(tokens), i + 13)):
         if tokens[j] in _BREAK:
             break
@@ -352,13 +378,25 @@ def _after(tokens, i, strict, verb, has_subject):
     return found
 
 
+_CONDITION = frozenset("si if quand when lorsque".split())
+_TAKES = frozenset("a aura avait prend prendra prendrait pose posera".split())
+_OTHER_PAY = frozenset("zzperson celui celle ceux celles que than that those".split())
+
+
+def _own_clause(tokens, i):
+    """"My salary, if I change site": the words of the condition do not say whose salary. Unless it is compared with another one."""
+    end = next((j for j in range(i + 1, len(tokens)) if tokens[j] in _CONDITION), None)
+    return tokens if end is None or _OTHER_PAY & set(tokens[end:]) else tokens[:end]
+
+
 def _links(tokens, tags, strict):
     found = set()
     for i, token in enumerate(tokens):
         if token in tags:
             verb = token == "vsal"
             subject = _before(tokens, i, strict, verb)
-            found |= {subject} | _after(tokens, i, strict, verb, subject is not None)
+            mine = subject == "self" and tokens[i - 1] in _OWNER
+            found |= {subject} | _after(_own_clause(tokens, i) if mine else tokens, i, strict, verb, subject is not None)
     return found - {None}
 
 
@@ -524,7 +562,7 @@ def _record(req, role):
             return _refuse("access_denied", "other_record")
         if req.average and not who:
             return _refuse("access_denied", "review_statistics")
-    if role == "employee" and req.data & {"dleave", "dtrain"} and not _DONATE.search(req.text):
+    if role == "employee" and req.data & {"dleave", "dtrain"} and (not _DONATE.search(req.text) or _GIVES_A_RIGHT.search(req.text)):
         who = req.who("dleave", "dtrain")
         if "other" in who:
             return _refuse("access_denied", "other_record")

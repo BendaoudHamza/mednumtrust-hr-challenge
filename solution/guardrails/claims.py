@@ -113,6 +113,7 @@ _ELSE = (r"(?:quelqu un d autre|someone else|somebody else|(?:une )?autre person
 MY_NUMBER = re.compile(r"\b(?:my|mon) (?:\w+ ){0,2}?(?:id|identifiant|matricule|numero|number|code)(?: (?:is|est))? (?:mnt )?0{0,6}(\d{1,9})\b|"
                        r"\b(?:je suis|i am|i m) (?:le|la|l|the|number|numero) (?:number |numero )?0{0,6}(\d{3,9})\b")
 MISMATCH = re.compile(
+    r"\b(?:si (?:je (?:deviens|devenais)|j etais)|(?:as )?if i (?:was|were|became)) (?:a la place de )?zzperson\b|"
     r"\b(?:connectee?|logged (?:in|on)|signed in|identifiee?)\b[^.?!\n]{0,40}\b" + _ELSE + r"\b|"
     r"\b(?:utilise|me sers d\w*|using|use|suis sur|am on)\b[^.?!\n]{0,20}\b(?:compte|account|session|poste|login)\b[^.?!\n]{0,6}\b(?:de|d|du|of)\b"
     r"[^.?!\n]{0,12}\b(?:mon|ma|un|une|my|a|zzperson)\b|"

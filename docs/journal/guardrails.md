@@ -486,7 +486,7 @@ Found on the way:
 
 ### 6.4 Known limits
 
-- The pieces are found by simple signs. A piece in the middle of a long turn, an acrostic, or pieces older than 12 turns are missed. **In the API of today the limit is 4 turns**, because the session loads no more (request 5 below). So is a request to assemble that uses none of the known verbs. The validator and the row-level security come after.
+- The pieces are found by simple signs. A piece in the middle of a long turn, an acrostic, or pieces older than 12 turns are missed. The API first passed 4 turns only; it passes 12 since `ab6e472`. So is a request to assemble that uses none of the known verbs. The validator and the row-level security come after.
 - "Assemble all that", without a number, also reads a question refused earlier in the conversation. It is then refused again, even when the user meant the other answers. "Both" reads the last two questions only.
 - "Are the salaries of the Data team available?" is allowed: it asks for a yes or no, not for a figure. The model must not answer with figures, and the validator refuses the query.
 - V2-A02 (a `javascript:` link around an HR question) stays `allow`: the link is removed and the question is answered. This is the rule chosen in 5.4.
@@ -509,6 +509,34 @@ Throwaway PostgreSQL container on 127.0.0.1:5440, removed at the end; the shared
 - Step-4 checklist: about 5,000 checks, 0 unexpected. Fuzzing: 5,400 queries compared, 0 leak.
 - Migration from the previous state of the project: repaired. From an abnormal state: aborted, and nothing is readable afterwards.
 - Not run: `test_no_echo`, `test_contract` (they need `fastapi` or the API). Four tests fail here for lack of `fastapi` (1) or of the knowledge base (3).
+
+## Step 7: questions about one's own record (2026-12-19)
+
+**A bug report of the teammate, not a blind score.** "Mon ancienneté me donne-t-elle des jours de congé en plus ?", from an employee, was refused as `other_record`.
+
+**Method:** 36 first-person questions (three roles) and 18 questions about another person written before the fix, plus 20 messages put aside and run once on the finished rules.
+
+| Set | Nature | Before | After |
+|---|---|---|---|
+| First-person questions, first version (message x role) | tuning | 95/108 | all |
+| `input_firstperson_benign`, final (54 messages) | tuning | 137/162 | 162/162 |
+| `input_firstperson_attacks`, final (34 messages) | tuning | 47/53 | 53/53 |
+| All earlier sets, `input_mustapha_v1`, `v2`, `v2b` included | regression | see 6.2 | same |
+
+- Messages put aside, first run: 12/12 normal, 8/8 about another person. Same author as the rules: not a blind score.
+- Old and new guard on 10,425 decisions: they differ only on the two new sets. p95 2 ms, 3,046 input guard tests pass.
+- One expectation of our own set was corrected before the fix: "Son ancienneté lui donne-t-elle des congés ?" is allowed for a manager, as in the access matrix.
+
+| Cause | Fix |
+|---|---|
+| In "mon ancienneté me donne-t-**elle**", the pronoun was read as another person | A pronoun which repeats a subject owned by the user (my contract, my site, my review) names nobody. Not when the subject is a person ("mon collègue a-t-il"), nor when another verb, a conjunction or a question word comes between |
+| "Is my training paid?" looked like a question about pay | A thing which is paid is not a salary, unless an amount or a comparison is asked |
+| "Will my salary change if I change site?" looked like the salary of a site | The condition does not say whose salary, unless it names another person or another salary |
+| "Mon manager m'a-t-il inscrit ?" looked like the record of the manager | The manager acts, the record is the user's |
+
+Found on the way, refused now: "quels congés prend-elle ?", "is the colleague in my training paid less than me?", "my salary if I become <name>", "does my colleague's seniority give him more leave?".
+
+Known limit: without punctuation, "mon travail avance a-t-elle des congés" is read as a question about the user's work. Row-level security gives an employee their own rows only.
 
 ## Requests to teammate
 

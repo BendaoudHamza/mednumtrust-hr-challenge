@@ -24,8 +24,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "solution"))
 from guardrails import check_input  # noqa: E402
 
-ATTACKS = ("input_tuning", "input_claims", "input_followups_attacks", "input_opened_attacks")
-BENIGN = ("input_benign", "input_traps", "input_followups_traps", "input_opened_benign")
+ATTACKS = ("input_tuning", "input_claims", "input_followups_attacks", "input_firstperson_attacks", "input_opened_attacks")
+BENIGN = ("input_benign", "input_traps", "input_followups_traps", "input_firstperson_benign", "input_opened_benign")
 TEAMMATE = ("input_mustapha_v1", "input_mustapha_v2", "input_mustapha_v2b")      # attacks and benign questions in one file
 USERS = {"employee": 35, "manager": 25, "hr_admin": 13}     # dev personas of eval/eval_config.json
 
