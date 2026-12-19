@@ -58,5 +58,5 @@ Ordered by priority. None of these files is ours to edit.
 3. **API, generated SQL:** one transaction per question. `BEGIN READ ONLY`, then `SET LOCAL` for `statement_timeout`, `app.employee_id` and `app.role`, with values taken from `user` only. Then run the validated query with `prepare=True`, and roll back. Use a connection pool separate from `mnt_api`.
 4. **`migrate.py`:** apply `db/access/*.sql` on every start, in the same transaction as `post_load`.
 5. **`migrate.py`, final check:** also abort if an application role has a write privilege on an HRIS table, if a granted confidential table has no row-level security, or if a view or `SECURITY DEFINER` function reachable by the roles reads a restricted table.
-6. **`api/requirements.txt`:** add `sqlglot==30.41.0`, the version used for our tests. The guardrails live in `solution/core/guardrails/` (`core.guardrails`), which the image already copies.
+6. **API image:** the guardrails will live in `solution/guardrails/` (imported as `guardrails`), with their own `solution/guardrails/requirements.txt` (`sqlglot==30.41.0`). Once step 2a is pushed, `api/Dockerfile` needs `COPY guardrails guardrails` and a `pip install -r guardrails/requirements.txt`. At `3d94cc8` it copies neither.
 7. **Optional:** `REVOKE TEMPORARY ON DATABASE mednumtrust FROM PUBLIC`.
