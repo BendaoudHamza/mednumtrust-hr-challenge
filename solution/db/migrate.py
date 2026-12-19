@@ -23,6 +23,8 @@ from core.config import REFERENCE_DATE
 HERE = Path(__file__).resolve().parent
 LOADER = Path(os.getenv("HRIS_LOADER", "/repo/scripts/load_postgres.py"))
 RESTRICTED = ("employee_private", "app_config")
+# Tables with one person's data per row: never readable without row-level security.
+PERSONAL = ("salaries", "leave_requests", "leave_balances", "performance_reviews", "training_enrollments")
 
 
 def ensure_role(cur, name, password, settings=()):
@@ -47,6 +49,17 @@ def check_closed(cur):
                    WHERE n.nspname = 'app' AND c.relkind IN ('r', 'v', 'm', 'p')
                      AND has_any_column_privilege('chatbot_ro', c.oid, 'SELECT')""")
     open_tables += [f"chatbot_ro can read app.{r[0]}" for r in cur.fetchall()]
+    cur.execute("""SELECT c.relname FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relname = ANY(%s)
+                     AND has_any_column_privilege('chatbot_ro', c.oid, 'SELECT')
+                     AND NOT (c.relrowsecurity AND c.relforcerowsecurity)""", (list(PERSONAL),))
+    open_tables += [f"chatbot_ro can read {r[0]} without row-level security" for r in cur.fetchall()]
+    cur.execute("""SELECT r.role || ' can write ' || c.relname FROM pg_class c, (VALUES ('mnt_api'), ('chatbot_ro')) r(role)
+                   WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'v')
+                     AND has_table_privilege(r.role, c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE')""")
+    open_tables += [r[0] for r in cur.fetchall()]
+    cur.execute("SELECT has_function_privilege('chatbot_ro', 'pg_catalog.set_config(text, text, boolean)', 'EXECUTE')")
+    if cur.fetchone()[0]:
+        open_tables.append("chatbot_ro can change its identity with set_config")
     if open_tables:
         raise SystemExit("ABORT: " + "; ".join(open_tables))
 

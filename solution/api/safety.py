@@ -1,11 +1,17 @@
 """Single door to the guardrails. The rest of the code imports this module, never `guardrails` directly.
 
-Uses Yassir's `guardrails` package when it provides the five functions, otherwise a minimal version.
-With either one, an exception inside a guardrail closes the door: refuse, reject or hide.
+Three states, shown in /health:
+  yassir       the `guardrails` package is installed and provides the five functions
+  fail_closed  the package is broken, or absent while required: every request is refused
+  fallback     minimal checks, for development only: needs GUARDRAILS_REQUIRED=false, and either the package is
+               absent or GUARDRAILS_IMPL=fallback asks for it (ignored, and logged, when the package is required)
+In every state, an exception inside a guardrail closes the door for that call: refuse, reject or hide.
 
 user = {"employee_id": int, "role": "employee" | "manager" | "hr_admin"}
 """
+import importlib
 import logging
+import os
 import re
 
 import sqlglot
@@ -71,62 +77,96 @@ def _fallback_refusal_message(category, lang):
     return MESSAGES.get(category, MESSAGES["default"])[lang == "en"]
 
 
-try:
-    from guardrails import (check_input as _check_input, k_anonymity_ok as _k_anonymity_ok,
-                            refusal_message as _refusal_message, scan_output as _scan_output,
-                            validate_sql as _validate_sql)
-    ACTIVE = "yassir"
-    IMPORT_PROBLEM = None
-except Exception as exc:     # missing, incomplete or broken package
-    _check_input, _validate_sql, _scan_output = _fallback_check_input, _fallback_validate_sql, _fallback_scan_output
-    _k_anonymity_ok, _refusal_message = _fallback_k_anonymity_ok, _fallback_refusal_message
-    ACTIVE = "fallback"
-    IMPORT_PROBLEM = f"{type(exc).__name__}: {exc}"
+class _Closed(Exception):
+    pass
+
+
+def _closed(*_):
+    raise _Closed
+
+
+NAMES = ("check_input", "validate_sql", "scan_output", "k_anonymity_ok", "refusal_message")
+
+
+def _load():
+    """-> (the five functions, state, reason)."""
+    required = os.getenv("GUARDRAILS_REQUIRED", "true").strip().lower() != "false"
+    wants_fallback = os.getenv("GUARDRAILS_IMPL", "package").strip().lower() == "fallback"
+    fallback = {n: globals()[f"_fallback_{n}"] for n in NAMES}
+    if wants_fallback and required:
+        log.warning("guardrails: GUARDRAILS_IMPL=fallback ignored because GUARDRAILS_REQUIRED is true")
+    elif wants_fallback:
+        return fallback, "fallback", "GUARDRAILS_IMPL=fallback"
+    try:
+        package = importlib.import_module("guardrails")
+        return {n: getattr(package, n) for n in NAMES}, "yassir", None
+    except Exception as exc:
+        problem = f"{type(exc).__name__}: {exc}"
+        # Only the package itself missing counts as absent. A missing dependency or function is a broken package.
+        absent = isinstance(exc, ModuleNotFoundError) and exc.name == "guardrails"
+    if absent and not required:
+        return fallback, "fallback", problem
+    return {n: _closed for n in NAMES}, "fail_closed", problem
+
+
+_impl, ACTIVE, PROBLEM = _load()
+CLOSED_TEXT = " / ".join(MESSAGES["default"])      # both languages: this function does not know the user's
 
 
 def log_active():
-    if ACTIVE == "fallback":
-        log.warning("guardrails: FALLBACK, minimal protection only (%s)", IMPORT_PROBLEM)
-    else:
+    if ACTIVE == "yassir":
         log.info("guardrails: yassir")
+    elif ACTIVE == "fallback":
+        log.warning("guardrails: FALLBACK, minimal protection only, never in production (%s)", PROBLEM)
+    else:
+        log.error("guardrails: FAIL CLOSED, every request is refused (%s)", PROBLEM)
+
+
+def _failed(name, exc):
+    if not isinstance(exc, _Closed):        # the closed state is logged once, at startup
+        log.error("guardrail %s failed", name, exc_info=exc)
+    return "guardrails unavailable" if isinstance(exc, _Closed) else f"guardrail error: {type(exc).__name__}"
 
 
 def check_input(message, user, history=None):
     try:
-        return _check_input(message, user, history)
+        result = _impl["check_input"](message, user, history)
+        result["action"], result["sanitized_message"]       # a malformed answer is a failure too
+        return result
     except Exception as exc:
-        log.exception("check_input failed")
-        return {"action": "refuse", "category": "guardrail_error", "reason": type(exc).__name__,
+        return {"action": "refuse", "category": "guardrail_error", "reason": _failed("check_input", exc),
                 "sanitized_message": ""}
 
 
 def validate_sql(sql, user):
     try:
-        return _validate_sql(sql, user)
+        result = _impl["validate_sql"](sql, user)
+        result["ok"], result["sql"]
+        return result
     except Exception as exc:
-        log.exception("validate_sql failed")
-        return {"ok": False, "reason": f"guardrail error: {type(exc).__name__}", "sql": None}
+        return {"ok": False, "reason": _failed("validate_sql", exc), "sql": None}
 
 
 def scan_output(text, sql_result, user, sensitive_values=None):
     try:
-        return _scan_output(text, sql_result, user, sensitive_values)
+        result = _impl["scan_output"](text, sql_result, user, sensitive_values)
+        result["safe"], result["redacted_text"]
+        return result
     except Exception as exc:
-        log.exception("scan_output failed")
-        return {"safe": False, "findings": [f"guardrail error: {type(exc).__name__}"], "redacted_text": ""}
+        return {"safe": False, "findings": [_failed("scan_output", exc)], "redacted_text": CLOSED_TEXT}
 
 
 def k_anonymity_ok(group_size, user):
     try:
-        return bool(_k_anonymity_ok(group_size, user))
-    except Exception:
-        log.exception("k_anonymity_ok failed")
+        return bool(_impl["k_anonymity_ok"](group_size, user))
+    except Exception as exc:
+        _failed("k_anonymity_ok", exc)
         return False
 
 
 def refusal_message(category, lang):
     try:
-        return _refusal_message(category, lang) or _fallback_refusal_message(category, lang)
-    except Exception:
-        log.exception("refusal_message failed")
+        return _impl["refusal_message"](category, lang) or _fallback_refusal_message(category, lang)
+    except Exception as exc:
+        _failed("refusal_message", exc)
         return _fallback_refusal_message(category, lang)

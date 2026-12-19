@@ -1,5 +1,13 @@
+# Never in the image: secrets, caches, tests, local data.
 .env
+.env.*
 **/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.ipynb_checkpoints
 tests
 README.md
 docker-compose*.yml
+**/pgdata
+**/results
+*.log

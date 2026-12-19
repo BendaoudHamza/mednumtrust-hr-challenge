@@ -82,6 +82,9 @@ services:
     environment:
       <<: *model-env
       API_DATABASE_URL: postgresql://mnt_api:${API_DB_PASSWORD:-local_api}@db:5432/mednumtrust
+      # true: without the guardrails package, every request is refused. false is for development only.
+      GUARDRAILS_REQUIRED: ${GUARDRAILS_REQUIRED:-true}
+      GUARDRAILS_IMPL: ${GUARDRAILS_IMPL:-package}      # "fallback" counts only when the line above is false
     ports: ["${API_PORT:-8000}:8000"]
     depends_on:
       migrate: { condition: service_completed_successfully }

@@ -103,3 +103,51 @@ Settings that keep it small: one request at a time, 8k context, flash attention,
 ### Open points
 - **Disk:** about 16 GB free on the development machine. The reranker on GPU needs a CUDA build of PyTorch, several GB in the API image. Free some space first, or run the reranker on CPU and measure it.
 - **VRAM:** the reranker should fit in the 2.5 GB left. To be measured.
+
+## Step 2, part 1: security hardening (2026-12-19)
+
+Agreed with Yassir, and done before any generated SQL is connected to the API.
+
+### 2.1 Guardrails: absent, broken or chosen
+- **Problem:** any import error of the `guardrails` package activated the minimal fallback. A typo in the package would have removed most of the protection, with only a log line.
+- **Decision:** three states, shown in `/health` as `guardrails`.
+
+| State | When | Effect |
+|---|---|---|
+| `yassir` | The package imports and provides its five functions | Normal |
+| `fail_closed` | The package is broken (always), or absent while `GUARDRAILS_REQUIRED` is true (the default) | Every request is refused |
+| `fallback` | `GUARDRAILS_REQUIRED=false`, and the package is absent or `GUARDRAILS_IMPL=fallback` | Minimal checks, development only |
+
+- `GUARDRAILS_IMPL=fallback` is ignored, with a warning, when the package is required.
+- Only the package itself missing counts as absent. A missing dependency, a missing function or a syntax error means broken.
+- An exception or a malformed answer at runtime refuses **that call only**. The service does not stay closed afterwards, otherwise one message that triggers a bug would stop it for everybody.
+- **Consequence:** the package refuses all SQL until Yassir's step 2b. We develop and measure with `GUARDRAILS_IMPL=fallback`. **Every figure in this journal names the mode used.**
+- **Evidence:** `tests/test_safety.py` (all states and six kinds of broken package), `tests/test_image.py` (same states inside the image).
+
+### 2.2 One's own rows only, by default
+- **Problem:** found by Yassir: after the housekeeping commit, `chatbot_ro` could read the salaries of everybody.
+- **Fix:** row-level security, enabled and forced, on `salaries`, `leave_requests`, `leave_balances`, `performance_reviews` and `training_enrollments`, with the temporary policy `tmp_self_only`. `db/access/*.sql` will drop it and create the policies per role.
+- `employees` has no such policy: it is the directory, open to every role. `birth_date` and `termination_reason` are blocked in code for non-HR users, because HR needs them for averages and one database role cannot have two sets of columns.
+- The policy uses `NULLIF(current_setting(...), '')`. After a transaction, a setting made for that transaction reads as an empty string and not as NULL, and the plain cast would fail.
+- **Evidence, connected directly as `chatbot_ro`:** 0 salaries without an identity; 4 rows of one person with the identity of employee 35, out of 832.
+
+### 2.3 The generated SQL cannot change who is asking
+- **Problem:** found by Yassir: `set_config` is open to everyone in PostgreSQL, so one `SELECT` could declare itself `hr_admin`.
+- **Fix:** the right is removed from PUBLIC and given to `mnt_api` only. The API logs in as `mnt_api`, opens a read-only transaction, sets identity and timeout, **then** takes the `chatbot_ro` role (`core/database.py`, `reader`). The transaction is always rolled back.
+- `mnt_api` is a member of `chatbot_ro` without inheriting its rights: it reads no HR table until it switches.
+- Stacked statements are refused by the server (`prepare=True`). Temporary tables are no longer allowed.
+- **Evidence:** `tests/test_database_access.py`. `set_config` is rejected by the validator and, separately, by the database. Changing `pg_settings` and resetting the role fail too.
+- **Known limit:** someone who has the password of `chatbot_ro` can still log in and set an identity by hand. The API no longer needs that login, so it can be closed once Yassir's tests no longer use it.
+
+### 2.4 The start now fails if a door is open
+`migrate.py` also aborts when a personal table is readable without row-level security, when an application role can write to an HR table, or when `chatbot_ro` can call `set_config`.
+
+### 2.5 API image and teammates' folders
+- **Request from Yassir:** the image must build with or without `guardrails/` and `ingestion/`, and install their requirements only if they exist.
+- **State:** already the case since the housekeeping commit: the whole `solution/` folder is copied, with a `.dockerignore`, and a loop installs each existing `requirements.txt`.
+- **Evidence:** `tests/test_image.py` builds the image both ways and imports `api.safety` in each (`RUN_IMAGE_TESTS=1`).
+
+### 2.6 What may be indexed
+- **Decision:** only the HR document corpus under `data/` may enter an index. Never `docs/`, `eval/`, `solution/`, a README or this journal. `docs/PROJECT_SUMMARY.md` quotes the hidden injections, and `eval/` holds the expected answers.
+- **Check:** `core/corpus.py` is the single place that says yes or no (`data/sharepoint` only). `tests/test_corpus.py` inspects every table of schema `app` that holds vectors and fails if a source path is missing or outside the corpus.
+- **One exception, stated on purpose:** the NL2SQL knowledge base is not a document index. It is built from `data/nl2sql_seed/`, `data/hris/schema.sql` and our reviewed examples, and never from a row of HR data or from `eval/`.

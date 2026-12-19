@@ -5,3 +5,5 @@ REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC, mnt_api;      -- the API 
 REVOKE ALL ON public.employee_private, public.app_config FROM chatbot_ro;
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON ALL TABLES IN SCHEMA public FROM chatbot_ro;
 REVOKE ALL ON ALL TABLES IN SCHEMA app FROM PUBLIC, chatbot_ro;
+-- Temporary tables could fill the disk.
+DO $$ BEGIN EXECUTE format('REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC', current_database()); END $$;
