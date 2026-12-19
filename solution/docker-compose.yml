@@ -97,6 +97,23 @@ services:
       models: { condition: service_completed_successfully }
     restart: "no"
 
+  # One-shot: the document index, from the JSONL files of the ingestion (committed under solution/ingestion/out).
+  # Unchanged chunks keep their embedding. Without chunks.jsonl it does nothing, and documents answer "not indexed yet".
+  docs:
+    <<: *api-image
+    command: ["python", "-m", "rag.load"]
+    environment:
+      <<: *model-env
+      ADMIN_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/mednumtrust
+      DATA_DIR: /repo/data
+      INGESTION_OUT_DIR: /srv/ingestion/out
+    volumes:
+      - ../data/sharepoint:/repo/data/sharepoint:ro      # every source_id must be one of these files
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      models: { condition: service_completed_successfully }
+    restart: "no"
+
   api:
     <<: *api-image
     environment:

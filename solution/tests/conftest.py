@@ -6,49 +6,15 @@
 2. At the end of the session, the live tables are compared with their state at the start. Any change fails the run.
    (A real user or the harness talking to the API during the tests changes them too: run the tests alone.)
 """
-import os
 import sys
-from contextlib import contextmanager
 from pathlib import Path
 
-import psycopg
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from core import database  # noqa: E402
-from live_data import API, fingerprint  # noqa: E402
-
-class RolledBack:
-    """Same interface as a psycopg pool, one connection, one transaction for the whole test.
-
-    Each `with connection()` is a savepoint: an error inside rolls back that block only, as a real transaction would.
-    The connection is opened on first use, so tests without a database pay nothing.
-    """
-
-    def __init__(self):
-        self.con = None
-
-    @contextmanager
-    def connection(self, timeout=None):
-        if self.con is None:
-            self.con = psycopg.connect(API, connect_timeout=3)      # the API role: same rights as in production
-        self.con.execute("SAVEPOINT block")         # the first statement also opens the transaction of the test
-        try:
-            yield self.con
-        except BaseException:
-            self.con.execute("ROLLBACK TO SAVEPOINT block")
-            raise
-        if self.con.info.transaction_status == psycopg.pq.TransactionStatus.INERROR:
-            self.con.execute("ROLLBACK TO SAVEPOINT block")     # what a COMMIT does after an error that was caught
-        else:
-            self.con.execute("RELEASE SAVEPOINT block")
-
-    def close(self):
-        if self.con is not None:
-            self.con.rollback()
-            self.con.close()
-
+from live_data import RolledBack, fingerprint  # noqa: E402
 
 @pytest.fixture(autouse=True)
 def rolled_back_app_data():

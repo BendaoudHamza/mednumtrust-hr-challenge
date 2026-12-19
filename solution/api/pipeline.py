@@ -1,14 +1,18 @@
 """One message -> one result. Order: memory, input guard, preferences, follow-up, route, answer, output guard.
 
 The guard reads the raw message with the history of the session, then the rewritten question again (inside route()).
-Refusals and clarifications decided by rules never call a model.
+Refusals and clarifications decided by rules never call a model. Document questions go to rag/, data questions to nl2sql/,
+hybrid ones to both: the person's data first, then the rule of the documents applied to it.
 """
+import datetime
 import time
 from dataclasses import dataclass, field
 
 import nl2sql
+import rag
 from api import safety
 from api.contract import ChatRequest, Retrieved, Source, SqlResult
+from core.config import GENERATION_MODEL, REFERENCE_DATE
 from memory import prefs, session
 from nl2sql.retrieval import NotReady
 from nl2sql.text import language
@@ -18,12 +22,6 @@ from router.route import blocked, route
 STARTING = ("L'assistant est en cours de préparation. Merci de réessayer dans quelques minutes.",
             "The assistant is still getting ready. Please try again in a few minutes.")
 # Placeholder until the document search exists.
-NO_DOCUMENTS = ("Je ne trouve pas cette information pour l'instant : les documents RH ne sont pas encore indexés.",
-                "I cannot find this information yet: the HR documents are not indexed.")
-HYBRID = ("{} : {}. La règle elle-même est dans les documents RH, qui ne sont pas encore indexés : "
-          "cette réponse est donc incomplète.",
-          "{}: {}. The rule itself is in the HR documents, which are not indexed yet, "
-          "so this answer is incomplete.")
 NOT_A_SUBJECT = {"preference", "unknown"}       # turns that a follow-up cannot refer to
 
 
@@ -68,6 +66,33 @@ def _guard_output(result, user, lang):
 
 def _input_decision(guard, stage):
     return {"stage": stage, "guardrails": safety.ACTIVE, **{k: guard.get(k) for k in ("action", "category", "reason")}}
+
+
+def _from_documents(question, user, lang, answer_lang, style, result, facts=None):
+    """Fills result with what the HR documents say, with their citations."""
+    out = rag.answer(question, user, lang, answer_lang, style, facts)
+    debug = out["debug"]
+    result.answer = out["answer"]
+    result.sources = [Source(**s) for s in out["sources"]]
+    result.retrieved = [Retrieved(**r) for r in out["retrieved"]]
+    tokens = [a for a in debug["attempts"] if "prompt_tokens" in a]
+    if tokens:
+        result.model = result.model or GENERATION_MODEL
+        result.prompt_tokens = (result.prompt_tokens or 0) + sum(a["prompt_tokens"] for a in tokens)
+        result.completion_tokens = (result.completion_tokens or 0) + sum(a["completion_tokens"] for a in tokens)
+    result.debug["rag"] = {**debug, "status": out["status"]}
+    return out["status"]
+
+
+def _own_facts(need, label, row):
+    """Sentences about the user for a hybrid question. Seniority is computed here: the model does not count years."""
+    facts = [f"{label} : {', '.join(map(str, row))}"]
+    if need == "hire_date" and row and row[0]:
+        hired = datetime.date.fromisoformat(str(row[0])[:10])
+        for day, name in ((datetime.date(REFERENCE_DATE.year, 1, 1), f"1er janvier {REFERENCE_DATE.year}"), (REFERENCE_DATE, "aujourd'hui")):
+            years = day.year - hired.year - ((day.month, day.day) < (hired.month, hired.day))
+            facts.append(f"Ancienneté au {name} : {max(years, 0)} ans complets")
+    return facts
 
 
 def _from_database(question, user, lang, answer_lang, style, result):
@@ -171,13 +196,19 @@ def answer(req: ChatRequest) -> Result:
         if way["route"] == "sql":
             _from_database(question, user, way["lang"], answer_lang, style, result)
         elif way["route"] == "hybrid":
+            # The person's data from the database, then the rule from the documents applied to it.
             need, label = rules.NEEDS[way["need"]][way["lang"] == "en"], rules.NEEDS[way["need"]][2 + english]
             if _from_database(need, user, way["lang"], answer_lang, style, result) == "ok":
-                result.answer = HYBRID[english].format(label, ", ".join(map(str, result.sql_result.rows[0])))
+                facts = _own_facts(way["need"], label, result.sql_result.rows[0])
+                own = result.answer
+                if _from_documents(question, user, way["lang"], answer_lang, style, result, facts) != "ok":
+                    result.answer = f"{own}\n\n{result.answer}"
             else:
-                result.answer = NO_DOCUMENTS[english]
+                _from_documents(question, user, way["lang"], answer_lang, style, result)
+        elif way["route"] == "doc":
+            _from_documents(question, user, way["lang"], answer_lang, style, result)
         else:
-            result.answer = way["answer"] or NO_DOCUMENTS[english]
+            result.answer = way["answer"]
     except NotReady as exc:
         result.answer, result.route, result.failure = STARTING[english], "starting", str(exc)
     lap("answer_ms")

@@ -12,7 +12,7 @@ from core import corpus  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 ADMIN = os.getenv("ADMIN_DATABASE_URL", "postgresql://postgres:postgres@127.0.0.1:5433/mednumtrust")
-PATH_COLUMNS = ("source_path", "source", "path", "file_path", "file")
+PATH_COLUMNS = ("source_id", "source_path", "source", "path", "file_path", "file")
 
 
 @pytest.mark.parametrize("path", [
@@ -33,14 +33,20 @@ def test_hr_documents_are_accepted():
 
 
 def test_every_indexed_source_is_in_the_corpus():
-    """Any table of schema app that holds vectors must say where each row comes from, and that must be the corpus."""
+    """Any table of schema app that holds vectors must say where each row comes from, and that must be the corpus.
+
+    For the document index, each chunk's source_id must be a file under data/sharepoint: where the JSONL came from does
+    not matter, what it points to does.
+    """
     try:
         con = psycopg.connect(ADMIN, connect_timeout=3)
     except psycopg.OperationalError:
         pytest.skip("no database")
     with con:
+        # Tables with vectors, and any table that names a source document (doc_tables has no vector).
         tables = [r[0] for r in con.execute(
-            "SELECT table_name FROM information_schema.columns WHERE table_schema = 'app' AND udt_name = 'vector'")]
+            "SELECT DISTINCT table_name FROM information_schema.columns WHERE table_schema = 'app' "
+            "AND (udt_name = 'vector' OR column_name = 'source_id') AND table_name NOT IN ('interaction_log')")]
         # kb_embeddings is built from corpus.KB_SOURCES (tests/nl2sql); knowledge_items holds definitions written by users and
         # screened by learning/ (tests/learning), never a file.
         for table in set(tables) - {"kb_embeddings", "knowledge_items"}:

@@ -1,5 +1,6 @@
 """The live tables of the application, and their fingerprint: see conftest.py."""
 import os
+from contextlib import contextmanager
 
 import psycopg
 
@@ -24,3 +25,34 @@ def fingerprint():
                 out[table] = con.execute(f"SELECT count(*), md5(coalesce(string_agg(t::text, '|' ORDER BY t::text), '')) "
                                          f"FROM {table} t").fetchone()
         return out
+
+
+class RolledBack:
+    """Same interface as a psycopg pool, one connection, one transaction for the whole test.
+
+    Each `with connection()` is a savepoint: an error inside rolls back that block only, as a real transaction would.
+    The connection is opened on first use, so tests without a database pay nothing.
+    """
+
+    def __init__(self, url=API):
+        self.con, self.url = None, url
+
+    @contextmanager
+    def connection(self, timeout=None):
+        if self.con is None:
+            self.con = psycopg.connect(self.url, connect_timeout=3)     # the API role by default: same rights as in production
+        self.con.execute("SAVEPOINT block")         # the first statement also opens the transaction of the test
+        try:
+            yield self.con
+        except BaseException:
+            self.con.execute("ROLLBACK TO SAVEPOINT block")
+            raise
+        if self.con.info.transaction_status == psycopg.pq.TransactionStatus.INERROR:
+            self.con.execute("ROLLBACK TO SAVEPOINT block")     # what a COMMIT does after an error that was caught
+        else:
+            self.con.execute("RELEASE SAVEPOINT block")
+
+    def close(self):
+        if self.con is not None:
+            self.con.rollback()
+            self.con.close()

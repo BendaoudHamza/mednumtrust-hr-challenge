@@ -5,7 +5,7 @@ Principle: **the LLM proposes, code checks.**
 
 **Status:** step 3. A router sends each question to SQL (`nl2sql/`), documents, both, a clarification or a refusal. Follow-ups are
 rewritten from the session (`memory/`), preferences are kept per employee, and screened corrections teach new terms (`learning/`).
-Questions about documents still get a placeholder.
+Questions about documents are answered from the document index (`rag/`), once the ingestion output is loaded.
 **Until the guardrails package validates SQL** (its step 2b), the default configuration refuses every SQL answer. To try it in
 development, put `GUARDRAILS_REQUIRED=false` and `GUARDRAILS_IMPL=fallback` in `solution/.env`.
 
@@ -112,6 +112,7 @@ A package that needs extra libraries ships its own `requirements.txt` in its fol
 | `router/` | `route(message, user, history, prefs)`: rules, then the model, then a keyword rule |
 | `memory/session.py` | Last 4 turns of this session and this employee; follow-up detection and checked rewriting |
 | `memory/prefs.py` | Lasting preferences: language, length, format. Never rights |
+| `rag/` | Document answers: `rag.load` (index from the ingestion JSONL), hybrid retrieval, grounded answer with checked citations |
 | `learning/` | `handle_feedback` (anti-poisoning screen, scope, hash of rejections) and `get_learned_knowledge` |
 | `api/safety.py` | Single door to the guardrails |
 | `api/store.py` | Writes to `app.interactions` |

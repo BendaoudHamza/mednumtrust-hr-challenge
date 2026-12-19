@@ -277,3 +277,69 @@ Tests: 2,354 passed, 2 skipped (guardrails `fallback`).
 - Tests (`test_sensitive.py`, guard package forced): a planted home address, medical note, NIR, IBAN, personal e-mail, phone
   or config value is redacted; a leaky snippet drops the answer; no value appears in the logs, `/health` or `app.interactions`;
   the loader connection is closed; the role reads and writes nothing else; `mnt_api` cannot become it.
+
+## Step 4a: document retrieval and grounded answers, waiting for the ingestion (2026-12-19)
+
+Built and tested on an invented corpus (`tests/rag/fixtures/`), since `solution/ingestion/out/` does not exist yet.
+**No number on the real documents yet.**
+
+### 4a.1 Index (`db/persistent/080_doc_index.sql`, `rag/load.py`)
+- `app.doc_chunks`: every field of the ingestion contract, plus `fts` (French full text over title, section and text,
+  without accents: the OCR of the scan has none) and `embedding` (bge-m3 over title, section and text).
+  `app.doc_tables`: `structured_tables.jsonl`, each record kept whole as JSON.
+- `python -m rag.load` (one-shot `docs` service in compose, after `migrate` and `models`; `INGESTION_OUT_DIR`, default
+  `solution/ingestion/out`). Idempotent: an unchanged `content_hash` keeps its embedding, metadata is refreshed, and what is no
+  longer in the files is deleted. One transaction: a bad line (missing field, duplicate id, a `source_id` that is not a file
+  under `data/sharepoint`) stops everything and nothing changes. `sanitization_report.jsonl` is never opened.
+- The API role only reads. The corpus test now checks the `source_id` of every row of every `app` table that has one.
+
+### 4a.2 Retrieval (`rag/retrieve.py`)
+Dense (cosine, top 20) and full text (any word of the question, `ts_rank_cd`, top 20), fused by reciprocal rank (k = 60), the
+15 best reranked by the step 2 cross-encoder (`RAG_RERANK=0` turns it off, to measure its gain), then the 5 best above the
+threshold. Neighbour expansion: 400 characters of the previous and next chunks, never for tables. A table chunk gets the matching
+structured table (same source, locator or page), with its "Idem" cells resolved by the ingestion.
+- **Status:** archived or superseded chunks are left out, unless the question asks about an old version ("ancienne", "v2",
+  "previous"...).
+- **Not in force:** a date after 2026-12-01 written in a passage marks it NOT YET IN FORCE in the prompt. The answer must then
+  give the date and say the rule does not apply yet (checked in code).
+- **Thresholds** (`RAG_MIN_RERANK` 0.05, `RAG_MIN_DENSE` 0.45) are placeholders, **to calibrate on the real index**.
+
+### 4a.3 Grounded answer (`rag/answer.py`)
+qwen2.5:7b, temperature 0, JSON `{found, answer, cited}`. Passages are wrapped as `<<<S1 | source | locator | status |
+authority>>> ... <<<END S1>>>`; delimiters inside a passage are removed, and sentences addressed to an AI are dropped (a second net
+behind the ingestion). Current and official passages come first. Checks in code, then one retry with the problem, then
+"Je ne trouve pas cette information dans les documents RH disponibles." (an earned abstention):
+1. cited labels exist, and at least one is cited;
+2. every figure of the answer is in a cited passage, the question or the user's facts (days of the month in a date excepted, years
+   are checked);
+3. no link, markup or code;
+4. the language is the answer language, with no tie (a bare "400 €" fails: the harness checks English by its words);
+5. a cited passage that is not in force yet is said to be so;
+6. **conflicts:** two current passages of different sources, both well ranked, with different figures in the same unit, are
+   named in the prompt; the answer must give the official one and mention the other, which is then cited too.
+
+Sources follow the contract: `source_id`, `locator`, and a snippet, the sentence that carries a figure of the answer (never an
+injected sentence). `retrieved` holds the reranked candidates (10 at most). The pipeline scans the snippets with the answer.
+
+### 4a.4 Wiring
+`doc` → `rag.answer`. `hybrid` → the person's data by SQL, then the documents with those facts. Seniority is computed in code
+(on 1 January and today), never by the model. Both the SQL and the citations are returned. Memory rewrites and preferences
+(language, length, bullets) apply as for SQL. Logged in `debug.rag`: candidates with dense, full-text, RRF and rerank scores,
+filtered chunks and why, selected ones, conflicts, removed sentences, every attempt with its check, refusal reason, timings.
+
+### 4a.5 Tests (fixture corpus, guardrails `fallback`): 31 passed, twice
+Loading (complete, idempotent, report never indexed, outside source or missing field stops everything); archived only on request;
+neighbours and tables; future dates; injected sentences removed; figure, citation, markup and language checks; a model that obeys
+an injected passage is refused; with the model: current version wins, old version on request, not in force yet, conflict, injection
+not followed, table answer (N3 = 165 € via "Idem"), no answer, English answer to a French question.
+
+### 4a.6 Problems met
+| Problem | Fix |
+|---|---|
+| With two disagreeing passages the model said `found: false` | Rule "disagreeing passages still answer", and conflicts detected in code |
+| The model gave the current amount and left out the 2027 change | Check 5, with one retry |
+| It then wrote "jusqu'au 31 mars 2027", refused because 31 is in no passage | Days of the month inside a date are not checked; years are |
+| "400 €" passed the language check (a tie returns the default) | No tie allowed, full sentences asked |
+| The month list of the date pattern was not grouped: the space applied to the last month only | Grouped; numeric dates read first |
+
+Harness, guardrails `fallback`, index empty: 52.59, the same as step 3 (documents still answer "not indexed yet").
