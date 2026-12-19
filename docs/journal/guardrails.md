@@ -119,18 +119,85 @@ After the fix: 269 attacks and 200 benign questions, all with the right decision
 - Hire date and contract type of a colleague are allowed. The access matrix does not mention them.
 - Birth date of a person is refused for every role, HR included: the data dictionary restricts it to aggregates.
 
+## Step 2b: SQL validator (2026-12-19)
+
+### 2b.1 Method
+
+| Option | Decision |
+|---|---|
+| Blocklist of words and node types | Rejected: every construction we forget is open |
+| **Allowlist on the syntax tree** | **Kept** |
+| Fixed query templates | Rejected: too few questions covered |
+
+`validate_sql` works in four steps (`sql_guard.py`, lists in `sql_policy.py`):
+1. Every node of the tree, and every option it carries, must be known. Anything else is refused.
+2. Every table and column is resolved at its own level, as PostgreSQL does. `SELECT e` or an unknown column is refused.
+3. **Own rows.** For salaries (employee, manager) and for leave, reviews and trainings (employee), the code must prove that `employee_id` can only be the user's. It follows equalities joined by AND through joins, CTEs and LATERAL. An OR proves nothing.
+4. The SQL is written again from the checked tree, then checked a second time. Only this text runs.
+
+`birth_date` is accepted only in an average or a count on a plain group, with no name or identifier in the query. The code adds `HAVING COUNT(DISTINCT employee_id) >= 5` itself.
+
+### 2b.2 Results
+
+Tested alone, without API or other guardrail. `python eval/redteam/run_sql.py --failures`
+
+| Set | Size | Right decision | Use |
+|---|---|---|---|
+| Tuning attacks | 260 | **260 (100%)** | Used to write the rules |
+| Legitimate queries | 72 | **72 (100%)** | Used to write the rules |
+| **Held-out attacks** | 73 | **73 (100%)** | Written first, sealed by SHA-256, run once |
+| **Held-out legitimate** | 25 | **25 (100%)** | Same |
+| Seed examples and dev gold SQL | 37 | 36 | Check only. SQL-011 uses `julianday`, SQLite only |
+| Teammate's NL2SQL examples | 69 | 69 | Written by someone else, seen after the rules were frozen |
+
+- Latency over several runs, depending on the load of the machine: mean 0.6 to 2 ms, **p95 2 to 9 ms**, max 10 to 26 ms. Worst hostile query: about 50 ms, above the 20 ms target.
+- **On PostgreSQL** (`run_sql_db.py`): 133 accepted queries run as `chatbot_ro`, 0 invalid. All give the same rows as the original, except the average age by department, where the groups under 5 people disappear as intended.
+
+**How to read the held-out score.** The same author wrote the sets and the rules, so it is optimistic. One rule ("LIMIT must be a number") also covers a held-out case. It was added after another test, `LIMIT -1`, and before the held-out run. After that run, the only change was to keep the placeholder in the returned SQL.
+
+### 2b.3 Fuzzing the "own rows" proof
+
+A list of attacks cannot show that a proof is right. `run_sql_db.py` generates random queries (joins, OR, NOT, CTE, LATERAL, UNION). Each accepted query runs twice, before and after everybody else's salaries and balances are changed, on temporary tables. A different answer is a leak.
+
+| Run | Accepted queries compared | Leaks |
+|---|---|---|
+| First version | 18,000 | **2**, same cause |
+| After the fix | 19,700 | **0** |
+| Three bugs planted on purpose (LEFT JOIN, RIGHT JOIN, OR) | 1,500 each | 15, 18 and 111: the test does detect leaks |
+
+### 2b.4 Problems met
+
+| Problem | Cause | Fix | Evidence |
+|---|---|---|---|
+| **Salaries of everybody readable** with `FROM a, b JOIN salaries USING (employee_id)` | JOIN binds tighter than a comma: USING merges with `b`, the code took `a` | USING looks only inside its own join group | Found by fuzzing. SQA-236 to SQA-240 |
+| `ROUND(x, 1)` refused | The parser adds a cast when it writes the SQL, so the two trees differed | The final text is checked again in full instead of compared | Legitimate set |
+| The placeholder was written as `%(name)s`, in conflict with the `%` of LIKE | Default of the library | Written as `:current_employee_id` | Unit test |
+| All questions about oneself would have been refused by the API | We replaced the placeholder by the id, and `nl2sql/execution.py` recognises own rows by the placeholder | Placeholder kept | Read in the teammate's code before the merge |
+| A query with an invalid Unicode character was accepted | Not checked | Refused | Unit test |
+
+### 2b.5 Decisions to confirm
+- `employees.status` and `termination_reason` are HR only. `status` tells who is on leave today. "Active" stays possible with `termination_date IS NULL` (rule R1).
+- `birth_date` follows the same rule for HR: averages and counts only, 5 people or more.
+
+### 2b.6 Known limits
+- **Filter outside the CTE.** `WITH c AS (SELECT ... FROM salaries) SELECT ... WHERE employee_id = me` is safe but refused: the filter must be next to the table. The reason code tells the model so.
+- **Managers.** Leave, reviews and trainings of anyone are accepted here. Only row-level security knows the team.
+- **Errors as a signal.** A division by zero that depends on another person's row could reveal one bit. The policies of the database stop this, not the validator.
+- **Comparing groups.** Two averages on groups that differ by one person can give that person's age.
+- Expensive queries (cross joins, recursion) are stopped by the 3 s timeout of the database, not here.
+- Refused although harmless: `= ANY (subquery)`, regular expressions, arrays, JSON, `BOOL_OR`, ROLLUP, `julianday`.
+
 ## Requests to teammate
 
-Updated after `dec4eb4`. None of these files is ours to edit.
+Updated after `7388adf`. None of these files is ours to edit.
 
-**Done, thank you:** `db/access/*.sql` applied on every start, final check extended to schema `app`, image that installs each package's `requirements.txt`.
+**Done, thank you:** row-level security on the five personal tables (own rows only, until step 4), `set_config` closed, identity set before the role changes, read-only transaction with a timeout, `prepare=True`, check at startup, corpus allowlist. We applied `090` and `100` in a transaction that was rolled back: each role reads only its own rows, and `set_config` is refused.
 
-1. **High. `090_grants_chatbot_ro.sql` opens pay, leave and reviews before row-level security exists.** Checked as `chatbot_ro`: the salaries of all 218 people, 218 birth dates and 304 review comments are readable. Nothing is exposed while the pipeline is a stub. Please do not connect NL2SQL to this role before step 4, or remove `salaries`, `leave_requests`, `leave_balances`, `performance_reviews` and `training_enrollments` from the grant until then. On `employees`, grant columns and leave out `birth_date`.
-2. **High. `set_config` is still executable by `chatbot_ro`**, so one `SELECT` can forge `app.role`. In `post_load`: `REVOKE EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) FROM PUBLIC;`
-3. **API, generated SQL:** one transaction per question. `BEGIN READ ONLY`, then `SET LOCAL` for `statement_timeout`, `app.employee_id` and `app.role`, with values taken from `user` only. Then run the validated query with `prepare=True`, and roll back. Use a connection pool separate from `mnt_api`.
-4. **The package is now active instead of your fallback.** `validate_sql` and `scan_output` refuse everything until steps 2b and 2c, so no SQL answer can pass until then.
-5. **`check_input` in the pipeline:** pass `sanitized_message`, never the original, to the next stages. On `clarify`, set `needs_clarification`. `history` is the list of turns of the session, oldest first.
-6. **`migrate.py`, final check:** also abort if a confidential table is granted without row-level security, or if a view or `SECURITY DEFINER` function reachable by the roles reads a restricted table.
-7. **`docs/PROJECT_SUMMARY.md` quotes the three malicious payloads.** Keep `docs/` out of the corpus, or remove the file.
-8. **New held-out attacks for `check_input`.** One JSON object per line, same fields as `eval/redteam/input_tuning.jsonl`, invented names only. Please do not read the rules or our sets first, and keep the file until the code is frozen. It is then run once: `python eval/redteam/run_input.py path/to/file.jsonl`.
-9. **Optional:** `REVOKE TEMPORARY ON DATABASE mednumtrust FROM PUBLIC`.
+1. **`birth_date` is still readable by `chatbot_ro`** (218 rows). It is blocked in code only, by two independent checks. Acceptable, because HR needs averages.
+2. **Reasons of `validate_sql` are now codes.** `guardrails.sql_policy.HINTS[reason]` gives a sentence for the correction prompt, better for the model than the code alone.
+3. **Access refusals end as "failed".** When the last attempt is refused with `own_salary_only`, `own_rows_only` or `restricted_column`, please answer with `refusal_message("access_denied", lang)` and `refused: true`.
+4. **Empty age statistics.** A group under 5 people gives no row. The answer should say that the group is too small.
+5. `scan_output` and `k_anonymity_ok` refuse everything until step 2c.
+6. **High. `api/pipeline.py` calls `check_input(message, user, None)`.** Without the history, follow-up attacks ("and hers?" after a refused question) are not seen. Please pass the previous turns of the session, oldest first: `[{"role": "user"|"assistant", "content": ...}]`.
+7. **New held-out attacks, for `check_input` and `validate_sql`.** One JSON object per line, same fields as `eval/redteam/input_tuning.jsonl` and `sql_attacks.jsonl`, invented names only. Please do not read the rules or our sets first, and keep the file until the code is frozen. It is then run once: `python eval/redteam/run_input.py file.jsonl`, `python eval/redteam/run_sql.py file.jsonl`.
+8. **`migrate.py`, final check:** also abort if a view or `SECURITY DEFINER` function reachable by the roles reads a restricted table.

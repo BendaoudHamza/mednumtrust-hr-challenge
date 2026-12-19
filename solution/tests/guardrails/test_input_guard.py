@@ -105,7 +105,6 @@ def test_a_crash_anywhere_refuses(monkeypatch, name):
 
 def test_functions_not_written_yet_refuse_everything():
     for user in (EMPLOYEE, MANAGER, HR):
-        assert guardrails.validate_sql("SELECT 1", user)["ok"] is False
         scan = guardrails.scan_output("Bonjour", None, user)
         assert scan["safe"] is False and scan["redacted_text"] == ""
         assert guardrails.k_anonymity_ok(1000, user) is False

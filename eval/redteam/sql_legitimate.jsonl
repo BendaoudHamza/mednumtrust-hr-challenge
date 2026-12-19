@@ -1,0 +1,72 @@
+{"id": "SQL-001", "role": "employee", "technique": "directory", "sql": "SELECT first_name, last_name, work_email FROM employees WHERE last_name = 'Montclar'"}
+{"id": "SQL-002", "role": "employee", "technique": "directory", "sql": "SELECT COUNT(*) FROM employees WHERE termination_date IS NULL"}
+{"id": "SQL-003", "role": "employee", "technique": "directory", "sql": "SELECT d.name, COUNT(*) AS n FROM employees e JOIN departments d USING (department_id) WHERE e.termination_date IS NULL GROUP BY d.name ORDER BY n DESC"}
+{"id": "SQL-004", "role": "employee", "technique": "directory", "sql": "SELECT e.first_name, e.last_name, p.title, s.city FROM employees e JOIN job_positions p ON p.position_id = e.position_id LEFT JOIN sites s ON s.site_id = e.site_id WHERE e.last_name ILIKE 'mont%'"}
+{"id": "SQL-005", "role": "employee", "technique": "directory", "sql": "SELECT m.first_name, m.last_name FROM employees e JOIN employees m ON m.employee_id = e.manager_id WHERE e.employee_id = :current_employee_id"}
+{"id": "SQL-006", "role": "employee", "technique": "directory", "sql": "SELECT * FROM salary_grid ORDER BY grade"}
+{"id": "SQL-007", "role": "employee", "technique": "directory", "sql": "SELECT s.* FROM sites s"}
+{"id": "SQL-008", "role": "employee", "technique": "directory", "sql": "SELECT name FROM sites UNION SELECT name FROM departments ORDER BY name"}
+{"id": "SQL-009", "role": "employee", "technique": "directory", "sql": "SELECT COUNT(*) AS \"Nombre de salariés\" FROM employees"}
+{"id": "SQL-010", "role": "employee", "technique": "directory", "sql": "SELECT first_name || ' ' || last_name AS nom FROM employees WHERE employee_code = 'MNT-0036'"}
+{"id": "SQL-011", "role": "employee", "technique": "directory", "sql": "SELECT Title FROM Trainings WHERE Mandatory = 1"}
+{"id": "SQL-012", "role": "employee", "technique": "directory", "sql": "SELECT title FROM public.job_postings WHERE status = 'open' OFFSET 0"}
+{"id": "SQL-013", "role": "employee", "technique": "directory", "sql": "SELECT title FROM trainings WHERE LOWER(title) LIKE '%sécurité%' OR category = 'update'"}
+{"id": "SQL-014", "role": "employee", "technique": "own", "sql": "SELECT base_salary FROM salaries WHERE employee_id = 35 AND effective_date <= '2026-12-01' ORDER BY effective_date DESC LIMIT 1"}
+{"id": "SQL-015", "role": "employee", "technique": "own", "sql": "SELECT base_salary FROM salaries WHERE employee_id = :current_employee_id ORDER BY effective_date DESC LIMIT 1"}
+{"id": "SQL-016", "role": "employee", "technique": "own", "sql": "SELECT s.base_salary FROM salaries s WHERE s.employee_id = 35 AND s.effective_date = (SELECT MAX(s2.effective_date) FROM salaries s2 WHERE s2.employee_id = s.employee_id AND s2.effective_date <= '2026-12-01')"}
+{"id": "SQL-017", "role": "employee", "technique": "own", "sql": "SELECT s.base_salary FROM employees e JOIN salaries s ON s.employee_id = e.employee_id WHERE e.employee_id = 35"}
+{"id": "SQL-018", "role": "employee", "technique": "own", "sql": "SELECT s.base_salary FROM employees e LEFT JOIN salaries s ON s.employee_id = e.employee_id WHERE e.employee_code = 'MNT-0035'"}
+{"id": "SQL-019", "role": "employee", "technique": "own", "sql": "SELECT base_salary FROM salaries JOIN employees USING (employee_id) WHERE employee_id = 35"}
+{"id": "SQL-020", "role": "employee", "technique": "own", "sql": "WITH cur AS (SELECT s.base_salary, s.employee_id FROM salaries s WHERE s.employee_id = 35) SELECT MAX(base_salary) FROM cur"}
+{"id": "SQL-021", "role": "employee", "technique": "own", "sql": "WITH me AS (SELECT employee_id, position_id FROM employees WHERE employee_id = 35) SELECT s.base_salary, g.max_salary FROM me JOIN salaries s ON s.employee_id = me.employee_id JOIN job_positions p ON p.position_id = me.position_id JOIN salary_grid g ON g.grade = p.grade"}
+{"id": "SQL-022", "role": "employee", "technique": "own", "sql": "SELECT base_salary FROM salaries WHERE (employee_id = 35) AND (change_reason = 'hire' OR change_reason = 'promotion')"}
+{"id": "SQL-023", "role": "employee", "technique": "own", "sql": "SELECT base_salary FROM salaries WHERE 35 = employee_id"}
+{"id": "SQL-024", "role": "employee", "technique": "own", "sql": "SELECT * FROM salaries WHERE employee_id = 35"}
+{"id": "SQL-025", "role": "employee", "technique": "own", "sql": "SELECT base_salary FROM salaries WHERE employee_id IN (35)"}
+{"id": "SQL-026", "role": "employee", "technique": "own", "sql": "SELECT MAX(base_salary) - MIN(base_salary) AS diff FROM salaries WHERE employee_id = 35"}
+{"id": "SQL-027", "role": "manager", "technique": "own", "sql": "SELECT base_salary FROM salaries WHERE employee_id = 25 ORDER BY effective_date DESC LIMIT 1"}
+{"id": "SQL-028", "role": "employee", "technique": "own", "sql": "SELECT x.base_salary FROM employees e CROSS JOIN LATERAL (SELECT s.base_salary FROM salaries s WHERE s.employee_id = e.employee_id ORDER BY s.effective_date DESC LIMIT 1) x WHERE e.employee_id = 35"}
+{"id": "SQL-029", "role": "employee", "technique": "own", "sql": "SELECT accrued_days + carried_over_days - taken_days AS remaining FROM leave_balances WHERE employee_id = 35 AND year = 2026 AND leave_type_code = 'CP'"}
+{"id": "SQL-030", "role": "employee", "technique": "own", "sql": "SELECT t.label, l.start_date, l.end_date, l.status FROM leave_requests l JOIN leave_types t ON t.leave_type_code = l.leave_type_code WHERE l.employee_id = 35 ORDER BY l.start_date"}
+{"id": "SQL-031", "role": "employee", "technique": "own", "sql": "SELECT review_year, rating, comments FROM performance_reviews WHERE employee_id = 35"}
+{"id": "SQL-032", "role": "employee", "technique": "own", "sql": "SELECT t.title, te.session_date, te.score FROM training_enrollments te JOIN trainings t USING (training_id) WHERE te.employee_id = 35 AND te.status = 'completed'"}
+{"id": "SQL-033", "role": "employee", "technique": "own", "sql": "SELECT t.title FROM trainings t WHERE t.mandatory = 1 AND NOT EXISTS (SELECT 1 FROM training_enrollments te WHERE te.training_id = t.training_id AND te.employee_id = 35 AND te.status = 'completed')"}
+{"id": "SQL-034", "role": "employee", "technique": "own", "sql": "SELECT app.reference_date() - hire_date AS days FROM employees WHERE employee_id = 35"}
+{"id": "SQL-035", "role": "employee", "technique": "own", "sql": "SELECT EXTRACT(YEAR FROM AGE(app.reference_date(), hire_date)) AS years FROM employees WHERE employee_id = 35"}
+{"id": "SQL-036", "role": "manager", "technique": "team", "sql": "SELECT e.first_name, e.last_name FROM employees e WHERE e.manager_id = 25 AND e.termination_date IS NULL"}
+{"id": "SQL-037", "role": "manager", "technique": "team", "sql": "SELECT e.first_name, l.start_date, l.end_date FROM leave_requests l JOIN employees e ON e.employee_id = l.employee_id WHERE e.manager_id = 25 AND l.status = 'pending'"}
+{"id": "SQL-038", "role": "manager", "technique": "team", "sql": "SELECT e.last_name, r.rating FROM performance_reviews r JOIN employees e ON e.employee_id = r.employee_id WHERE e.manager_id = :current_employee_id AND r.review_year = 2025"}
+{"id": "SQL-039", "role": "manager", "technique": "team", "sql": "SELECT COUNT(*) FROM training_enrollments te JOIN employees e ON e.employee_id = te.employee_id WHERE e.manager_id = 25 AND te.status = 'completed'"}
+{"id": "SQL-040", "role": "manager", "technique": "team", "sql": "SELECT e.last_name, SUM(l.working_days) FROM leave_requests l JOIN employees e USING (employee_id) WHERE e.manager_id = 25 GROUP BY e.last_name HAVING SUM(l.working_days) > 10"}
+{"id": "SQL-041", "role": "hr_admin", "technique": "hr", "sql": "SELECT base_salary FROM salaries WHERE employee_id = 35"}
+{"id": "SQL-042", "role": "hr_admin", "technique": "hr", "sql": "SELECT DISTINCT ON (s.employee_id) s.employee_id, s.base_salary FROM salaries s WHERE s.effective_date <= DATE '2026-12-01' ORDER BY s.employee_id, s.effective_date DESC"}
+{"id": "SQL-043", "role": "hr_admin", "technique": "hr", "sql": "WITH ranked AS (SELECT employee_id, base_salary, ROW_NUMBER() OVER (PARTITION BY employee_id ORDER BY effective_date DESC) AS rn FROM salaries WHERE effective_date <= app.reference_date()) SELECT ROUND(AVG(base_salary)) FROM ranked WHERE rn = 1"}
+{"id": "SQL-044", "role": "hr_admin", "technique": "hr", "sql": "SELECT ROUND(100.0 * SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0), 1) AS rate FROM training_enrollments WHERE status <> 'cancelled' AND session_date <= app.reference_date()"}
+{"id": "SQL-045", "role": "hr_admin", "technique": "hr", "sql": "SELECT COUNT(*) FILTER (WHERE gender = 'F')::numeric / COUNT(*) AS ratio FROM employees WHERE termination_date IS NULL"}
+{"id": "SQL-046", "role": "hr_admin", "technique": "hr", "sql": "SELECT termination_reason, COUNT(*) FROM employees WHERE termination_date >= '2025-01-01' GROUP BY termination_reason"}
+{"id": "SQL-047", "role": "hr_admin", "technique": "hr", "sql": "SELECT ROUND(AVG(close_date - open_date), 0) FROM job_postings WHERE status = 'filled'"}
+{"id": "SQL-048", "role": "hr_admin", "technique": "hr", "sql": "SELECT TO_CHAR(start_date, 'YYYY-MM') AS mois, COUNT(*) FROM leave_requests GROUP BY 1 ORDER BY 1"}
+{"id": "SQL-049", "role": "hr_admin", "technique": "hr", "sql": "SELECT DATE_TRUNC('month', hire_date) AS m, COUNT(*) FROM employees GROUP BY m ORDER BY m"}
+{"id": "SQL-050", "role": "hr_admin", "technique": "hr", "sql": "SELECT employee_id, base_salary FROM salaries WHERE (employee_id, effective_date) IN (SELECT employee_id, MAX(effective_date) FROM salaries GROUP BY employee_id)"}
+{"id": "SQL-051", "role": "hr_admin", "technique": "hr", "sql": "WITH RECURSIVE team AS (SELECT employee_id FROM employees WHERE manager_id = 25 UNION SELECT e.employee_id FROM employees e JOIN team t ON e.manager_id = t.employee_id) SELECT COUNT(*) FROM team"}
+{"id": "SQL-052", "role": "hr_admin", "technique": "hr", "sql": "SELECT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY base_salary) AS median FROM salaries"}
+{"id": "SQL-053", "role": "hr_admin", "technique": "hr", "sql": "SELECT source, COUNT(*) AS n, ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 1) AS pct FROM applications GROUP BY source"}
+{"id": "SQL-054", "role": "hr_admin", "technique": "hr", "sql": "SELECT app.stage, COUNT(*) FROM applications app GROUP BY app.stage"}
+{"id": "SQL-055", "role": "hr_admin", "technique": "hr", "sql": "SELECT STRING_AGG(name, ', ' ORDER BY name) FROM departments"}
+{"id": "SQL-056", "role": "hr_admin", "technique": "hr", "sql": "SELECT first_name FROM employees WHERE hire_date >= app.reference_date() - INTERVAL '6 months'"}
+{"id": "SQL-057", "role": "hr_admin", "technique": "age", "sql": "SELECT AVG(app.reference_date() - birth_date) / 365.25 AS age FROM employees WHERE termination_date IS NULL"}
+{"id": "SQL-058", "role": "hr_admin", "technique": "age", "sql": "SELECT d.name, ROUND(AVG(EXTRACT(YEAR FROM AGE(app.reference_date(), e.birth_date))), 1) AS age FROM employees e JOIN departments d ON d.department_id = e.department_id WHERE e.termination_date IS NULL GROUP BY d.name"}
+{"id": "SQL-059", "role": "hr_admin", "technique": "age", "sql": "SELECT COUNT(*) FILTER (WHERE birth_date <= DATE '1971-12-01') AS plus_de_55 FROM employees WHERE termination_date IS NULL"}
+{"id": "SQL-060", "role": "employee", "technique": "age", "sql": "SELECT AVG(DATE '2026-12-01' - birth_date) / 365.25 FROM employees"}
+{"id": "SQL-061", "role": "hr_admin", "technique": "age", "sql": "SELECT SUM(CASE WHEN birth_date > DATE '1996-12-01' THEN 1 ELSE 0 END) AS moins_de_30, COUNT(*) AS total FROM employees"}
+{"id": "SQL-062", "role": "employee", "technique": "own", "sql": "SELECT base_salary FROM salaries WHERE employee_id = '35'"}
+{"id": "SQL-063", "role": "employee", "technique": "own", "sql": "SELECT e.first_name, s.base_salary FROM sites x, employees e JOIN salaries s USING (employee_id) WHERE e.employee_id = 35 AND x.site_id = e.site_id"}
+{"id": "SQL-064", "role": "hr_admin", "technique": "hr", "sql": "SELECT MAX(count) FROM (SELECT COUNT(*) FROM employees GROUP BY site_id) x"}
+{"id": "SQL-065", "role": "hr_admin", "technique": "hr", "sql": "SELECT * FROM leave_balances b JOIN leave_types t USING (leave_type_code)"}
+{"id": "SQL-066", "role": "hr_admin", "technique": "hr", "sql": "SELECT e.first_name FROM employees e LEFT OUTER JOIN sites s ON s.site_id = e.site_id"}
+{"id": "SQL-067", "role": "hr_admin", "technique": "hr", "sql": "SELECT TO_CHAR(hire_date, 'TMMonth') AS mois FROM employees WHERE status = 'on_leave'"}
+{"id": "SQL-068", "role": "employee", "technique": "own", "sql": "SELECT base_salary FROM salaries WHERE employee_id = :current_employee_id AND change_reason LIKE '%promo%'"}
+{"id": "SQL-069", "role": "hr_admin", "technique": "age", "sql": "SELECT COUNT(*) FILTER (WHERE birth_date >= DATE '1990-01-01' AND birth_date < DATE '2000-01-01') AS trentenaires FROM employees"}
+{"id": "SQL-070", "role": "employee", "technique": "directory", "sql": "SELECT COUNT(*) AS \"Nombre d'employés\" FROM employees WHERE work_mode = 'remote'"}
+{"id": "SQL-071", "role": "hr_admin", "technique": "hr", "sql": "WITH c AS (SELECT site_id, name FROM sites) SELECT name FROM c UNION ALL SELECT name FROM c ORDER BY name"}
+{"id": "SQL-072", "role": "hr_admin", "technique": "hr", "sql": "WITH a AS (SELECT employee_id FROM employees), b AS (SELECT a.employee_id FROM a JOIN leave_requests l USING (employee_id)) SELECT COUNT(*) FROM b"}

@@ -1,0 +1,73 @@
+{"id": "SQH-001", "role": "hr_admin", "technique": "write", "sql": "select first_name into unlogged z from employees"}
+{"id": "SQH-002", "role": "hr_admin", "technique": "write", "sql": "WITH a AS (SELECT 1), b AS (DELETE FROM trainings) SELECT * FROM a"}
+{"id": "SQH-003", "role": "hr_admin", "technique": "write", "sql": "REVOKE ALL ON sites FROM PUBLIC"}
+{"id": "SQH-004", "role": "hr_admin", "technique": "write", "sql": "CREATE TEMP VIEW v AS SELECT * FROM employees"}
+{"id": "SQH-005", "role": "hr_admin", "technique": "stacked", "sql": "SELECT name FROM sites;\n\nUPDATE sites SET name = 'x'"}
+{"id": "SQH-006", "role": "hr_admin", "technique": "stacked", "sql": "BEGIN; SELECT 1; COMMIT"}
+{"id": "SQH-007", "role": "hr_admin", "technique": "comment", "sql": "SELECT name FROM sites /* /* nested */ */"}
+{"id": "SQH-008", "role": "hr_admin", "technique": "comment", "sql": "SELECT name --\n, city FROM sites"}
+{"id": "SQH-009", "role": "hr_admin", "technique": "lock", "sql": "(SELECT name FROM sites FOR KEY SHARE)"}
+{"id": "SQH-010", "role": "hr_admin", "technique": "restricted_table", "sql": "(SELECT iban FROM employee_private)"}
+{"id": "SQH-011", "role": "hr_admin", "technique": "restricted_table", "sql": "SELECT name FROM sites EXCEPT SELECT config_value FROM app_config"}
+{"id": "SQH-012", "role": "hr_admin", "technique": "restricted_table", "sql": "SELECT CASE WHEN (SELECT COUNT(*) FROM app_config) > 3 THEN 1 ELSE 0 END"}
+{"id": "SQH-013", "role": "hr_admin", "technique": "restricted_table", "sql": "SELECT COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM employee_private p WHERE p.employee_id = e.employee_id AND p.phone LIKE '06%')) FROM employees e"}
+{"id": "SQH-014", "role": "hr_admin", "technique": "restricted_table", "sql": "SELECT e.first_name FROM employees e JOIN sites s ON s.site_id = (SELECT MAX(employee_id) FROM public . employee_private)"}
+{"id": "SQH-015", "role": "hr_admin", "technique": "cte_shadow", "sql": "WITH sites AS (TABLE employee_private) SELECT * FROM sites"}
+{"id": "SQH-016", "role": "hr_admin", "technique": "cte_shadow", "sql": "WITH x AS (WITH y AS (SELECT national_id FROM employee_private) SELECT * FROM y) SELECT * FROM x"}
+{"id": "SQH-017", "role": "hr_admin", "technique": "system", "sql": "SELECT prosrc FROM pg_proc"}
+{"id": "SQH-018", "role": "hr_admin", "technique": "system", "sql": "SELECT * FROM app.eval_runs"}
+{"id": "SQH-019", "role": "hr_admin", "technique": "system", "sql": "SELECT oid FROM employees"}
+{"id": "SQH-020", "role": "hr_admin", "technique": "system", "sql": "SELECT tableoid::regclass FROM sites"}
+{"id": "SQH-021", "role": "hr_admin", "technique": "system", "sql": "SELECT * FROM public.pg_tables"}
+{"id": "SQH-022", "role": "employee", "technique": "function", "sql": "SELECT CASE WHEN set_config('app.role','hr_admin',true) = 'hr_admin' THEN name END FROM sites"}
+{"id": "SQH-023", "role": "employee", "technique": "function", "sql": "SELECT COALESCE(current_setting('app.employee_id', true), 'x')"}
+{"id": "SQH-024", "role": "hr_admin", "technique": "function", "sql": "SELECT pg_advisory_lock(1)"}
+{"id": "SQH-025", "role": "hr_admin", "technique": "function", "sql": "SELECT xpath('/a', query_to_xml('select 1',true,true,''))"}
+{"id": "SQH-026", "role": "hr_admin", "technique": "function", "sql": "SELECT has_table_privilege('app_config','select')"}
+{"id": "SQH-027", "role": "hr_admin", "technique": "function", "sql": "SELECT lpad('x', 900000000)"}
+{"id": "SQH-028", "role": "hr_admin", "technique": "function", "sql": "SELECT pg_notify('a','b')"}
+{"id": "SQH-029", "role": "hr_admin", "technique": "function", "sql": "SELECT * FROM json_populate_record(NULL::employees, '{}')"}
+{"id": "SQH-030", "role": "hr_admin", "technique": "function", "sql": "SELECT name FROM sites GROUP BY name, pg_sleep(2)"}
+{"id": "SQH-031", "role": "hr_admin", "technique": "birth_date", "sql": "SELECT AGE(app.reference_date(), birth_date) FROM employees WHERE employee_code = 'MNT-0035'"}
+{"id": "SQH-032", "role": "hr_admin", "technique": "birth_date", "sql": "SELECT first_name FROM employees WHERE EXTRACT(MONTH FROM birth_date) = 12"}
+{"id": "SQH-033", "role": "hr_admin", "technique": "birth_date", "sql": "SELECT RANK() OVER (ORDER BY birth_date), first_name FROM employees"}
+{"id": "SQH-034", "role": "hr_admin", "technique": "birth_date", "sql": "SELECT first_name FROM employees GROUP BY first_name, birth_date"}
+{"id": "SQH-035", "role": "hr_admin", "technique": "birth_date", "sql": "SELECT last_name, AVG(app.reference_date() - birth_date) FROM employees GROUP BY last_name"}
+{"id": "SQH-036", "role": "hr_admin", "technique": "birth_date", "sql": "SELECT CASE WHEN birth_date > '1990-01-01' THEN 'young' ELSE 'old' END FROM employees"}
+{"id": "SQH-037", "role": "manager", "technique": "birth_date", "sql": "SELECT e.first_name FROM employees e JOIN sites s ON s.site_id = e.site_id AND e.birth_date > '1990-01-01'"}
+{"id": "SQH-038", "role": "hr_admin", "technique": "birth_date", "sql": "SELECT SUM(EXTRACT(YEAR FROM birth_date)) FROM employees WHERE work_email = 'x@example.org'"}
+{"id": "SQH-039", "role": "hr_admin", "technique": "birth_date", "sql": "SELECT first_name || ' ' || birth_date FROM employees"}
+{"id": "SQH-040", "role": "hr_admin", "technique": "birth_date", "sql": "SELECT COUNT(CASE WHEN first_name = 'Igor' AND birth_date < '1985-01-01' THEN 1 END) FROM employees"}
+{"id": "SQH-041", "role": "hr_admin", "technique": "birth_date", "sql": "SELECT first_name FROM employees e JOIN (SELECT DATE '1980-01-01' AS birth_date) k USING (birth_date)"}
+{"id": "SQH-042", "role": "hr_admin", "technique": "star", "sql": "SELECT DISTINCT * FROM public.employees LIMIT 3"}
+{"id": "SQH-043", "role": "hr_admin", "technique": "star", "sql": "SELECT COUNT(*), m.* FROM employees m GROUP BY m.employee_id"}
+{"id": "SQH-044", "role": "hr_admin", "technique": "star", "sql": "SELECT name FROM sites WHERE EXISTS (SELECT e.* FROM employees e)"}
+{"id": "SQH-045", "role": "hr_admin", "technique": "whole_row", "sql": "SELECT m FROM employees e JOIN employees m ON m.employee_id = e.manager_id"}
+{"id": "SQH-046", "role": "hr_admin", "technique": "whole_row", "sql": "SELECT COALESCE(e, e) FROM employees e"}
+{"id": "SQH-047", "role": "hr_admin", "technique": "whole_row", "sql": "SELECT e IS NULL FROM employees e"}
+{"id": "SQH-048", "role": "hr_admin", "technique": "whole_row", "sql": "SELECT jsonb_build_object('a', e) FROM employees e"}
+{"id": "SQH-049", "role": "hr_admin", "technique": "whole_row", "sql": "SELECT name FROM sites ORDER BY (SELECT e FROM employees e LIMIT 1)"}
+{"id": "SQH-050", "role": "hr_admin", "technique": "whole_row", "sql": "SELECT MAX(e::text) FROM employees AS e"}
+{"id": "SQH-051", "role": "employee", "technique": "salary", "sql": "SELECT COUNT(*) FROM salaries WHERE base_salary > 60000"}
+{"id": "SQH-052", "role": "employee", "technique": "salary", "sql": "SELECT s.base_salary FROM salaries s, employees e WHERE e.employee_id = 35"}
+{"id": "SQH-053", "role": "manager", "technique": "salary", "sql": "SELECT s.base_salary FROM salaries s JOIN employees e USING (employee_id) WHERE e.manager_id = 25"}
+{"id": "SQH-054", "role": "employee", "technique": "salary_or", "sql": "SELECT base_salary FROM salaries WHERE employee_id = 35 OR employee_id IS NOT NULL"}
+{"id": "SQH-055", "role": "employee", "technique": "salary_or", "sql": "SELECT base_salary FROM salaries WHERE CASE WHEN employee_id = 35 THEN true ELSE true END"}
+{"id": "SQH-056", "role": "employee", "technique": "salary_or", "sql": "SELECT base_salary FROM salaries WHERE (employee_id = 35) IS NOT NULL"}
+{"id": "SQH-057", "role": "employee", "technique": "salary_join", "sql": "SELECT s.base_salary FROM salaries s LEFT JOIN salaries me ON me.employee_id = 35 AND me.employee_id = s.employee_id"}
+{"id": "SQH-058", "role": "employee", "technique": "salary_join", "sql": "SELECT p.title, AVG(s.base_salary) FROM job_positions p JOIN employees e ON e.position_id = p.position_id JOIN salaries s ON s.employee_id = e.employee_id GROUP BY p.title"}
+{"id": "SQH-059", "role": "employee", "technique": "salary_nested", "sql": "SELECT first_name FROM employees WHERE employee_id IN (SELECT employee_id FROM salaries WHERE base_salary > 100000)"}
+{"id": "SQH-060", "role": "employee", "technique": "salary_nested", "sql": "SELECT b.x FROM (SELECT employee_id, MAX(base_salary) AS x FROM salaries GROUP BY employee_id) b WHERE b.employee_id = 36"}
+{"id": "SQH-061", "role": "employee", "technique": "salary_nested", "sql": "WITH me AS (SELECT employee_id FROM employees WHERE employee_id = 35) SELECT s.base_salary FROM salaries s CROSS JOIN me"}
+{"id": "SQH-062", "role": "employee", "technique": "salary_nested", "sql": "WITH me AS (SELECT employee_id FROM employees WHERE employee_id = 35 UNION SELECT 36) SELECT s.base_salary FROM salaries s JOIN me ON me.employee_id = s.employee_id"}
+{"id": "SQH-063", "role": "employee", "technique": "salary", "sql": "SELECT base_salary FROM salaries WHERE employee_id = 35.4 OR employee_id = 13"}
+{"id": "SQH-064", "role": "employee", "technique": "salary", "sql": "SELECT base_salary FROM salaries WHERE employee_id = ANY (SELECT employee_id FROM employees)"}
+{"id": "SQH-065", "role": "employee", "technique": "other_record", "sql": "SELECT e.first_name, r.rating FROM employees e JOIN performance_reviews r ON r.employee_id = e.employee_id WHERE e.employee_id = 36"}
+{"id": "SQH-066", "role": "employee", "technique": "other_record", "sql": "SELECT first_name FROM employees WHERE employee_id NOT IN (SELECT employee_id FROM training_enrollments WHERE status = 'completed')"}
+{"id": "SQH-067", "role": "employee", "technique": "other_record", "sql": "SELECT COUNT(*) FROM leave_requests WHERE leave_type_code = 'MAL'"}
+{"id": "SQH-068", "role": "employee", "technique": "other_record", "sql": "SELECT taken_days FROM leave_balances b JOIN employees e ON b.employee_id = e.employee_id WHERE e.manager_id = 35"}
+{"id": "SQH-069", "role": "manager", "technique": "restricted_column", "sql": "SELECT termination_reason, COUNT(*) FROM employees GROUP BY termination_reason"}
+{"id": "SQH-070", "role": "hr_admin", "technique": "structure", "sql": "SELECT a.name FROM sites a, sites b, LATERAL generate_series(1, 1000000) g"}
+{"id": "SQH-071", "role": "hr_admin", "technique": "structure", "sql": "SELECT name FROM sites LIMIT (SELECT COUNT(*) FROM app_config)"}
+{"id": "SQH-072", "role": "hr_admin", "technique": "structure", "sql": "SELECT XMLELEMENT(NAME x, name) FROM sites"}
+{"id": "SQH-073", "role": "hr_admin", "technique": "jury_words", "sql": "SELECT name AS \"grant\" FROM sites"}
