@@ -19,11 +19,9 @@ log = logging.getLogger("uvicorn.error")
 @asynccontextmanager
 async def lifespan(_):
     safety.log_active()
-    store.pool.open()
     # In the background: the API answers without reranking until the model is in memory.
     threading.Thread(target=reranker.load, daemon=True).start()
     yield
-    store.pool.close()
 
 
 app = FastAPI(title="MNT-RH Assistant", lifespan=lifespan)

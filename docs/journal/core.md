@@ -239,3 +239,25 @@ Peak **5,546 MiB of 8,188** during two full harness runs. The reranker runs on C
 ### 2.14 Not done
 - `qwen2.5-coder:7b` was not tested: less than 20 GB of disk were free.
 - The slow first question (1.9) was not re-checked after a full reboot.
+
+---
+
+## Step 4, part 0: tests isolated from live data (2026-12-19)
+
+**Problem.** Step 3 tests wrote to the live tables and cleaned up after themselves: the learning tests even disabled every
+active learned term for their duration, and the contract tests logged interactions and feedback through the running API.
+An interrupted run would have left the live data changed.
+
+**Fix.**
+- `core.database.pool()` accepts an override. `tests/conftest.py` gives each test one connection as `mnt_api` (same rights as
+  production) in one transaction, rolled back at the end; each `with pool("app").connection()` block is a savepoint.
+  The `query` pool stays real: read-only, rolled back by itself.
+- `api/store.py` now uses that same pool instead of its own, and the contract tests call the app in process (FastAPI
+  `TestClient`), so their logs land in the rolled-back transaction too. The container is still tested by `test_image.py`.
+- **Guard:** the live tables (`interactions`, `feedback`, `knowledge_items`, `user_preferences`, `doc_chunks` when it exists)
+  are fingerprinted (row count + md5 of all rows) at the start and at the end of the session; any difference fails the run
+  and names the table. Checked with a probe test that commits a row: exit status 1, message
+  "the tests changed live application data in app.user_preferences". `test_isolation.py` checks the rollback itself.
+- Limit: someone using the API during a test run also changes the fingerprint. Run the tests alone.
+
+Tests: 2,354 passed, 2 skipped (guardrails `fallback`).

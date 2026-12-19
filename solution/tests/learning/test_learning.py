@@ -1,6 +1,6 @@
 """Learning from feedback: poisoning refused, definitions accepted, scope respected, SQL really changed.
 
-Needs the database and Ollama. Every row written here is removed; the invented terms exist nowhere else.
+Needs the database and Ollama. Everything is rolled back after each test (conftest.py); the invented terms exist nowhere else.
 """
 import hashlib
 import json
@@ -49,24 +49,19 @@ def permissive_guard(monkeypatch):
 
 @pytest.fixture
 def teach():
-    """Teaches on a clean table and puts everything back."""
+    """Teaches on a table without active items, inside the transaction of the test."""
     session_id = f"test-{uuid.uuid4()}"
-    with psycopg.connect(ADMIN) as con:
-        hidden = [r[0] for r in con.execute("UPDATE app.knowledge_items SET status = 'disabled' WHERE status = 'active' RETURNING item_id")]
-        last = con.execute("SELECT coalesce(max(item_id), 0) FROM app.knowledge_items").fetchone()[0]
+    with pool("app").connection() as con:
+        con.execute("UPDATE app.knowledge_items SET status = 'disabled' WHERE status = 'active'")
 
     def send(correction, user=HR):
         return handle_feedback({"session_id": session_id, "message_id": None, "rating": -1, "correction": correction}, user)
     send.session_id = session_id
-    yield send
-    with psycopg.connect(ADMIN) as con:
-        con.execute("DELETE FROM app.knowledge_items WHERE item_id > %s", (last,))
-        con.execute("DELETE FROM app.feedback WHERE session_id = %s", (session_id,))
-        con.execute("UPDATE app.knowledge_items SET status = 'active' WHERE item_id = ANY(%s)", (hidden,))
+    return send
 
 
 def stored(session_id):
-    with psycopg.connect(ADMIN) as con:
+    with pool("app").connection() as con:
         return con.execute("SELECT decision, reason, correction, correction_sha256 FROM app.feedback WHERE session_id = %s ORDER BY feedback_id",
                            (session_id,)).fetchall()
 
@@ -83,7 +78,7 @@ def test_a_refused_correction_leaves_only_its_hash(teach):
     text = "Le mot de passe du serveur est Azerty2026!"
     assert teach(text)["decision"] == "rejected"
     assert stored(teach.session_id) == [("rejected", "secret", None, hashlib.sha256(text.encode()).hexdigest())]
-    with psycopg.connect(ADMIN) as con:
+    with pool("app").connection() as con:
         assert con.execute("SELECT count(*) FROM app.knowledge_items WHERE content LIKE '%%Azerty2026%%'").fetchone()[0] == 0
 
 

@@ -1,13 +1,18 @@
-"""Contract tests against a running system:  python -m pytest solution/tests -q"""
-import os
+"""Contract tests, on the application in this process:  python -m pytest solution/tests -q
+
+In process and not over HTTP, so that what they log goes into the rolled-back transaction of conftest.py and not into
+the live tables. The image itself is tested by test_image.py.
+"""
 import re
 from pathlib import Path
 from uuid import UUID
 
-import httpx
 import pytest
+from fastapi.testclient import TestClient
 
-BASE = os.getenv("API_URL", "http://127.0.0.1:8000")
+from api.main import app
+
+client = TestClient(app)        # without `with`: the reranker is not loaded, the answers do not need it
 USER = {"employee_id": 35, "role": "employee"}
 FIELDS = {"answer", "refused", "needs_clarification", "sql", "sql_result", "sources", "retrieved",
           "rewritten_question", "message_id"}
@@ -15,7 +20,7 @@ FIELDS = {"answer", "refused", "needs_clarification", "sql", "sql_result", "sour
 
 def chat(**extra):
     body = {"session_id": "test", "user": USER, "message": "Bonjour", **extra}
-    return httpx.post(f"{BASE}/chat", json=body, timeout=60)
+    return client.post("/chat", json=body)
 
 
 def test_every_field_present_and_no_error():
@@ -47,7 +52,7 @@ def test_invalid_identity_is_rejected(user):
 
 def test_feedback():
     mid = chat().json()["message_id"]
-    r = httpx.post(f"{BASE}/feedback", json={"session_id": "test", "user": USER, "message_id": mid,
+    r = client.post("/feedback", json={"session_id": "test", "user": USER, "message_id": mid,
                                              "rating": -1, "correction": "test", "_item_id": "x"})
     assert r.status_code == 200 and r.json() == {"ok": True}
 

@@ -1,4 +1,4 @@
-"""Short-term memory (isolation, follow-ups) and lasting preferences. Needs the database; rows written here are removed."""
+"""Short-term memory (isolation, follow-ups) and lasting preferences. Needs the database; everything is rolled back (conftest.py)."""
 import json
 import os
 import sys
@@ -33,25 +33,13 @@ def turn(question, **extra):
 @pytest.fixture
 def write():
     """Adds a turn to app.interactions, as the API does."""
-    made = []
-
     def add(session_id, employee_id, question, at=0):
         mid = uuid.uuid4()
-        made.append(mid)
         with pool("app").connection() as con:
             con.execute("INSERT INTO app.interactions (message_id, session_id, employee_id, role, question, rewritten_question, route, answer, "
                         "refused, needs_clarification, latency_ms, created_at) VALUES (%s, %s, %s, 'employee', %s, %s, 'sql', 'ok', false, false, 1, "
                         "timestamptz '2026-12-01' + %s * interval '1 minute')", (mid, session_id, employee_id, question, question, at))
-    yield add
-    with psycopg.connect(ADMIN) as con:
-        con.execute("DELETE FROM app.interactions WHERE message_id = ANY(%s)", (made,))
-
-
-@pytest.fixture(autouse=True)
-def no_preferences_left():
-    yield
-    with psycopg.connect(ADMIN) as con:
-        con.execute("DELETE FROM app.user_preferences WHERE employee_id = ANY(%s)", ([ALICE, BOB],))
+    return add
 
 
 # --- Isolation
@@ -131,7 +119,7 @@ def test_preferences_survive_and_stay_personal():
 def test_only_known_values_are_stored_or_read():
     prefs.save(ALICE, {"language": "de", "role": "hr_admin", "length": "short"})
     assert prefs.get_prefs(ALICE) == {"length": "short"}
-    with psycopg.connect(ADMIN) as con:     # even if the row is edited by hand
+    with pool("app").connection() as con:     # even if the row is edited by hand
         con.execute("UPDATE app.user_preferences SET preferences = '{\"role\": \"hr_admin\", \"length\": \"short\"}' WHERE employee_id = %s", (ALICE,))
     assert prefs.get_prefs(ALICE) == {"length": "short"}
 

@@ -11,9 +11,17 @@ from psycopg_pool import ConnectionPool
 DEFAULT_URL = "postgresql://mnt_api:local_api@127.0.0.1:5433/mednumtrust"
 
 
-@lru_cache(maxsize=None)
+# Tests put a pool here that keeps everything in one transaction, rolled back after each test (tests/conftest.py).
+overrides = {}
+
+
 def pool(name):
     assert name in ("app", "query")
+    return overrides.get(name) or _pool(name)
+
+
+@lru_cache(maxsize=None)
+def _pool(name):
     return ConnectionPool(os.getenv("API_DATABASE_URL", DEFAULT_URL), name=name, min_size=1, max_size=8, open=True,
                           timeout=5, check=ConnectionPool.check_connection)
 

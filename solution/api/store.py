@@ -1,11 +1,7 @@
 """Writes to the monitoring tables, with the mnt_api role."""
-import os
-
 from psycopg.types.json import Jsonb
-from psycopg_pool import ConnectionPool
 
-pool = ConnectionPool(os.getenv("API_DATABASE_URL", ""), min_size=1, max_size=8, open=False,
-                      timeout=5, check=ConnectionPool.check_connection)
+from core.database import pool
 
 
 def log_interaction(req, res, message_id, latency_ms):
@@ -22,10 +18,10 @@ def log_interaction(req, res, message_id, latency_ms):
     }
     columns = ", ".join(row)
     values = ", ".join(f"%({c})s" for c in row)
-    with pool.connection() as con:
+    with pool("app").connection() as con:
         con.execute(f"INSERT INTO app.interactions ({columns}) VALUES ({values})", row)
 
 
 def ping():
-    with pool.connection() as con:
+    with pool("app").connection() as con:
         con.execute("SELECT 1")
