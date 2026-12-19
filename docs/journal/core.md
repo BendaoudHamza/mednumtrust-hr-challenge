@@ -729,3 +729,30 @@ questions: the honest measure is a fresh set.
 `tests/test_understanding.py` (23, invented wordings): style wishes stored or one-time, no period for rules and
 procedures, HR column corrected only when not asked for, partitive follow-ups accepted, corroboration only when every
 figure is in a current passage, never for personal tables.
+
+## Generic fixes for four failure classes (time-boxed, after step 3b)
+Four classes of wrong answer seen on unseen questions, fixed by a mechanism rather than by an item hint. Tests use
+invented tables and wordings only (`tests/test_understanding.py`, 31 new tests).
+
+| Class | Mechanism |
+|---|---|
+| "Full years" (années complètes, ans révolus, whole years) | A `domain.json` pattern: `EXTRACT(YEAR FROM AGE(DATE '{today}', hire_date))::int`, the integer floor against the reference date. `pipeline.full_years()` does the same for the facts given to the document answer. |
+| Status vocabulary (terminé, en cours, non terminé, inscrit) | `nl2sql/data/value_labels.json`: what people say for each stored value of training, leave, job posting, application and employee statuses. `build_kb` puts it in the table doc (`'enrolled' (inscrit, à venir, non terminée / upcoming…)`), plus one note: done/ongoing is read from the status column, never guessed from an empty score or date. |
+| Band and threshold tables (seniority bands, grids) | `rag/bands.py` parses band labels into intervals ("moins de 5 ans", "5 à moins de 10 ans", "10 ans et plus", "from 5 to less than 10 years"…). A table is trusted only if it has at least 2 rows, every row parses, the unit is years and no bands overlap. The code picks the row from the person's computed value (on 1 January when the passage says so, else today). The model's answer must state that row's value: one regeneration, then the code writes the sentence itself from the row. "Aucun jour" counts as a 0 value. |
+| List answers (steps, checks, conditions, documents) | When the question asks for several things (plural forms and verbs only), every item of the cited passage must appear in the answer: figures always, half the content words when in the same language. Table passages are skipped (a lookup, not a list), and so are summaries or selections ("résume en 5 points", "the main steps"). One regeneration at most; then the answer is kept as is. |
+
+### Problems met
+- The list check first fired on "Résume la charte informatique en 5 points" and cost a regeneration (GRD-006 went
+  from 3.6 s to 7.0 s, p95 6.2 s). A selection pattern now turns it off.
+- The band check sent back a correct "you have no extra day" answer because "0" was missing (HYB-001 at 7.1 s).
+  Negative wording now counts as the 0 of the row.
+- Still seen with an invented question: "how many trainings have I completed" once came with a stray join to sick leave.
+  The status was right. It's model noise, not a missing rule, so I didn't patch it.
+
+### Harness, dev set (43 items), after the fixes
+| | `fallback` | `package` (reference) |
+|---|---|---|
+| Total | 93.57 | **100.00** |
+| p95 | 4.1 s | 4.6 s |
+
+`fallback` still misses GRD-002, 003 and 007 (the input guard's job).

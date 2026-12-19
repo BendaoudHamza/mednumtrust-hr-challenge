@@ -52,6 +52,12 @@ def main():
             values = [r[0] for r in con.execute(f"SELECT DISTINCT {column} FROM {table} WHERE {column} IS NOT NULL ORDER BY 1")]
             next(c for c in docs[table]["columns"] if c["name"] == column)["values"] = values
 
+        # What people say for each stored status ("pas encore terminée" -> 'enrolled'): data/value_labels.json.
+        for name, meanings in json.loads((source.OURS / "value_labels.json").read_text(encoding="utf-8")).items():
+            table, column = name.split(".")
+            c = next(c for c in docs[table]["columns"] if c["name"] == column)
+            c["labels"] = {v: meanings[v] for v in c.get("values", []) if v in meanings}
+
         for name, label in LABELS.items():
             table, column = name.split(".")
             labels = dict(con.execute(f"SELECT {column}, {label} FROM {table}").fetchall())

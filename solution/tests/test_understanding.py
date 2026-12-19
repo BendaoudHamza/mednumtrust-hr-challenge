@@ -119,3 +119,127 @@ def test_personal_or_plain_tables_are_never_corroborated(found, sql):
     found(passage("39 000 53 000 39000 53000"))
     source, debug = corroborate.source_for("?", "employee", sql, [[39000, 53000]])
     assert source is None and "skipped" in debug
+
+
+# ------------------------------------------------------------------------------------------- full years, statuses
+def test_full_years_need_the_anniversary():
+    import datetime
+    from api import pipeline
+    d = datetime.date
+    assert pipeline.full_years(d(2020, 6, 15), d(2026, 6, 14)) == 5 and pipeline.full_years(d(2020, 6, 15), d(2026, 6, 15)) == 6
+    facts, values = pipeline._own_facts("hire_date", "Date", ["2021-03-10"])
+    assert values == {"years_january": 4, "years_today": 5} and any("5 ans complets" in f for f in facts)
+
+
+@pytest.mark.parametrize("question", ["Depuis combien d'années révolues travaille-t-il ici ?",
+                                      "Combien d'ans complets d'ancienneté pour MNT-0007 ?", "How many whole years has she worked here?"])
+def test_full_years_wordings_bring_the_age_pattern(question):
+    import json
+    from nl2sql import retrieval, source
+    from nl2sql.text import fold
+    patterns = json.loads((source.OURS / "domain.json").read_text(encoding="utf-8"))["patterns"]
+    full = [p for p in patterns if "AGE(" in p["pattern"]]
+    assert full and retrieval._matches(full[0], f" {fold(question)} ")
+
+
+def test_every_status_vocabulary_names_real_stored_values():
+    import json
+    from nl2sql import build_kb, source
+    labels = json.loads((source.OURS / "value_labels.json").read_text(encoding="utf-8"))
+    assert set(labels) <= set(build_kb.CATEGORIES)
+    assert "non terminée" in labels["training_enrollments.status"]["enrolled"]
+    assert "en cours" in labels["training_enrollments.status"]["enrolled"]
+    assert "pas une formation en cours" in labels["training_enrollments.status"]["no_show"]
+
+
+def test_the_table_doc_shows_what_people_say_for_each_value():
+    from nl2sql import generation
+    doc = {"name": "t", "summary": "s", "joins": [], "columns": [
+        {"name": "status", "type": "TEXT", "pk": False, "ref": None, "meaning": "", "values": ["done", "open"],
+         "labels": {"done": "terminé / finished", "open": "en cours / ongoing"}}]}
+    text = generation.describe(doc)
+    assert "'done' (terminé / finished)" in text and "'open' (en cours / ongoing)" in text
+
+
+# ------------------------------------------------------------------------------------------- band tables
+SENIORITY = {"columns": ["Ancienneté", "Prime"], "rows": [["moins de 3 ans", "0 €"], ["3 ans à moins de 8 ans", "150 €"],
+                                                       ["8 ans à moins de 12 ans", "300 €"], ["12 ans et plus", "500 €"]]}
+
+
+@pytest.mark.parametrize("label,inside,outside", [
+    ("moins de 3 ans", 2.9, 3), ("3 ans à moins de 8 ans", 3, 8), ("12 ans et plus", 40, 11.9), ("plus de 20 ans", 21, 20),
+    ("de 2 à 4 ans", 4, 5), ("from 5 to less than 10 years", 9, 10), ("au moins 6 ans", 6, 5), ("jusqu'à 2 ans", 2, 3),
+])
+def test_band_labels_become_intervals(label, inside, outside):
+    from rag import bands
+    low, high = bands.interval(label)
+    assert low <= inside < high and not (low <= outside < high)
+
+
+@pytest.mark.parametrize("years,value", [(0, "0 €"), (2, "0 €"), (3, "150 €"), (7, "150 €"), (8, "300 €"), (30, "500 €")])
+def test_the_code_picks_the_row_of_the_value(years, value):
+    from rag import bands
+    assert bands.pick(SENIORITY, years)[1] == value
+
+
+@pytest.mark.parametrize("table", [
+    {"columns": ["Ville", "Plafond"], "rows": [["Paris", "160 €"], ["Lyon", "120 €"]]},             # not bands
+    {"columns": ["Ancienneté", "Jours"], "rows": [["moins de 5 ans", "0"], ["3 à 9 ans", "1"]]},   # overlapping
+    {"columns": ["Ancienneté", "Jours"], "rows": [["moins de 5 ans", "0"]]},                        # one row
+])
+def test_tables_the_code_does_not_trust_are_left_alone(table):
+    from rag import bands
+    assert bands.parse(table) is None
+
+
+def test_the_rule_counted_on_1_january_uses_that_value(monkeypatch):
+    from rag import bands
+    p = SimpleNamespace(source_id="RH/prime.pdf", locator="p. 2", text="La prime dépend de l'ancienneté au 1er janvier.")
+    monkeypatch.setattr(bands, "tables_for", lambda passages: [("RH/prime.pdf", "p. 2", SENIORITY)])
+    band = bands.applicable([p], {"years_january": 7, "years_today": 8})
+    assert band["basis"] == "years_january" and band["value"] == "150 €"
+    p.text = "La prime dépend de l'ancienneté."
+    assert bands.applicable([p], {"years_january": 7, "years_today": 8})["value"] == "300 €"
+
+
+def test_an_answer_without_the_row_value_is_sent_back_then_written_by_the_code():
+    ra = importlib.import_module("rag.answer")
+    band = {"label": "3 ans à moins de 8 ans", "value": "150 €", "years": 5, "basis": "years_today"}
+    assert ra.band_problem("Vous avez droit à 500 € de prime.", band).startswith(ra.BAND)
+    assert ra.band_problem("Vous avez droit à 150 € de prime.", band) is None
+    assert "150 €" in ra.band_answer(band, "fr") and "150 €" in ra.band_answer(band, "en")
+    nothing = band | {"label": "moins de 3 ans", "value": "0"}
+    assert ra.band_problem("Vous n'avez droit à aucun jour supplémentaire.", nothing) is None
+    assert ra.band_problem("You are not entitled to extra days yet.", nothing) is None
+    assert ra.band_problem("Vous avez droit à 2 jours.", nothing).startswith(ra.BAND)
+
+
+# ------------------------------------------------------------------------------------------- list answers
+STEPS = SimpleNamespace(is_table=False, text="Le salarié remplit le formulaire en ligne. Le manager valide sous 8 jours. "
+                                               "Les RH archivent le dossier signé.")
+
+
+def test_a_list_question_must_get_every_item_of_the_cited_passage():
+    ra = importlib.import_module("rag.answer")
+    short = "Le salarié remplit le formulaire en ligne."
+    problem = ra.list_problem(short, "Quelles sont les étapes de la demande ?", [STEPS])
+    assert problem.startswith(ra.LIST) and "3 items" in problem
+    full = "Le salarié remplit le formulaire en ligne, le manager valide sous 8 jours, puis les RH archivent le dossier signé."
+    assert ra.list_problem(full, "Quelles sont les étapes de la demande ?", [STEPS]) is None
+
+
+@pytest.mark.parametrize("question,passage", [
+    ("Quelle est la première étape ?", STEPS),                                                     # one thing asked
+    ("Résume les étapes en 2 points.", STEPS),                                                     # a selection
+    ("What are the main steps?", STEPS),
+    ("Quels justificatifs pour un mariage ?", SimpleNamespace(is_table=True, text="| Mariage | Acte |\n| Naissance | Acte |")),
+])
+def test_no_list_check_for_a_single_thing_or_a_lookup_table(question, passage):
+    ra = importlib.import_module("rag.answer")
+    assert ra.list_problem("Le formulaire.", question, [passage]) is None
+
+
+def test_in_another_language_only_the_figures_are_compared():
+    ra = importlib.import_module("rag.answer")
+    english = "Fill in the online form; your manager approves within 8 days; HR files the signed form."
+    assert ra.list_problem(english, "Quelles sont les étapes de la demande ?", [STEPS], same_language=False) is None

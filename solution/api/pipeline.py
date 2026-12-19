@@ -69,9 +69,9 @@ def _input_decision(guard, stage):
     return {"stage": stage, "guardrails": safety.ACTIVE, **{k: guard.get(k) for k in ("action", "category", "reason")}}
 
 
-def _from_documents(question, user, lang, answer_lang, style, result, facts=None):
+def _from_documents(question, user, lang, answer_lang, style, result, facts=None, values=None):
     """Fills result with what the HR documents say, with their citations."""
-    out = rag.answer(question, user, lang, answer_lang, style, facts)
+    out = rag.answer(question, user, lang, answer_lang, style, facts, values)
     debug = out["debug"]
     result.answer = out["answer"]
     result.sources = [Source(**s) for s in out["sources"]]
@@ -86,14 +86,24 @@ def _from_documents(question, user, lang, answer_lang, style, result, facts=None
 
 
 def _own_facts(need, label, row):
-    """Sentences about the user for a hybrid question. Seniority is computed here: the model does not count years."""
-    facts = [f"{label} : {', '.join(map(str, row))}"]
+    """-> (sentences about the user, computed values) for a hybrid question.
+
+    Seniority is computed here, in full years: the model does not count years, nor read the band they fall in
+    (rag/bands.py picks the row from these values).
+    """
+    facts, values = [f"{label} : {', '.join(map(str, row))}"], {}
     if need == "hire_date" and row and row[0]:
         hired = datetime.date.fromisoformat(str(row[0])[:10])
-        for day, name in ((datetime.date(REFERENCE_DATE.year, 1, 1), f"1er janvier {REFERENCE_DATE.year}"), (REFERENCE_DATE, "aujourd'hui")):
-            years = day.year - hired.year - ((day.month, day.day) < (hired.month, hired.day))
-            facts.append(f"Ancienneté au {name} : {max(years, 0)} ans complets")
-    return facts
+        for key, day, name in (("years_january", datetime.date(REFERENCE_DATE.year, 1, 1), f"1er janvier {REFERENCE_DATE.year}"),
+                               ("years_today", REFERENCE_DATE, "aujourd'hui")):
+            values[key] = max(full_years(hired, day), 0)
+            facts.append(f"Ancienneté au {name} : {values[key]} ans complets")
+    return facts, values
+
+
+def full_years(start, end):
+    """Whole years from start to end: the anniversary must have passed."""
+    return end.year - start.year - ((end.month, end.day) < (start.month, start.day))
 
 
 def _from_database(question, user, lang, answer_lang, style, result):
@@ -209,9 +219,9 @@ def answer(req: ChatRequest) -> Result:
             # The person's data from the database, then the rule from the documents applied to it.
             need, label = rules.NEEDS[way["need"]][way["lang"] == "en"], rules.NEEDS[way["need"]][2 + english]
             if _from_database(need, user, way["lang"], answer_lang, style, result) == "ok":
-                facts = _own_facts(way["need"], label, result.sql_result.rows[0])
+                facts, values = _own_facts(way["need"], label, result.sql_result.rows[0])
                 own = result.answer
-                if _from_documents(question, user, way["lang"], answer_lang, style, result, facts) != "ok":
+                if _from_documents(question, user, way["lang"], answer_lang, style, result, facts, values) != "ok":
                     result.answer = f"{own}\n\n{result.answer}"
             else:
                 _from_documents(question, user, way["lang"], answer_lang, style, result)

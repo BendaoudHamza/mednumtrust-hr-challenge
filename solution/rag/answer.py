@@ -10,7 +10,7 @@ import time
 from core import ollama
 from core.config import REFERENCE_DATE
 from nl2sql.text import fold, language
-from rag import retrieve
+from rag import bands, retrieve
 
 log = logging.getLogger("uvicorn.error")
 
@@ -235,6 +235,72 @@ def wrong_period(answer, passages):
 
 
 CONFLICT = "conflict: "      # the only check that the code can satisfy itself, by naming the other document
+LIST = "list: "              # incomplete list: worth one more try, then the answer is kept as it is
+BAND = "band: "              # the row of a band table that the code chose: the code can write it itself
+# The question asks for several things: steps, checks, conditions, documents, rules...
+# Plural forms and verbs only: "Quelle est la règle" asks for one thing.
+LIST_INTENT = re.compile(r"\b(quelles|quels|liste\w*|lesquel(le)?s|etapes|conditions|documents|pieces|justificatifs|"
+                         r"verifier|controler|regles|points|what (are|must|should)|list|steps|checks|check before|"
+                         r"conditions|requirements|rules|documents)\b")
+# ...unless it asks for a selection: a summary, a set number of points, the main ones. Then the model chooses.
+SELECTION = re.compile(r"\b(resum\w*|synthese|synthetise\w*|summari[sz]\w*|summary|overview|apercu|en bref|in short|"
+                       r"(en|in) (\d+|deux|trois|quatre|cinq|six|two|three|four|five|six) (points|lignes|phrases|lines|"
+                       r"sentences|bullets?)|principa(l|le|les|ux)|essentiel\w*|main|key|top \d+|quelques|some|a few)\b")
+_ITEM_LINE = re.compile(r"^\s*(?:[-•*]|\d+[.)]|\|)\s*(.+)$")
+
+
+def list_items(text):
+    """The items of a passage: its list or table lines when it has some, else its sentences."""
+    lines = [m[1] for m in (_ITEM_LINE.match(l) for l in text.splitlines()) if m and not set(m[1]) <= set("-| ")]
+    if len(lines) >= 2:
+        return [l for l in lines if not re.fullmatch(r"[\s|:-]+", l)]
+    return [s for s in re.split(r"(?<=[.!?;])\s+", text) if len(stems(s)) >= 3]
+
+
+def covered(item, answer, same_language=True):
+    """An item is in the answer when its figures are, and (same language) at least half of its content words."""
+    if not numbers(item) <= numbers(answer):
+        return False
+    if not same_language:
+        return True
+    words = stems(item)
+    return not words or len(words & stems(answer)) >= max(1, len(words) // 2)
+
+
+def list_problem(answer, question, cited, same_language=True):
+    asked = fold(question)
+    if not LIST_INTENT.search(asked) or SELECTION.search(asked):
+        return None
+    # A table is looked up, not enumerated: "which document for a wedding" wants one row, not all of them.
+    items = [i for p in cited if not p.is_table and "|" not in p.text for i in list_items(defang(p.text)[0])]
+    if len(items) < 2 or len(items) > 12:
+        return None
+    missing = [i for i in items if not covered(i, answer, same_language)]
+    if not missing:
+        return None
+    shown = " | ".join(m.strip()[:90] for m in missing[:4])
+    return f"{LIST}the question asks for a list and the passage you cited has {len(items)} items; " \
+           f"give every one of them (missing: {shown})"
+
+
+NONE = re.compile(r"\b(aucun\w*|pas de|ne \w+ pas|zero|no|none|not entitled|not eligible|nothing)\b")
+
+
+def band_problem(answer, band):
+    if not band:
+        return None
+    wanted = numbers(band["value"])
+    if wanted == {0.0} and NONE.search(fold(answer)):
+        return None             # "aucun jour" says the 0 of the row
+    if wanted and not wanted <= numbers(answer):
+        return f"{BAND}the applicable row of the table is \"{band['label']}\" -> {band['value']}: give exactly this value"
+    return None
+
+
+def band_answer(band, lang):
+    if lang == "en":
+        return f"With {band['years']} full years of seniority, the applicable row is \"{band['label']}\": {band['value']}."
+    return f"Avec {band['years']} ans d'ancienneté complets, la ligne applicable est « {band['label']} » : {band['value']}."
 
 
 def conflict_note(disagreements, cited, labels, answer_lang):
@@ -297,10 +363,11 @@ def snippet(p, answer):
     return text.strip()[:300]
 
 
-def answer(question, user, lang=None, answer_lang=None, style=None, facts=None):
+def answer(question, user, lang=None, answer_lang=None, style=None, facts=None, values=None):
     """-> {answer, status, sources, retrieved, debug}. status: ok | not_found | not_ready | unchecked.
 
-    facts: sentences about the user from the database (hybrid questions). user["role"] filters the passages by their
+    facts: sentences about the user from the database (hybrid questions); values: numbers computed from it, used to
+    pick the row of a band table in code (rag/bands.py). user["role"] filters the passages by their
     access, in SQL, before ranking (no document of the current corpus is restricted).
     """
     started = time.perf_counter()
@@ -328,6 +395,14 @@ def answer(question, user, lang=None, answer_lang=None, style=None, facts=None):
         return finish(words["not_found"], "not_found", retrieved=retrieved)
 
     asked = searched or question        # an English question is answered from its French version, in English
+    try:
+        band = bands.applicable(passages, values)
+    except Exception:       # a band is a help, never a reason to fail
+        log.exception("band lookup failed")
+        band = None
+    debug["band"] = band
+    if band:
+        facts = [*(facts or []), bands.fact(band, answer_lang)]
     prompt, labels, debug["injected_sentences_removed"], disagreements = build_prompt(asked, passages, answer_lang, style, facts)
     debug["conflicts"] = disagreements
     current, retried = prompt, False
@@ -359,9 +434,19 @@ def answer(question, user, lang=None, answer_lang=None, style=None, facts=None):
                 continue
             debug["refusal"] = "the passages do not answer, said the model"
             return finish(words["not_found"], "not_found", retrieved=retrieved)
-        problem = step["check"] = check(reply, labels, question, facts, answer_lang, disagreements)
+        cited_passages = [labels[c] for c in reply["cited"] if c in labels]
+        problem = step["check"] = check(reply, labels, question, facts, answer_lang, disagreements) \
+            or band_problem(reply["answer"], band) or list_problem(reply["answer"], asked, cited_passages, answer_lang == "fr")
         last = retried or (time.perf_counter() - started) * 1000 > BUDGET_MS
         note = ""
+        if problem and problem.startswith(LIST) and last:
+            problem, step["check"] = None, "list kept incomplete after one more try"
+        if problem and problem.startswith(BAND) and last:
+            # The row is known: the code writes it rather than refusing.
+            reply["answer"], step["check"] = band_answer(band, answer_lang), "band row written by the code"
+            reply["cited"] = [c for c in labels if (labels[c].source_id, labels[c].locator) == (band["source_id"], band["locator"])] \
+                or reply["cited"]
+            problem = None
         if problem and problem.startswith(CONFLICT) and last:
             # Everything else passed: the code names the other document instead of throwing the answer away.
             note, problem = conflict_note(disagreements, reply["cited"], labels, answer_lang), None

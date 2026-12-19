@@ -1,0 +1,32 @@
+{
+  "training_enrollments.status": {
+    "completed": "terminée, suivie, faite, validée / completed, done, finished",
+    "enrolled": "inscrit, à venir, prévue, en cours, pas encore terminée, non terminée / enrolled, upcoming, not finished yet",
+    "cancelled": "annulée / cancelled",
+    "no_show": "absent, pas venu, non présenté (une session passée manquée, pas une formation en cours) / did not attend"
+  },
+  "leave_requests.status": {
+    "approved": "validée, acceptée, approuvée / approved, accepted",
+    "pending": "en attente, à valider, non traitée / pending, waiting",
+    "rejected": "refusée, rejetée / rejected, refused, denied",
+    "cancelled": "annulée / cancelled"
+  },
+  "job_postings.status": {
+    "open": "ouvert, en cours de recrutement, à pourvoir / open, hiring",
+    "filled": "pourvu, clos avec embauche / filled",
+    "cancelled": "annulé / cancelled"
+  },
+  "applications.stage": {
+    "applied": "candidature reçue / applied",
+    "screening": "présélection, tri / screening",
+    "interview": "entretien / interview",
+    "offer": "offre, proposition / offer",
+    "hired": "embauché, recruté / hired",
+    "rejected": "refusée, écartée / rejected"
+  },
+  "employees.status": {
+    "active": "actif / active",
+    "on_leave": "en congé longue durée, absent / on leave",
+    "terminated": "parti, sorti / terminated"
+  }
+}
