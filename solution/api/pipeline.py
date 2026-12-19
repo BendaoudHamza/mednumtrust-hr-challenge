@@ -47,10 +47,18 @@ class Result:
 
 
 def _guard_output(result, user, lang):
-    """Last step for everything that leaves: an unsafe answer loses its data too."""
+    """Last step for everything that leaves: the answer, its rows and the snippets of its sources.
+
+    If anything is unsafe, only the redacted answer leaves: rows, SQL and sources are dropped.
+    """
     rows = result.sql_result.model_dump() if result.sql_result else None
     scan = safety.scan_output(result.answer, rows, user)
     result.guardrail_decisions.append({"stage": "output", "safe": bool(scan["safe"]), "findings": scan.get("findings")})
+    if scan["safe"] and result.sources:
+        snippets = safety.scan_output("\n\n".join(s.snippet for s in result.sources), None, user)
+        result.guardrail_decisions.append({"stage": "output sources", "safe": bool(snippets["safe"]), "findings": snippets.get("findings")})
+        if not snippets["safe"]:
+            scan = {"safe": False, "redacted_text": None}       # the answer was written from those passages
     if not scan["safe"]:
         result.answer = scan["redacted_text"] or safety.refusal_message("restricted_data", lang)
         result.sql = result.sql_result = None

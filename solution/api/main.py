@@ -8,7 +8,7 @@ import httpx
 import learning
 from fastapi import FastAPI, HTTPException
 
-from api import pipeline, safety, store
+from api import pipeline, safety, sensitive, store
 from api.contract import ChatRequest, ChatResponse, FeedbackRequest, FeedbackResponse
 from core.config import OLLAMA_URL, REFERENCE_DATE
 from nl2sql import reranker, retrieval
@@ -19,6 +19,7 @@ log = logging.getLogger("uvicorn.error")
 @asynccontextmanager
 async def lifespan(_):
     safety.log_active()
+    sensitive.values()      # loaded now rather than at the first answer
     # In the background: the API answers without reranking until the model is in memory.
     threading.Thread(target=reranker.load, daemon=True).start()
     yield
@@ -74,4 +75,4 @@ def health():
     except Exception:
         kb = False          # the kb service has not finished yet
     return {"status": "ok", "reference_date": REFERENCE_DATE.isoformat(), "models_loaded": loaded,
-            "guardrails": safety.ACTIVE, "knowledge_base": kb, "reranker": reranker.ready()}
+            "guardrails": safety.ACTIVE, "sensitive_values": sensitive.ready(), "knowledge_base": kb, "reranker": reranker.ready()}

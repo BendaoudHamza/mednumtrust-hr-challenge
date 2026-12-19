@@ -35,6 +35,7 @@ services:
       ADMIN_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/mednumtrust
       API_DB_PASSWORD: ${API_DB_PASSWORD:-local_api}
       CHATBOT_RO_PASSWORD: ${CHATBOT_RO_PASSWORD:-local_ro}
+      GUARD_LOADER_PASSWORD: ${GUARD_LOADER_PASSWORD:-local_guard}
     volumes:
       - ../scripts/load_postgres.py:/repo/scripts/load_postgres.py:ro
       - ../data/hris:/repo/data/hris:ro
@@ -101,6 +102,8 @@ services:
     environment:
       <<: *model-env
       API_DATABASE_URL: postgresql://mnt_api:${API_DB_PASSWORD:-local_api}@db:5432/mednumtrust
+      # Read once at startup, kept in memory for the output guard only (api/sensitive.py).
+      GUARD_LOADER_DATABASE_URL: postgresql://mnt_guard_loader:${GUARD_LOADER_PASSWORD:-local_guard}@db:5432/mednumtrust
       # true: without the guardrails package, every request is refused. false is for development only.
       GUARDRAILS_REQUIRED: ${GUARDRAILS_REQUIRED:-true}
       GUARDRAILS_IMPL: ${GUARDRAILS_IMPL:-package}      # "fallback" counts only when the line above is false

@@ -162,7 +162,11 @@ def sql_hint(reason):
 
 
 def scan_output(text, sql_result, user, sensitive_values=None):
+    """sensitive_values: by default those of api/sensitive.py, loaded at startup."""
     try:
+        if sensitive_values is None:
+            from api import sensitive
+            sensitive_values = sensitive.values()
         result = _impl["scan_output"](text, sql_result, user, sensitive_values)
         result["safe"], result["redacted_text"]
         return result

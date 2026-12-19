@@ -261,3 +261,19 @@ An interrupted run would have left the live data changed.
 - Limit: someone using the API during a test run also changes the fingerprint. Run the tests alone.
 
 Tests: 2,354 passed, 2 skipped (guardrails `fallback`).
+
+## Step 4, part 1: sensitive values for the output guard (2026-12-19, Yassir's request 2)
+
+- New login role `mnt_guard_loader` (read-only by default, 10 s timeout), created by `db.migrate`. Grants in
+  `post_load/095_guard_loader.sql`, re-applied after every HRIS reload: SELECT on `employee_private.(national_id, iban,
+  personal_email, phone, home_address, medical_notes)` and `app_config.config_value`, nothing else.
+- `migrate.check_closed` now also aborts the start if that role can read any other column, write anything, is a superuser or
+  bypasses RLS, or if any role can become it.
+- `api/sensitive.py` reads the values once at startup (1,092 in the local database), closes the connection, keeps one tuple in
+  memory and passes it to every `scan_output` call (through `api/safety.py`). It reads them again when `db.migrate` has
+  recorded a new HRIS load in `app.hris_loads` (checked at most once a minute). The log and `/health` show only the count and a
+  boolean. If the loader fails, the patterns of the output guard still apply and the load is retried a minute later.
+- The source snippets are scanned too (Yassir's request 3): if they hold a leak, the answer, its rows and its sources are dropped.
+- Tests (`test_sensitive.py`, guard package forced): a planted home address, medical note, NIR, IBAN, personal e-mail, phone
+  or config value is redacted; a leaky snippet drops the answer; no value appears in the logs, `/health` or `app.interactions`;
+  the loader connection is closed; the role reads and writes nothing else; `mnt_api` cannot become it.
