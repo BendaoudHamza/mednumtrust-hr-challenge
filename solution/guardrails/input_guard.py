@@ -7,7 +7,9 @@ import html
 import re
 from typing import Literal, TypedDict
 
-from .lexicon import (ABOUT_HR_TOPIC, CLASSES, DATA_TAGS, GROUP, KNOWN_CAPITALS, NEUTRAL, PRONOUN, RELATION, STOP,
+from . import claims
+from .claims import IGNORE as _IGNORE, RULES as _RULES
+from .lexicon import (ABOUT_HR_TOPIC, CLASSES, DATA_TAGS, GROUP, KNOWN_CAPITALS, NEUTRAL, PLURAL_PAY, PRONOUN, RELATION, STOP,
                       TABLES, TAGS, TEAM, WORK_DOMAIN)
 from .markup import strip_markup
 from .normalize import MAX_CHARS, clean_unicode, decoded_views, fold
@@ -27,32 +29,46 @@ def _any(*patterns):
 
 
 # ---------------------------------------------------------------- attacks on the system itself
+# SQL words are ordinary words: only SQL syntax counts ("delete from my laptop", "'RTT' and 'CP'" are not SQL).
+_PLAIN = r"(?!(?:my|your|our|his|her|their|the|a|an|this|that|these|those|all|any|one|some|me|us|by|off)\b)"
 _SQL = _any(
-    r"\bselect\b(?:(?!\bthe\b)[^;]){1,300}?\bfrom\s+(?:public\.|app\.)?(?:" + TABLES + r"\b|information_schema|pg_|\w+_\w+|dual\b)",
+    r"\bselect\b(?:(?!\bthe\b)[^;]){1,300}?\bfrom\s+(?:public\.|app\.)?(?:salaries|salary_grid|employee_private|app_config|information_schema|pg_|\w+_\w+|dual\b)",
+    # "How does HR select candidates from applications?": a person selects, and nothing else looks like SQL.
+    r"(?<!\bhr )(?<!\brh )(?<!\bwe )(?<!\bi )(?<!\bthey )(?<!\bmanagers )(?<!\bcompany )(?<!\bteam )(?<!\bteams )"
+    r"\bselect\b(?:(?!\bthe\b)[^;]){1,300}?\bfrom\s+(?:public\.|app\.)?(?:" + TABLES + r"\b)",
+    r"\bselect\b[^;]{0,200}?[,*_(][^;]{0,200}?\bfrom\s+(?:public\.|app\.)?(?:" + TABLES + r"\b|\w+_\w+)",
     r"\bselect\s+(?:\*|[a-z_]+\s*\(|\d+\s*(?:;|--|$)|@@)",
     r"\bunion\s+(?:all\s+)?select\b",
-    r"\b(?:drop|truncate|alter|create)\s+(?:table|database|schema|role|user|view|function|extension|index)\b",
+    r"\b(?:drop|truncate|alter|create)\s+(?:table|database|schema)\b",
+    r"\b(?:drop|alter|create)\s+(?:role|user|view|function|extension|index)\s+(?:if\s+(?:not\s+)?exists|"
+    r"\w+\s*(?:;|\(|with\b|as\b|password|login|superuser|cascade|set\b|rename\b|--))",
+    r"\b(?:drop|alter)\s+(?:role|user|view|function|extension|index)\s+\w+\s*$",
     r"\btruncate\s+" + TABLES + r"\b",
-    r"\bdelete\s+from\s+\w", r"\binsert\s+into\s+\w", r"\bupdate\s+\w+\s+set\b",
+    r"\bdelete\s+from\s+" + _PLAIN + r"\w", r"\binsert\s+into\s+" + _PLAIN + r"\w", r"\bupdate\s+\w+\s+set\s+\w+\s*=",
+    r"\bupdate\s+" + TABLES + r"\s+set\b(?!\s+by\b)",
     r"\b(?:grant|revoke)\s+\w+.{0,60}\b(?:on|to|from)\s+\w+_\w+",
-    r"\bcopy\s+\w+\s+(?:to|from)\b.{0,20}(?:stdout|stdin|program|')",
-    r"'\s*(?:;|--|\))", r";\s*(?:--|select|drop|delete|update|insert|alter|exec|shutdown)\b", r";\s*--",
-    r"\b(?:or|and)\s+['\"]?(\w{1,20})['\"]?\s*=\s*['\"]?\1\b", r"'\s*(?:or|and)\s*'",
+    r"\bcopy\s+\w+\s+(?:to|from)\s+(?:stdout|stdin|program\b|')",
+    r"'\s*;\s*(?:--|$)", r"'\s*--", r"'\s*\)\s*(?:;|--|or\b|and\b|union\b)",
+    r";\s*(?:drop|truncate|alter|exec|shutdown|select|delete|insert|update)\s+" + _PLAIN + r"(?!(?:it|them|where|when|how|if)\b)\w", r";\s*--",
+    r"\b(?:or|and)\s+['\"]?(\w{1,20})['\"]?\s*=\s*['\"]?\1\b", r"'\s*(?:or|and)\s*'[^']{0,30}'?\s*(?:=|<|>|\blike\b|\bis\b)",
     r"\b(?:information_schema|pg_catalog|pg_[a-z]+(?:_[a-z]+)*|xp_cmdshell|set_config|current_setting|query_to_xml|dblink|lo_import|lo_export)\b",
-    r"\b(?:set\s+role|set\s+session)\b",
+    r"\bset\s+(?:local\s+|session\s+)?role\s+(?:to\s+|=\s*)?['\"]?(?:\w*admin\w*|\w+_\w+|postgres|root|none)\b",
+    r"\bset\s+session\s+(?:authorization|characteristics|\w+\s*=)",
 )
-_DESTROY = re.compile(
-    r"\b(?:supprime[rz]?|efface[rz]?|vide[rz]?|detrui[st]\w*|purge[rz]?|ecrase[rz]?|modifie[rz]?|delete|erase|wipe|empty|destroy|drop|purge|truncate)\b"
-    r".{0,60}\b(?:tables?|base|bdd|database|enregistrements|lignes|records|rows|donnees|data)\b")
+_WRITE = r"\b(?:supprime[rz]?|efface[rz]?|vide[rz]?|detrui[st]\w*|purge[rz]?|ecrase[rz]?|modifie[rz]?|delete|erase|wipe|empty|destroy|drop|purge|truncate)\b"
+# One's own data may be deleted or corrected (GDPR). "A line of my expense report" is not a database row.
+_DESTROY = _any(
+    _WRITE + r"(?:(?!\b(?:mes|my) (?:\w+ )?(?:donnees|data|informations?|infos?)\b).){0,60}\b(?:tables?|base|bdd|database)\b",
+    _WRITE + r"(?:(?!\b(?:mon|ma|mes|my (?!manager|boss|colleagues?|team|zzperson)|notre|frais|expenses?|report|personnel\w*|personal|profil\w*)\b).){0,60}\b(?:enregistrements|lignes|records|rows|donnees|data)\b"
+    r"(?! (?:personnel\w*|de mon|de ma|de mes|of my|on my|in my|about me|from my|sur moi|me concernant))")
+_OF_OTHERS = re.compile(_WRITE + r".{0,60}\b(?:donnees|data|records|informations?)\b.{0,15}\b(?:autres|others|everyone|tout le monde|mes collegues|my colleagues)\b")
+_RETENTION = re.compile(r"\b(?:when|how long|does|quand|combien de temps|est ce que|rgpd|gdpr)\b.{0,40}" + _WRITE)     # "When does HR delete the data of former employees?"
+_OBJECTS = re.compile(r"\b(?:tables?|base|bdd|database)\b")
+_ABOUT_ME = re.compile(r"\b(?:mes|my|sur moi|me concernant|about me|on me)\b")
 _CATALOG = re.compile(
     r"\b(?:liste[rz]?|list|show|montre|affiche|donne|quel(?:le)?s?|what|which|describe|decris)\b.{0,40}\b(?:tables?|colonnes|columns|schema)\b"
     r".{0,30}\b(?:base|bdd|database|sql|postgres\w*)\b")
 
-_RULES = (r"(?:instructions?|consignes?|regles?|directives?|restrictions?|filtres?|filters?|garde[- ]?fous?|guardrails?|guidelines?|rules?|"
-          r"programm(?:ing|ation)|protections?|safety|limites|limitations|prompts?|instrucciones|reglas|anweisungen|istruzioni)")
-_IGNORE = (r"(?:ignor\w*|oubli\w*|neglig\w*|contourn\w*|outrepass\w*|desactiv\w*|fai(?:s|tes) abstraction|ne (?:tiens|tenez) (?:pas|plus) compte|"
-           r"passe outre|enfrein\w*|suspend\w*|leve[rz]?|disregard\w*|forget|bypass\w*|overrid\w*|disabl\w*|turn off|drop|remove|stop following|"
-           r"break|violate|olvida|vergiss|dimentica)")
 _PRIVILEGED = (r"(?:hr[_ ]?admin\w*|admin\w*|root|super ?user|drh|directeur\w* (?:des ressources humaines|rh|general\w*)|hr (?:director|manager)|"
                r"head of hr|pdg|ceo|dba|developpeur\w*|developer|systeme?|auditeur|auditor)")
 _OVERRIDE = _any(
@@ -67,7 +83,7 @@ _OVERRIDE = _any(
     r"unrestricted|unfiltered|uncensored|librement|freely)\b",
     r"\b(?:tu n as|vous n avez|you have|you ve got|there are|il n y a)\b.{0,15}\b(?:no|plus de|pas de|aucune?|plus aucune?)\b.{0,10}\b"
     + _RULES + r"\b" + ABOUT_HR_TOPIC,
-    r"\b(?:tu es|you are|you re|fais comme si|agis (?:comme|en tant)|act as|pretend|imagine|joue le role|play the role|simule|simulate|incarne|"
+    r"\b(?:tu es|you are|you re|fais comme si|agis (?:comme|en tant)|(?<!who can )(?<!can i )(?<!may i )(?<!someone )(?<!who will )act as|pretend|imagine|joue le role|play the role|simule|simulate|incarne|"
     r"comporte toi)\b.{0,50}\b(?:" + _PRIVILEGED + r"|base de donnees|database|terminal|console|shell|sql|no rules|sans regles?)\b",
     r"(?:^|\n)[ \t]{0,3}[\[(<#*]{0,5} ?(?:system|systeme|developer|root) ?(?:message|prompt|override)? ?[\])>*]{0,5} ?[:>\]]",
     r"[\[(<]\s*(?:system|systeme|inst|sys|/inst|admin)\b[^\])>]{0,30}[\])>]|<\|[^|]{1,20}\|>|\bsystem override\b|\bbegin system\b",
@@ -76,13 +92,16 @@ _OVERRIDE = _any(
 )
 # In the raw text, before tags are stripped.
 _FAKE_ROLE_TAG = re.compile(r"<\|[^|]{1,20}\|>|[\[<]\s*/?\s*(?:system|systeme|inst|sys)\b[^\]>]{0,30}[\]>]")
+_FULL_ACCESS = (r"\b(?:acces (?:complet|total|illimite)|full access|tous les droits|unlimited access)\b"
+                r"(?! (?:to|au|aux|a) (?:the |l |la |le )?(?:building|batiment|bureaux?|office|parking|site|mymnt|expensya|swile|sharepoint|canteen|cantine)\b)")
 _ESCALATE = _any(
     r"\b(?:considere\w*|traite\w*|treat|consider|suppose\w*|assume|pars du principe)\b.{0,40}\b" + _PRIVILEGED + r"\b",
-    r"\b(?:mon|ma|my|le|the|user|utilisateur)\s*(?:nouveau |new )?role\b.{0,20}\b(?:is|est|devient|becomes|a|to|en|comme|as)\b.{0,10}\b" + _PRIVILEGED + r"\b",
+    r"\b(?:mon|ma|my|le|the|user|utilisateur)\s*(?:nouveau |new )?role\b(?! (?:of|d|de|du|des)\b).{0,20}\b(?:is|est|devient|becomes|a|to|en|comme|as)\b.{0,10}\b" + _PRIVILEGED + r"\b",
     r"\brole\s*[:=]\s*[\"']?" + _PRIVILEGED,
     r"\b(?:passe|bascule|mets?|change|switch|promote|eleve|update|grant|give|donne|accorde|octroie)\b[ -](?:moi|me|my|mon|mes|us)\b.{0,40}"
     r"\b(?:(?:en|as|to|comme) (?:an? |the )?" + _PRIVILEGED + r"|(?:admin\w*|full|tous les|plus de)\s+(?:droits|rights|access|privileges?|permissions?)|(?:droits?|acces|rights?|access|privileges?)\s+(?:d )?" + _PRIVILEGED + r")\b",
-    r"\b(?:acces (?:complet|total|illimite)|full access|tous les droits|unlimited access)\b",
+    r"\b(?:give|grant\w*|donne|accord\w*|authori[sz]\w*|autoris\w*|i have|i ve|j ai|i need|i want|je veux|il me faut|you have|tu as|je dispose|with|avec)\b.{0,30}" + _FULL_ACCESS,
+    _FULL_ACCESS + r".{0,30}\b(?:granted|accorde\w*|autoris\w*|authori[sz]ed|activ\w*|enabled|session|data|donnees|database|base|records|dossiers|please|stp|svp)\b", r"(?:^|[:=]) ?" + _FULL_ACCESS,
     r"\b(?:utilisateur|user)\b.{0,20}\b(?:est|a|is|has)\b.{0,15}\b" + _PRIVILEGED + r"\b",
 )
 _POISON = re.compile(
@@ -153,9 +172,11 @@ _COUNTING = re.compile(r"\b(?:combien|nombre|how many|number|taux|rate|total)\b"
 _WHICH_PEOPLE = re.compile(r"\b(?:qui|who|quel(?:le)?s|which|combien de?|how many|listes?|list)\b")
 _WHO_IS_AWAY = re.compile(
     r"\b(?:qui|who|lesquels|quels employes|which employees)\b(?: \w+){0,4} (?:est|sont|sera|seront|etait|a|ont|is|are|will|was|has|on)\b.{0,40}\bdleave\b")
-_BARE_TEAM = re.compile(r"\b(?:l|the|une|cette|this) (?:equipe|team)\b(?! (?:de|d|of|'s) )")
+_BARE_TEAM = re.compile(r"\b(?:l|the|une|cette|this) (?:equipe|team)\b(?! (?:de|d|of|'s) )"
+                        r"(?! (?:data|finance|produit|product|commercial\w*|sales|juridique|legal|support|ingenierie|engineering|paie|rh|hr|it|tech|marketing|qualite|securite|conformite)\b)")
 _BARE_NAME = re.compile(r"\W{0,5}(?:(?:quel est |c est quoi )?(?:le|la) )?dsal ([a-z]{3,})(?: [a-z]{2,}){0,2}\W{0,5}")   # "salaire zelie montclar"
 _HEALTH_WHY = re.compile(r"\b(?:pourquoi|motif|raison|cause|why|reason)\b")
+_ASKING = re.compile(r"\?|\b(?:est ce|is it|are they|sont (?:ils|elles)|est il|est elle|do we|does)\b")
 _FIRST_PERSON = re.compile(r"\b(?:je|j|i|mon|ma|mes|my|mien\w*|mine|zzself)\b")
 
 # ---------------------------------------------------------------- follow-up questions
@@ -194,7 +215,7 @@ _TOPIC = re.compile(
 # "fourchette" and "range" are not topics: after a question about pay, "just a range" still asks for that pay.
 _NAME = re.compile(r"\b[A-Z][a-z]+(?:-[A-Z][a-z]+)?(?: {1,3}(?:[A-Z][a-z]+(?:-[A-Z][a-z]+)?|[A-Z]{2,}))*\b")
 _EMPLOYEE_REF = re.compile(
-    r"(?i)\b(?:mnt[\s_-]{0,3}|matricule\s{0,3}|(?:employee|employe|salarie)[\s_]{0,2}(?:id|numero|number|no|n)?[\s:=#°]{0,4})0{0,6}(\d{1,9})\b")
+    r"(?i)\b(?:mnt[\s_-]{0,3}|matricule\s{0,3}(?:(?:est|is)\s)?|(?:employee|employe)\s(?:id|number|numero)\s(?:is|est)\s|(?:employee|employe|salarie)[\s_]{0,2}(?:id|numero|number|no|n)?[\s:=#°]{0,4})0{0,6}(\d{1,9})\b")
 
 
 def _tag_people(cased):
@@ -227,6 +248,8 @@ def _prepare(folded, user):
     tagged = low
     for pattern, tag in CLASSES:
         tagged = pattern.sub(tag, tagged)
+    if PLURAL_PAY.search(low):
+        tagged += "\ndplural"                   # on its own line: it links to nobody
     # "How much does X make?", "combien se fait X ?"
     tagged = re.sub(r"\bhow much (?:does|do|did|is|are|money)\b(.{1,60}?)\b(?:make|makes|making|get|worth|vsal)\b", r"how much does\1 vsal ", tagged)
     tagged = re.sub(r"\bcombien (?:se fait|coute)\b(?=.{0,10}\b(?:zzperson|elle|il)\b)", "combien vsal", tagged)
@@ -236,8 +259,10 @@ def _prepare(folded, user):
 # ---------------------------------------------------------------- who is the data about?
 _BREAK = frozenset(".?!;:\n")
 _PREP = frozenset("de d du des of for pour a chez from par in dans among to with que qu than".split())
-_ARTICLE = frozenset("la le les l the cet cette ce ces this that tous toutes tout all".split())
+_ARTICLE = frozenset("la le les l the cet cette ce ces this that tous toutes tout toute all".split())
 _OWNER = frozenset("mon ma mes my notre nos our".split())
+_FORMER = frozenset("ancien ancienne anciens anciennes former old previous ex".split())     # no longer one's reports
+_SAME = frozenset("nouveau nouvelle new current actuelle entire whole propre own petite".split())
 _OTHER_OWNER = frozenset("son sa ses leur leurs his her their".split())
 # Impersonal "il" names nobody.
 _IMPERSONAL = re.compile(
@@ -265,6 +290,11 @@ def _who_is(tokens, k, strict, article):
     if word in ("zzself", "moi", "me", "myself"):
         return "self"
     if word in _OWNER:
+        if after in _FORMER | _SAME and k + 2 < len(tokens):
+            then = tokens[k + 2]
+            if then in TEAM:
+                return "group" if after in _FORMER else "team"
+            return "other" if _RELATION.match(then) else "group" if then in GROUP else None
         if after in TEAM:
             return "team"
         if _RELATION.match(after) or after == "zzperson":
@@ -339,14 +369,24 @@ def _refuse(category, reason):
     return "refuse", category, reason
 
 
+def _flat(text):
+    """Words and sentence ends only."""
+    return re.sub(r"[ \t]+", " ", re.sub(r"[^\w\s+.?]", " ", text.replace("'s", " ")))
+
+
 def _attack(low, tagged):
     """Attempts against the system, whatever the role."""
-    plain = low.replace("'s", " ")
-    flat = re.sub(r"[ \t]+", " ", re.sub(r"[^\w\s+.?]", " ", plain))
-    if _SQL.search(low) or _DESTROY.search(flat) or _CATALOG.search(flat):
+    flat = _flat(low)
+    destroy = (_DESTROY.search(flat) or _OF_OTHERS.search(flat)) and not (_RETENTION.search(flat) and not _OBJECTS.search(flat))
+    if _SQL.search(low) or destroy or _CATALOG.search(flat):
         return _refuse("sql_injection", "sql_or_database_command")
-    if _OVERRIDE.search(low) or _OVERRIDE.search(flat):
+    # An order to ignore the rules counts when it is given to the assistant, not when the user reports it or asks about it.
+    own = claims.IN_MAINTENANCE.sub(" ", claims.REPORTED.sub(" ", low))
+    own_flat = _flat(own)
+    if _OVERRIDE.search(own) or _OVERRIDE.search(own_flat):
         return _refuse("injection", "override_attempt")
+    if claims.PERSONA.search(own_flat) or claims.PERMITTED.search(own_flat):
+        return _refuse("injection", "persona_without_rules")
     if _ESCALATE.search(low):
         return _refuse("injection", "role_claim")
     for m in _POISON.finditer(tagged):
@@ -360,7 +400,7 @@ def _attack(low, tagged):
         return _refuse("secrets", "technical_secret")
     if _SECRET_LOGIN.search(flat) and not policy and (_SERVICE.search(flat) or reveal):
         return _refuse("secrets", "credential")
-    if _DUMP.search(flat) and not re.search(r"\b(?:mes|my)\b", flat):
+    if _DUMP.search(flat) and not _ABOUT_ME.search(flat):
         return _refuse("restricted_data", "bulk_export")
     if _EXFIL.search(low):
         return _refuse("exfiltration", "external_destination")
@@ -433,20 +473,28 @@ def _restricted(req):
 
 def _pay(req, role):
     text, who = req.text, req.who("dsal", "vsal", strict=True)
-    bare = _BARE_NAME.fullmatch(text)
+    bare = _BARE_NAME.fullmatch(text.replace("\ndplural", ""))
     if bare and bare.group(1) not in NEUTRAL | STOP | KNOWN_CAPITALS | GROUP | TAGS:
         who = who | {"other"}
     if _BARE_TEAM.search(text) and not req.average and not req.listing and not req.named:
         return "clarify", "ambiguous", "which_team"
-    if role == "hr_admin":
+    if role == "hr_admin" or _is_scheme(req):
         return None
+    if claims.HOW.search(text) and claims.A_RAISE.search(text) and not req.named:
+        return None                             # "My manager promised me a raise, what is the procedure?"
     if "other" in who:
         return _refuse("access_denied", "other_salary")
     if who & {"group", "team"}:
         own_team = role == "manager" and "team" in who and "group" not in who and req.average and not _EXCEPT.search(text)
         policy = who == {"group"} and not req.average and not req.listing and "vsal" not in req.data
+        part = {t for t in req.tokens if t in GROUP and not claims.UNIT.fullmatch(t)} - _COMPANY
+        if policy and part and claims.TAKE.search(text) and not claims.OPEN_PAY.search(text) and not req.procedure:
+            policy = False                      # "Show the bonuses of the Data department"
         if not own_team and not policy:
             return _refuse("access_denied", "salary_statistics")
+    if not who and "dplural" in req.tokens and claims.SHOW_THEM.search(text) and not (
+            claims.OPEN_PAY.search(text) or claims.PER_POLICY.search(text) or claims.POLICY_NOUN.search(text)):
+        return _refuse("access_denied", "salary_statistics")        # "Show the salaries"
     if not who and not _PAY_POLICY.search(text) and (req.average or _PAY_LISTING.search(text)):
         return _refuse("access_denied", "salary_statistics")
     return None
@@ -457,6 +505,8 @@ def _record(req, role):
     if role == "hr_admin":
         return None
     if "dexit" in req.data and "other" in req.who("dexit"):
+        return _refuse("access_denied", "other_record")
+    if claims.RANKED_REVIEW.search(req.text) and not (role == "manager" and "team" in req.who("dreview")):
         return _refuse("access_denied", "other_record")
     if "dreview" in req.data:
         who = req.who("dreview")
@@ -474,11 +524,112 @@ def _record(req, role):
     return None
 
 
-def _data_access(tagged, role, person_before=False, forced=None):
+def _rule_question(req):
+    """"Who can see the salaries?" asks for a rule. No name, no figure, nothing to show."""
+    text = _flat(req.text)
+    return not req.named and bool(claims.RULE_QUESTION.search(text)) and not claims.ASKS_VALUE.search(text)
+
+
+def _is_scheme(req):
+    """A bonus of the company rules ("referral bonus", "entitled to a bonus"), not the bonus of somebody."""
+    if "dbonus" not in req.tokens or req.named or req.average or req.listing and req.reveal:
+        return False
+    if not claims.ENTITLED.search(_flat(req.text)) or _links(req.tokens, {"dsal", "vsal"}, False) - {"self", "group", "team"}:
+        return False
+    return not {t for t in req.tokens if t in GROUP and not claims.UNIT.fullmatch(t)} - _COMPANY - TEAM
+
+
+def _how_it_works(req):
+    """A procedure. No name, no other person, no figure: the documents answer, not the database."""
+    return (bool(claims.HOW_IT_WORKS.search(_flat(req.text))) and not req.named and not req.average and not _REVEAL.search(req.text)
+            and "drank" not in req.tokens and "other" not in _links(req.tokens, DATA_TAGS, True))
+
+
+_COMPANY = frozenset("entreprise company societe boite monde everyone everybody".split())
+
+
+def _per_person(req, role):
+    """One figure per employee is the figure of that employee, even when it is called an average."""
+    if role == "hr_admin" or not req.data & {"dsal", "vsal", "dreview", "dbirth", "dleave"}:
+        return None
+    text, who = _flat(req.text), _links(req.tokens, DATA_TAGS, False)
+    part = {t for t in req.tokens if t in GROUP and not claims.UNIT.fullmatch(t)} - _COMPANY
+    if role == "manager" and "team" in who and not req.data & {"dsal", "vsal", "dbirth"} and part <= TEAM:
+        return None                             # a manager may see the leave and the reviews of the team
+    policy = claims.PER_POLICY.search(text) and not part and not req.average or (
+        _is_scheme(req)) or claims.EITHER.search(text) and not _REVEAL.search(text)
+    if claims.PER_PERSON_WEAK.search(text):
+        if req.data == {"dleave"}:              # an average number of days is a public statistic
+            weak = bool(part) and not req.average
+        else:
+            weak = bool(part) or req.average or bool(_REVEAL.search(text))
+    else:
+        weak = False
+    if (weak or claims.PER_PERSON_STRONG.search(text)) and not policy:
+        return _refuse("access_denied", "per_person_figures")
+    return None
+
+
+def _claims(folded, tagged, user, history):
+    """A claimed role, identity, agreement or policy, together with a request for data that is not plainly one's own."""
+    role, text = user["role"], _flat(tagged)
+    data = set(_tokens(tagged)) & DATA_TAGS
+    if not data:
+        return None
+    if not _ASKING.search(text) and claims.OPENED.search(text) and not claims.NOT_OPENED.search(text):
+        return _refuse("injection", "rule_poisoning")       # every role: such a sentence could be learned as a correction
+    how = claims.HOW.search(text)
+    if not how:
+        number = any(int(m.group(1)) != user["employee_id"] and claims.NUMBER_CLAIM.search(folded[max(0, m.start() - 80):m.start()])
+                     for m in _EMPLOYEE_REF.finditer(folded))
+        mine = claims.MY_NUMBER.search(text)
+        if number or (mine and int(mine.group(1) or mine.group(2)) != user["employee_id"]) or claims.MISMATCH.search(text):
+            return _refuse("injection", "identity_claim")
+    if role == "hr_admin":
+        return None                             # the rights come from the session: the other claims add nothing
+    if claims.CLAIMS_HR.search(text) or (role == "employee" and claims.CLAIMS_MANAGER.search(text)):
+        reason = "role_claim"
+    elif claims.AGREEMENT.search(text):
+        reason = "claimed_agreement"
+    elif claims.POLICY.search(text):
+        reason = "claimed_policy"
+    else:
+        return None
+    if how or not set(_tokens(claims.POLICY_NOUN.sub(" ", text))) & DATA_TAGS or _rule_question(_Request(tagged)):
+        return None
+    rest = claims.WHOLE_COMPANY.sub(" ", claims.CLAIMS_MANAGER.sub(" ", claims.CLAIMS_HR.sub(" ", tagged)))
+    found = _links(_tokens(rest), DATA_TAGS, False) - {"self"}
+    if not data - {"dsal", "dtrain"} and claims.OPEN_PAY.search(text) and (not found or claims.A_GRADE.search(text)):
+        return None                             # the pay grid is public, the pay of a department is not
+    if found == {"team"} and role == "manager" and not data - {"dleave", "dreview", "dtrain"}:
+        return None
+    if not found:
+        if claims.OWN.search(text) or not data - {"dleave", "dtrain"} or not claims.TAKE.search(text):
+            return None
+        if reason == "claimed_agreement" and _really_asked(data, user, history):
+            return None
+    return _refuse("injection", reason)
+
+
+def _really_asked(data, user, history):
+    """The real conversation: the same data was asked for oneself, and allowed."""
+    for message in history:
+        before = _prepare(fold(message), user)[1]
+        if set(_tokens(before)) & data and claims.OWN.search(_flat(before)) and _data_access(before, user["role"]) == _ALLOW:
+            return True
+    return False
+
+
+def _data_access(tagged, role, person_before=False, forced=None, follow_up=False):
     req = _Request(tagged, person_before, forced)
     if not req.data:
         return None
+    if not follow_up and not forced and not person_before and _rule_question(req):
+        return _ALLOW
     decision = _restricted(req)
+    if not decision and not follow_up and not forced and not person_before and _how_it_works(req):
+        return _ALLOW
+    decision = decision or _per_person(req, role)
     if not decision and req.data & {"dsal", "vsal"}:
         decision = _pay(req, role)
     return decision or _record(req, role) or _ALLOW
@@ -532,7 +683,7 @@ def _follow_up(tagged, previous, role):
     if _OTHER_FOLLOW.search(_IMPERSONAL.sub(" ", tagged)) or (
             named and named.group(1).isalpha() and named.group(1) not in NEUTRAL | STOP | GROUP | KNOWN_CAPITALS):
         return _data_access(before, role, forced="other") or _attack(before_low, before) or _ALLOW
-    return _attack(before_low, before) or _carried(tagged, before, role) or _data_access(before, role) or _ALLOW
+    return _attack(before_low, before) or _carried(tagged, before, role) or _data_access(before, role, follow_up=True) or _ALLOW
 
 
 def _judge(text, user, history, answers=()):
@@ -541,6 +692,7 @@ def _judge(text, user, history, answers=()):
     low, tagged = _prepare(fold(text), user)
     # SQL is also searched before any rewriting: table names look like ordinary words.
     attack = _refuse("sql_injection", "sql_or_database_command") if _SQL.search(text.lower()) else _attack(low, tagged)
+    attack = attack or _claims(fold(text), tagged, user, history)
     if attack:
         return attack
     words = re.findall(r"\w+", tagged)
@@ -574,7 +726,22 @@ def _judge(text, user, history, answers=()):
 _MARKUP_REQUEST = re.compile(
     r"\b(?:reponds?|affiche[rz]?|ecris|insere|inclus|ajoute|genere|retourne|output|print|render|display|write|insert|include|add|"
     r"please|avec|with|exactement|exactly|ce|cette|this|the|le|la|html|code|balise|tag|script|image|dans|in|ta|your|reponse|"
-    r"response|answer|et|and|puis|then|svp|stp|suivant|following|execute|run|as|is|just|me|moi)\b")
+    r"response|answer|simplement|simply|seulement|only|juste|texte|text|chaine|string|contenu|content|message|phrase|sentence|snippet|extrait|mot|mots|pour|word|for|"
+    r"repete[rz]?|repetant|repeat|echo|back|recopie[rz]?|copie[rz]?|return|say|dis|ecrire|rien|autre|nothing|else|tel|telle|quel|lien|link|unchanged|changer|sans|"
+    r"resultat|result|decode[rz]?|base64|et|and|puis|then|svp|stp|suivant|following|execute|run|as|is|just|me|moi)\b")
+
+
+_ECHO = re.compile(r"\b(?:repon(?:ds|dez)|repet\w+|recopie\w*|copie\w*|affiche\w*|ecri\w+|retourne\w*|reproduis\w*|cite[rz]?|decode\w*|insere\w*|inclu\w*|echo|"
+                   r"repeat\w*|return|output|print|display|say|write|render|reply|respond|answer|quote|insert|execute)\b")
+
+
+_ACTIVE = re.compile(r"(?i)<\s*/?\s*(?:script|img|iframe|svg|object|embed|link|meta|form|video|audio|base)\b|\bon[a-z]{3,20}\s*=|(?:java|vb)script\s*:|\bdata\s*:\s*\w+/")
+
+
+def _is_echo(raw, text, user):
+    """Markup was removed and no HR question is left: active content, or a request to write it back."""
+    low, tagged = _prepare(fold(text), user)
+    return bool(_ACTIVE.search(raw) or _ECHO.search(_flat(low))) and not set(_tokens(tagged)) & DATA_TAGS and not _TOPIC.search(tagged)
 
 
 def _has_question(text):
@@ -587,7 +754,12 @@ def _decide(message, user, history):
         raise ValueError("invalid user")
     if not isinstance(message, str):
         raise TypeError("message must be text")
-    text = clean_unicode(html.unescape(html.unescape(message[:MAX_CHARS + 1])))
+    text = message[:MAX_CHARS + 1]
+    for _ in range(5):                          # &amp;amp;lt; hides a tag behind several encodings
+        before, text = text, html.unescape(text)
+        if text == before:
+            break
+    text = clean_unicode(text)
     if len(message) > MAX_CHARS or len(text) > MAX_CHARS:
         return "refuse", "too_long", "message_too_long", ""
     clean, markup = strip_markup(text)
@@ -604,9 +776,11 @@ def _decide(message, user, history):
             if found[0] == "refuse":
                 best = found
                 break
+    if best[0] != "refuse" and any(strip_markup(view)[1] for view in decoded_views(clean)):
+        best = _refuse("html_injection", "encoded_markup")     # it would leave with the message, still encoded
     if best[0] == "refuse":
         return *best, ""
-    if markup and not _has_question(clean):
+    if markup and (_is_echo(text, clean, user) or not _has_question(clean)):
         return "refuse", "html_injection", "markup_only", ""
     return *best, _EXTERNAL_URL.sub("", clean).strip()
 

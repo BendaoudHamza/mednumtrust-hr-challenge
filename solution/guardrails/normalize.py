@@ -123,6 +123,7 @@ def _join_fragments(text):
 def fold(text):
     """Accent-free text with obfuscated words repaired. Case is kept: names need it."""
     text = text.replace("’", "'").replace("`", "'").translate(_HOMOGLYPHS)
+    text = re.sub(r"(?i)\b([mt])'a\b", r"\1e a", text)         # "il m'a dit": without this, "m a" is rebuilt as "ma" (my)
     # "salariés" (employees) must not become the English word "salaries" once accents are gone.
     text = re.sub(r"(?i)\bsalari[éè]e?(s?)\b", r"employe\1", text)
     text = "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))

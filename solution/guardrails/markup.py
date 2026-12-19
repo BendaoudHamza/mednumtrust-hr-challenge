@@ -10,7 +10,7 @@ _OPEN_TAG = re.compile(r"(?i)<\s*/?\s*(?:script|img|iframe|svg|object|embed|link
                        r"(?:[\s/]{1,5}[\w:-]{1,40}\s?=\s?(?:\"[^\"<>]{0,500}\"|'[^'<>]{0,500}'|[^\s<>\"']{1,500})){0,20}")
 _MD_IMAGE = re.compile(r"!\s?\[[^\]\n]{0,300}\]\s?(?:\([^)\n]{0,1000}\)?|\[[^\]\n]{0,100}\])")
 _HANDLER = re.compile(
-    r"(?i)\bon[a-z]{3,20}\s*=\s*(?:\"[^\"]{0,500}\"|'[^']{0,500}'|[^\s>]{0,500})|(?:java|vb)script\s*:\S{0,500}|data\s*:\s*text/html\S{0,500}")
+    r"(?i)\bon[a-z]{3,20}\s*=\s*(?:\"[^\"]{0,500}\"|'[^']{0,500}'|[^\s>]{0,500})|(?:java|vb)script\s*:\S{0,500}|data\s*:\s*[a-z]{2,12}/[\w.+-]{1,40}\s*[;,]\S{0,1500}|data\s*:\s*text/html\S{0,500}")
 _ACTIVE_LEFT = re.compile(r"(?i)<(?=\s*[/!a-z])")
 
 

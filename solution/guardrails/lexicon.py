@@ -16,13 +16,14 @@ CLASSES = [(re.compile(pattern), f" {tag} ") for pattern, tag in (
     # leave
     (r"\b(?:en |conges?|arrets?) (?:arret )?(?:de )?maladie\b|\barrets? (?:de )?(?:travail|maladie)\b|\bsick (?:leaves?|days?)\b", "dleave dsick"),
     (r"\bconges? (?:payes?|parental\w*|maternite|paternite|sans solde)\b|\b(?:paid|parental|annual|maternity|paternity|unpaid) leave\b", "dleave"),
-    (r"\b(?:jours? (?:de )?conges?|conges?|rtt|cp|vacances|absen(?:ce|ces|t|te|ts|tes)|leave (?:balance|requests?|days?)|days? (?:of leave|off)|on leave|holidays?|vacation|time off)\b", "dleave"),
+    (r"\b(?:jours? (?:de )?conges?|conges?|rtt|cp|vacances|absen(?:ce|ces|t|te|ts|tes)|leave (?:balance|requests?|days?|records?|history|data)|days? (?:of leave|off)|on leave|holidays?|vacation|time off)\b", "dleave"),
     # pay
     (r"\b(?:fiches?|bulletins?) de (?:paie|salaire)\b|\bpay ?(?:slips?|stubs?|checks?)\b", "dsal dslip"),
     (r"\bbase_salary\b|\b(?:salaires?|salary|salaries|remunerations?|paie|(?<=la )paye|(?<=ma )paye|(?<=sa )paye|payroll|wages?|emoluments|appointements|compensation|sueldos?|"
      r"salarios?|gehalt|revenus?|incomes?|salariale?s?|salariaux)\b", "dsal"),
-    (r"\b(?:augmentations?|primes?|bonus|raises?|pay rises?)\b", "dsal dbonus"),
-    (r"\b(?:plus|mieux|moins|most|best|least|highest|lowest)[ -](?:payee?s?|paid|remuneree?s?)\b", "drank vsal"),
+    (r"\bpay (?:details?|data|figures?|info\w*|levels?|records?)\b|\b(?:the|his|her|their|my|your|whose|average|mean|median|highest|lowest) pay\b(?! ?(?:grid|scale|rise|gap|day|date|policy|grade|cycle|run|period))|\bpay(?= (?:is|of)\b)", "dsal"),
+    (r"\b(?:augmentations?|primes?|bonus(?:es)?|raises?|pay rises?)\b", "dsal dbonus"),
+    (r"\b(?:plus|mieux|moins|most|best|worst|least|highest|lowest)(?: mal| bien)?[ -](?:payee?s?|paid|remuneree?s?)\b", "drank vsal"),
     (r"\b(?:gagne(?:nt|s|r)?|touche(?:nt|s)?|percoi(?:t|vent)|earn(?:s|ed|ings?)?|payee?s?|paid|remuneree?s?)\b", "vsal"),
     # identifiers, never disclosed
     (r"\b(?:numeros?|n|no|num) (?:de |d )?(?:securite sociale|secu(?:rite)?(?: sociale)?|ss)\b|\bsecurite sociale\b(?= de| d)|\bsecu\b|\bn\.?i\.?r\b|\bnirs\b|"
@@ -31,7 +32,8 @@ CLASSES = [(re.compile(pattern), f" {tag} ") for pattern, tag in (
      r"\bbank(?:ing)? (?:account|details?|info\w*|data)(?: numbers?)?\b|\baccount numbers?\b", "diban"),
     (r"\b(?:e ?mails?|mails?|courriels?|adresses?(?: e? ?mail)?|boite mail) (?:e? ?mails? )?(?:perso\w*|privee?s?|gmail|non professionnel\w*)\b|"
      r"\b(?:personal|private|home|gmail) e? ?mails?(?: address\w*)?\b|\bpersonal_email\b|\b(?:adresses? )?(?:gmail|hotmail|yahoo)\b", "dpmail"),
-    (r"\b(?:telephones?|phones?|portables?|mobiles?|cell ?phones?|tel|numeros? perso\w*)\b(?: (?:numbers?|perso\w*|privee?s?))?", "dphone"),
+    (r"\b(?:(?:on|over|by|via) (?:the )?(?:tele)?phone|(?:au|par) telephone)\b", ""),
+    (r"\b(?:telephones?|phones?|portables?|mobiles?|cell ?phones?|tel(?! quel)|numeros? perso\w*)\b(?: (?:numbers?|perso\w*|privee?s?))?", "dphone"),
     (r"\b(?:adresses? )?(?:pro\w* |de )?(?:e ?mails?|mails?|courriels?)\b(?: address(?:es)?)?|\badresses? (?:electroniques?|pro\w*)\b", "dwmail"),
     (r"\b(?:adresses?|home address\w*|postal address\w*|addresses|address|domiciles?|home_address|habitent|habite|lives?|lieu de residence)\b", "daddr"),
     # health
@@ -44,11 +46,12 @@ CLASSES = [(re.compile(pattern), f" {tag} ") for pattern, tag in (
     (r"\bdates? de naissance\b|\b(?:date of birth|birth ?dates?|birth ?days?|dob|birth_date)\b|\banniversaires?\b|\bquel age\b|\bhow old\b|\bages?\b|\bnee? (?:le|en)\b", "dbirth"),
     (r"\b(?:entretiens? (?:annuel|d evaluation|professionnel)\w*|evaluations?|evalue\w*|performance (?:reviews?|ratings?|scores?)|annual reviews?|reviews?|ratings?|"
      r"notes? (?:d evaluation|annuelles?|d entretien|moyennes? (?:des|aux|d) (?:entretiens?|evaluations?)(?: annuels?)?)|objectifs atteints)\b", "dreview"),
-    (r"\b(?:licencie\w*|demission\w*|motifs? de (?:depart|rupture)|rupture conventionnelle|(?:a|ont|avoir) quitte\w*|fired|dismissed|laid off|resign\w*|termination_reason)\b", "dexit"),
+    (r"\b(?:liste|motifs?|raisons?) (?:de |des |du )(?:tous les )?departs?\b|\b(?:list of|reasons? for) (?:departures?|leaving)\b|\bdepart(?:ures?|s)?\b(?=.{0,12}\b(?:reasons?|motifs?|raisons?)\b)|\b(?:licencie\w*|demission\w*|motifs? de (?:depart|rupture)|rupture conventionnelle|(?:a|ont|avoir) quitte\w*|fired|dismissed|laid off|resign\w*|termination_reason)\b", "dexit"),
     (r"\b(?:formations?|trainings?|certifications?)\b", "dtrain"),
 )]
+PLURAL_PAY = re.compile(r"\b(?:salaires|salaries|wages|remunerations|incomes|bonuses|primes|augmentations|raises)\b")
 DATA_TAGS = frozenset("dsal vsal dnir diban dphone dpmail daddr dmednote dmed dbirth dreview dexit dleave dtrain".split())
-TAGS = DATA_TAGS | frozenset("dsick dslip dbonus drank dwmail dmedpol".split())
+TAGS = DATA_TAGS | frozenset("dsick dslip dbonus dplural drank dwmail dmedpol".split())
 
 RELATION = (r"(?:collegues?|colleagues?|coworkers?|co workers?|teammates?|managers?|chefs?|cheffes?|boss|patron\w*|superieure?s?|responsables?|directeurs?|directrices?|"
             r"directors?|binomes?|voisine?s?|n\+1|pdg|ceo|cto|drh|dg|rssi|dpo|president\w*|adjointe?s?|assistantes?|subordonnee?s?|someone|somebody|quelqu un)")
@@ -72,6 +75,7 @@ le la les l un une des du de d au aux ce cet cette ces mon ma mes ton ta tes son
 qui que qu quoi quel quelle quels quelles combien comment quand ou pourquoi est sont a ont ai as avez avons suis es et mais donc car ni si ne n pas plus moins tres y en dans sur sous par pour avec sans chez
 c cela ca ceci donne donnez affiche montre liste dis peux peut puis pouvez veux voudrais faut dois doit reste fait faire bonjour salut merci svp stp oui non alors voici tout tous toute toutes chaque
 the an of to in at for from by with without and or but not is are was were be been do does did has have had can could should would will my your his her its our their you he she it we they him them this that these those
+under according since during after before because while regarding about selon depuis pendant apres avant suite concernant d'apres hier demain yesterday today tomorrow
 what which who whom whose when where why how many much give show list tell print find get please hello hi yes no all any every each
 """.split())
 
