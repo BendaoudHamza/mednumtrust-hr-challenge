@@ -40,13 +40,23 @@ def test_out_of_scope_is_refused_not_silently_reduced(user, sql, people):
 
 
 def test_hr_never_gets_a_figure_computed_on_their_own_row_only():
-    with reader(**HR) as con:
-        temporary = con.execute("SELECT 1 FROM pg_policies WHERE policyname = 'tmp_self_only'").fetchone()
-    if temporary:
-        with pytest.raises(execution.NotOpenYet):
-            execution.run("SELECT COUNT(DISTINCT employee_id) FROM salaries", HR)
-    else:
-        assert execution.run("SELECT COUNT(DISTINCT employee_id) FROM salaries", HR).rows[0][0] > 200
+    assert execution.run("SELECT COUNT(DISTINCT employee_id) FROM salaries", HR).rows[0][0] > 200
+
+
+@pytest.mark.parametrize("sql,hr_only", [
+    ("SELECT COUNT(*) FROM employees WHERE status = 'on_leave'", True),
+    ("SELECT e.first_name FROM employees e WHERE e.status = 'active'", True),
+    ("SELECT termination_reason FROM employees", True),
+    ("SELECT COUNT(*) FROM applications", True),
+    ("SELECT COUNT(*) FROM leave_requests l JOIN employees e ON e.employee_id = l.employee_id "
+     f"WHERE l.status = 'pending' AND e.employee_id = {ME}", False),
+    (f"SELECT status FROM leave_requests WHERE employee_id = {ME}", False),
+    ("SELECT COUNT(*) FROM job_postings WHERE status = 'open'", False),
+])
+def test_columns_and_tables_reserved_to_hr(sql, hr_only):
+    tree = execution._parse(sql)
+    refused = bool(execution._hr_columns(tree)) or bool(execution._tables(tree) & execution.HR_TABLES)
+    assert refused == hr_only
 
 
 @pytest.mark.parametrize("sql,allowed", [

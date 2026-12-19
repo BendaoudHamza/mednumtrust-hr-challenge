@@ -110,9 +110,10 @@ def answer(question, user, lang=None, context=None, *, exclude=(), model=None, a
                                                       "table needs WHERE employee_id = :current_employee_id")
                 continue
             return finish(safety.refusal_message("access_denied", answer_lang), "refused")
-        except execution.NotOpenYet as exc:
-            step["decision"] = f"unavailable: {exc}"
-            return finish(words["not_open"], "unavailable")
+        except psycopg.errors.InsufficientPrivilege as exc:
+            # The database said no (row-level security, column limits): refused, never given back to the model to retry.
+            step["decision"] = f"refused by the database: {exc.diag.message_primary}"[:300]
+            return finish(safety.refusal_message("access_denied", answer_lang), "refused")
         except Exception as exc:        # SQL error or timeout: give it back to the model
             diag = exc.diag if isinstance(exc, psycopg.Error) else None
             message = f"{diag.message_primary}. {diag.message_hint or ''}" if diag and diag.message_primary else str(exc)

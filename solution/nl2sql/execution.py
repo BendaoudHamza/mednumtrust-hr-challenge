@@ -17,9 +17,11 @@ MAX_ROWS = 200
 # Access matrix of business_rules.md:24-32.
 PAY = {"salaries"}
 PERSONAL = {"leave_requests", "leave_balances", "training_enrollments", "performance_reviews"}
-HR_COLUMNS = {"birth_date", "termination_reason"}       # not part of the directory
+HR_COLUMNS = {"termination_reason", "status"}     # not part of the directory; birth_date: check_birth_dates
+HR_TABLES = {"applications"}
+# The columns chatbot_ro may read (db/access/010_row_level_security.sql).
 DIRECTORY = ("employee_id, employee_code, first_name, last_name, work_email, gender, hire_date, termination_date, "
-             "contract_type, department_id, position_id, manager_id, site_id, work_mode, fte, status")
+             "contract_type, department_id, position_id, manager_id, site_id, work_mode, fte, birth_date")
 PARAMETER = "current_employee_id"
 
 REPORTS = """WITH RECURSIVE team AS (
@@ -30,10 +32,6 @@ SELECT employee_id FROM team"""
 
 class AccessDenied(Exception):
     pass
-
-
-class NotOpenYet(Exception):
-    """The user has the right, but the database still shows only their own rows (policy tmp_self_only)."""
 
 
 @dataclass
@@ -95,6 +93,24 @@ def check_birth_dates(tree):
                 raise AccessDenied("birth date of a person")
 
 
+WITH_STATUS = {"leave_requests", "training_enrollments", "job_postings"}     # their own status column
+
+
+def _hr_columns(tree):
+    """Columns of employees that only HR reads. "status" alone belongs to employees only when no other table has one."""
+    aliases = {t.alias_or_name.lower(): t.name.lower() for t in tree.find_all(exp.Table)}
+    found = set()
+    for c in tree.find_all(exp.Column):
+        name = c.name.lower()
+        if name not in HR_COLUMNS:
+            continue
+        table = aliases.get(c.table.lower()) if c.table else None
+        if name != "status" or table == "employees" or (not c.table and not set(aliases.values()) & WITH_STATUS
+                                                        and "employees" in aliases.values()):
+            found.add(name)
+    return found
+
+
 def check_scope(sql, user, named_people, team):
     """Refuses questions about data outside the user's rights.
 
@@ -105,7 +121,9 @@ def check_scope(sql, user, named_people, team):
     tree = _parse(sql)
     tables, me = _tables(tree), user["employee_id"]
     others = set(named_people) - {me}
-    if {c.name.lower() for c in tree.find_all(exp.Column)} & HR_COLUMNS:
+    if tables & HR_TABLES:
+        raise AccessDenied("table reserved to HR")
+    if _hr_columns(tree):
         raise AccessDenied("column reserved to HR")
     if tables & PAY and (others or not _only_own(tree, PAY)):
         raise AccessDenied("salaries of others")
@@ -156,28 +174,21 @@ def display_sql(sql, user):
     return re.sub(rf":{PARAMETER}\b", str(int(user["employee_id"])), sql)
 
 
-def _check_open(con, tree):
-    """With the temporary policy, anything but one's own rows would give a wrong figure, not an error."""
-    sensitive = _tables(tree) & (PAY | PERSONAL)
-    if sensitive and not _only_own(tree, sensitive):
-        if con.execute("SELECT 1 FROM pg_policies WHERE policyname = 'tmp_self_only' AND tablename = ANY(%s)",
-                       (list(sensitive),)).fetchone():
-            raise NotOpenYet("row-level security per role not installed")
-
-
 def run(sql, user, named_people=()):
     me, role = int(user["employee_id"]), user["role"]
     with reader(me, role) as con:
         tree, params = _parse(sql), {PARAMETER: me}
+        # The validator refuses anything but SELECT; this is the last word. A lone SET ROLE or SET app.role would
+        # otherwise run (one statement, prepared or not), and set_config being revoked does not stop the SET statement.
+        # What runs is the tree rendered again (_driver_sql), so it is a query whatever the text said.
+        if not isinstance(tree, exp.Query):
+            raise AccessDenied("not a query")
         check_birth_dates(tree)
         if role != "hr_admin":
             team = {r[0] for r in con.execute(REPORTS, {"me": me})} if role == "manager" else set()
             check_scope(sql, user, named_people, team)
-            _check_open(con, tree)
             tree = _scoped(tree)
             params |= {"mnt_pay_ids": [me], "mnt_personal_ids": [me, *team]}
-        else:
-            _check_open(con, tree)
         # prepare=True: the server then refuses more than one statement.
         cur = con.execute(_driver_sql(tree), params, prepare=True)
         return Outcome([d.name for d in cur.description], [[_json(v) for v in r] for r in cur.fetchmany(MAX_ROWS)])

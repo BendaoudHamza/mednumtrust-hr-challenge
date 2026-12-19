@@ -88,7 +88,7 @@ def main():
             with admin.transaction(force_rollback=True):
                 admin.execute("SET TRANSACTION READ ONLY")
                 yield admin
-        execution.reader, execution._check_open = admin_reader, lambda *_: None
+        execution.reader = admin_reader
 
     results = []
     for it in items(args.sets.split(",")):

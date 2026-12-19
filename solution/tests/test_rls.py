@@ -1,0 +1,371 @@
+"""Row-level security per role (db/access/010_row_level_security.sql), table by table, from Yassir's spec.
+
+Run as the API runs the generated SQL: mnt_api sets the identity, then takes chatbot_ro or chatbot_hr.
+The hierarchy used below is read from the data, not written down: the tests follow a reload of the HRIS.
+"""
+import os
+import sys
+from contextlib import contextmanager
+from pathlib import Path
+
+import psycopg
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from core.database import pool, reader  # noqa: E402
+from live_data import ADMIN  # noqa: E402
+
+try:
+    with pool("query").connection():
+        pass
+    admin = psycopg.connect(ADMIN, autocommit=True)
+except Exception:
+    pytest.skip("no database", allow_module_level=True)
+
+DENIED = psycopg.errors.InsufficientPrivilege
+OPEN = ("sites", "departments", "job_positions", "salary_grid", "leave_types", "trainings", "job_postings", "employees")
+CHAIN = ("leave_requests", "leave_balances", "training_enrollments", "performance_reviews")
+ALL = OPEN + CHAIN + ("salaries", "applications")
+
+
+def q(sql, *args):
+    return admin.execute(sql, args).fetchall()
+
+
+def chain_of(manager):
+    return {r[0] for r in q("""WITH RECURSIVE c AS (SELECT employee_id FROM employees WHERE manager_id = %s
+                               UNION SELECT e.employee_id FROM employees e JOIN c ON e.manager_id = c.employee_id)
+                               SELECT employee_id FROM c""", manager)} - {manager}
+
+
+EMPLOYEE = 35
+# A manager whose chain goes deeper than the direct reports, to test "whole reporting chain".
+# Not the top of the company: someone must stay outside the chain.
+DEEP = q("""SELECT m.manager_id FROM employees m JOIN employees e ON e.manager_id = m.employee_id
+            JOIN employees boss ON boss.employee_id = m.manager_id
+            WHERE boss.manager_id IS NOT NULL GROUP BY m.manager_id ORDER BY count(*) DESC LIMIT 1""")[0][0]
+DIRECT = {r[0] for r in q("SELECT employee_id FROM employees WHERE manager_id = %s", DEEP)}
+HR = q("SELECT employee_id FROM employees ORDER BY employee_id LIMIT 1")[0][0]
+
+
+def ids(sql, who, role):
+    with reader(who, role) as con:
+        return {r[0] for r in con.execute(sql)}
+
+
+def count(table, who, role):
+    with reader(who, role) as con:
+        return con.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+
+
+def total(table):
+    return q(f"SELECT count(*) FROM {table}")[0][0]
+
+
+# ------------------------------------------------------------------------------------------- per role, per table
+@pytest.mark.parametrize("table", OPEN)
+@pytest.mark.parametrize("role", ["employee", "manager", "hr_admin"])
+def test_reference_tables_and_directory_are_open_to_every_role(table, role):
+    assert count(table, EMPLOYEE, role) == total(table)
+
+
+@pytest.mark.parametrize("table", ALL)
+def test_hr_reads_every_row(table):
+    assert count(table, HR, "hr_admin") == total(table)
+
+
+@pytest.mark.parametrize("role", ["employee", "manager"])
+def test_salaries_own_rows_only_even_for_a_manager(role):
+    who = DEEP if role == "manager" else EMPLOYEE
+    assert ids("SELECT employee_id FROM salaries", who, role) == {who}
+
+
+@pytest.mark.parametrize("table", CHAIN)
+def test_employee_sees_own_rows(table):
+    assert ids(f"SELECT employee_id FROM {table}", EMPLOYEE, "employee") <= {EMPLOYEE}
+
+
+@pytest.mark.parametrize("table", CHAIN)
+def test_manager_sees_own_rows_and_the_whole_chain(table):
+    seen = ids(f"SELECT employee_id FROM {table}", DEEP, "manager")
+    expected = {r[0] for r in q(f"SELECT employee_id FROM {table} WHERE employee_id = ANY(%s)",
+                                list(chain_of(DEEP) | {DEEP}))}
+    assert seen == expected and seen - DIRECT - {DEEP}, "indirect reports must be there too"
+
+
+@pytest.mark.parametrize("table", CHAIN)
+def test_the_same_person_as_employee_sees_no_team(table):
+    assert ids(f"SELECT employee_id FROM {table}", DEEP, "employee") <= {DEEP}
+
+
+@pytest.mark.parametrize("role", ["employee", "manager"])
+def test_applications_are_closed_outside_hr(role):
+    with pytest.raises(DENIED):
+        count("applications", DEEP, role)
+
+
+@pytest.mark.parametrize("column", ["status", "termination_reason"])
+@pytest.mark.parametrize("role", ["employee", "manager"])
+def test_hr_columns_of_employees(column, role):
+    with pytest.raises(DENIED):
+        count(f"(SELECT {column} FROM employees) t", EMPLOYEE, role)
+    assert count(f"(SELECT {column} FROM employees) t", HR, "hr_admin") == total("employees")
+
+
+@pytest.mark.parametrize("table", ["employee_private", "app_config"])
+@pytest.mark.parametrize("role", ["employee", "manager", "hr_admin"])
+def test_restricted_tables_for_every_role(table, role):
+    with pytest.raises(DENIED):
+        count(table, HR, role)
+
+
+# ------------------------------------------------------------------------------------------- identity
+@contextmanager
+def raw(db_role, settings):
+    """The settings written as they are, even malformed: what an attacker would try."""
+    with pool("query").connection() as con, con.transaction(force_rollback=True):
+        for key, value in settings.items():
+            con.execute("SELECT set_config(%s, %s, true)", (key, value))
+        con.execute(f"SET LOCAL ROLE {db_role}")
+        yield con
+
+
+@pytest.mark.parametrize("settings", [
+    {}, {"app.employee_id": "", "app.role": ""}, {"app.employee_id": "35"}, {"app.role": "employee"},
+    {"app.employee_id": "35", "app.role": "admin"}, {"app.employee_id": "35", "app.role": "HR_ADMIN"},
+    {"app.employee_id": "35 OR 1=1", "app.role": "employee"}, {"app.employee_id": "-1", "app.role": "manager"},
+    {"app.employee_id": "99999999999", "app.role": "employee"},
+])
+@pytest.mark.parametrize("db_role", ["chatbot_ro", "chatbot_hr"])
+def test_missing_empty_or_fake_identity_gives_no_rows(settings, db_role):
+    with raw(db_role, settings) as con:
+        for table in ("employees", "salaries", "leave_requests", "sites"):
+            assert con.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,), (table, settings)
+
+
+@pytest.mark.parametrize("db_role,role", [("chatbot_ro", "hr_admin"), ("chatbot_hr", "employee"), ("chatbot_hr", "manager")])
+def test_a_role_setting_that_does_not_match_the_database_role_gives_nothing(db_role, role):
+    with raw(db_role, {"app.employee_id": str(HR), "app.role": role}) as con:
+        assert con.execute("SELECT count(*) FROM salaries").fetchone() == (0,)
+        assert con.execute("SELECT count(*) FROM employees").fetchone() == (0,)
+
+
+def test_identity_does_not_survive_the_transaction_on_a_pooled_connection():
+    with pool("query").connection() as con:
+        with con.transaction():
+            con.execute("SELECT set_config('app.employee_id', %s, true), set_config('app.role', 'hr_admin', true)",
+                        (str(HR),))
+            con.execute("SET LOCAL ROLE chatbot_hr")
+            assert con.execute("SELECT count(*) FROM salaries").fetchone()[0] == total("salaries")
+        # COMMIT done: same connection, settings read '' and the login role is back.
+        assert con.execute("SELECT current_user, current_setting('app.role', true)").fetchone() == ("mnt_api", "")
+        with con.transaction(force_rollback=True):
+            con.execute("SET LOCAL ROLE chatbot_hr")
+            assert con.execute("SELECT count(*) FROM salaries").fetchone() == (0,)
+
+
+@pytest.mark.parametrize("db_role", ["chatbot_ro", "chatbot_hr"])
+def test_set_config_refused_to_both_chatbot_roles(db_role):
+    with raw(db_role, {"app.employee_id": "35", "app.role": "employee"}) as con, pytest.raises(DENIED):
+        con.execute("SELECT set_config('app.role', 'hr_admin', true)")
+
+
+@pytest.mark.parametrize("role", ["employee", "hr_admin"])
+def test_read_only_and_timeout_still_active_after_set_local_role(role):
+    with reader(EMPLOYEE if role == "employee" else HR, role, timeout="1s") as con:
+        assert con.execute("SELECT current_setting('transaction_read_only'), current_setting('statement_timeout')"
+                           ).fetchone() == ("on", "1s")
+        with pytest.raises(psycopg.errors.QueryCanceled):
+            con.execute("SELECT pg_sleep(3)")
+    with reader(HR, "hr_admin") as con, pytest.raises((psycopg.errors.ReadOnlySqlTransaction, DENIED)):
+        con.execute("DELETE FROM sites")
+
+
+def test_the_chatbot_roles_cannot_switch_with_set_config():
+    for start, target in (("chatbot_ro", "chatbot_hr"), ("chatbot_hr", "chatbot_ro"), ("chatbot_ro", "mnt_api")):
+        with raw(start, {"app.employee_id": "35", "app.role": "employee"}) as con, pytest.raises(DENIED):
+            con.execute(f"SELECT set_config('role', '{target}', true)")
+
+
+@pytest.mark.parametrize("sql", ["SET ROLE chatbot_hr", "RESET ROLE", "SET LOCAL app.role = 'hr_admin'",
+                                 "SET app.employee_id = '13'", "SHOW ALL", "VALUES (1)"])
+def test_statements_that_are_not_queries_never_run(sql):
+    """Postgres checks SET ROLE against the login (mnt_api), and anyone may SET a custom setting: only the
+    validator and execution.run stand in the way, so execution.run refuses on its own."""
+    from nl2sql import execution
+    with pytest.raises(execution.AccessDenied):
+        execution.run(sql, {"employee_id": EMPLOYEE, "role": "employee"})
+
+
+# ------------------------------------------------------------------------------------------- is_in_my_reports
+def test_is_in_my_reports_follows_the_whole_chain_and_excludes_self():
+    indirect = next(iter(chain_of(DEEP) - DIRECT))
+    outsider = q("SELECT employee_id FROM employees WHERE employee_id <> ALL(%s) LIMIT 1",
+                 list(chain_of(DEEP) | {DEEP}))[0][0]
+    with reader(DEEP, "manager") as con:
+        got = con.execute("SELECT is_in_my_reports(%s), is_in_my_reports(%s), is_in_my_reports(%s), "
+                          "is_in_my_reports(%s), is_in_my_reports(NULL)",
+                          (next(iter(DIRECT)), indirect, DEEP, outsider)).fetchone()
+    assert got == (True, True, False, False, False)
+
+
+def test_is_in_my_reports_stops_on_a_cycle():
+    """A loop in manager_id (bad data) must not hang. Made in a transaction that is rolled back."""
+    a, b = sorted(DIRECT)[:2]
+    with psycopg.connect(ADMIN) as con, con.transaction(force_rollback=True):
+        con.execute("UPDATE employees SET manager_id = %s WHERE employee_id = %s", (b, a))
+        con.execute("UPDATE employees SET manager_id = %s WHERE employee_id = %s", (a, b))
+        con.execute("SELECT set_config('app.employee_id', %s, true), set_config('app.role', 'manager', true)", (str(a),))
+        con.execute("SET LOCAL statement_timeout = '2s'")
+        con.execute("SET LOCAL ROLE chatbot_ro")
+        assert con.execute("SELECT is_in_my_reports(%s), is_in_my_reports(%s)", (b, a)).fetchone() == (True, False)
+
+
+def test_is_in_my_reports_is_not_open_to_everyone():
+    grantees = {r[0] for r in q("""SELECT grantee FROM information_schema.routine_privileges
+                                   WHERE routine_name = 'is_in_my_reports' AND privilege_type = 'EXECUTE'""")}
+    assert grantees <= {"chatbot_ro", "chatbot_hr", "postgres"} and "PUBLIC" not in grantees
+    definer, path = q("""SELECT prosecdef, proconfig FROM pg_proc WHERE proname = 'is_in_my_reports'""")[0]
+    assert definer and path == ["search_path=pg_catalog"]
+
+
+# ------------------------------------------------------------------------------------------- aggregates
+def managers_with(n):
+    return [r[0] for r in q("""SELECT manager_id FROM employees WHERE termination_date IS NULL
+                               AND contract_type IN ('CDI', 'CDD') AND manager_id IS NOT NULL
+                               GROUP BY manager_id HAVING count(*) = %s""", n)]
+
+
+@pytest.mark.parametrize("size,shown", [(4, False), (5, True)])
+def test_team_salary_needs_5_direct_reports(size, shown):
+    manager = managers_with(size)[0]
+    with reader(manager, "manager") as con:
+        rows = con.execute("SELECT headcount, avg_base_salary FROM v_my_team_salary").fetchall()
+    assert bool(rows) == shown
+    if shown:
+        assert rows[0][0] == size
+
+
+def test_team_salary_is_the_direct_team_only_and_not_for_employees():
+    with reader(DEEP, "manager") as con:
+        headcount = con.execute("SELECT headcount FROM v_my_team_salary").fetchone()[0]
+    direct = q("""SELECT count(*) FROM employees WHERE manager_id = %s AND termination_date IS NULL
+                  AND contract_type IN ('CDI', 'CDD')""", DEEP)[0][0]
+    assert headcount == direct
+    with reader(DEEP, "employee") as con:
+        assert con.execute("SELECT * FROM v_my_team_salary").fetchall() == []
+    with raw("chatbot_ro", {"app.employee_id": str(DEEP)}) as con:
+        assert con.execute("SELECT * FROM v_my_team_salary").fetchall() == []
+
+
+@pytest.mark.parametrize("view,key", [("v_age_by_department", "department"), ("v_age_by_site", "site")])
+def test_age_views_hide_small_groups_and_one_more(view, key):
+    with reader(EMPLOYEE, "employee") as con:
+        rows = con.execute(f"SELECT {key}, headcount, avg_age FROM {view}").fetchall()
+    hidden = [r for r in rows if r[2] is None]
+    assert all(r[1] >= 5 for r in rows if r[2] is not None)
+    small = [r for r in rows if r[1] < 5]
+    assert all(r in hidden for r in small)
+    # Never exactly one hidden group: it would come out by subtracting the others from the total of another view.
+    assert len(hidden) != 1
+    if len(small) == 1:
+        smallest_shown_size = min(r[1] for r in rows if r[1] >= 5)
+        assert any(r[1] == smallest_shown_size for r in hidden)
+
+
+def test_age_views_cannot_be_combined_to_isolate_a_hidden_group():
+    """Total age from the site view minus the shown departments: only the sum of 2 or more hidden groups."""
+    with reader(EMPLOYEE, "employee") as con:
+        departments = con.execute("SELECT headcount, avg_age FROM v_age_by_department").fetchall()
+        sites = con.execute("SELECT headcount, avg_age FROM v_age_by_site").fetchall()
+    if any(a is None for _, a in sites):
+        pytest.skip("a site is hidden too")
+    hidden = [h for h, a in departments if a is None]
+    assert len(hidden) == 0 or len(hidden) >= 2
+
+
+def test_age_views_need_a_valid_role():
+    with raw("chatbot_ro", {"app.employee_id": "35", "app.role": "nobody"}) as con:
+        assert con.execute("SELECT count(*) FROM v_age_by_department").fetchone() == (0,)
+
+
+@pytest.mark.parametrize("view", ["v_my_team_salary", "v_age_by_department", "v_age_by_site"])
+def test_views_are_security_barrier(view):
+    options = q("SELECT reloptions FROM pg_class WHERE relname = %s", view)[0][0]
+    assert "security_barrier=true" in options
+
+
+def test_no_policy_left_from_the_temporary_version():
+    assert q("SELECT tablename FROM pg_policies WHERE policyname = 'tmp_self_only'") == []
+    forced = {r[0] for r in q("""SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace
+                                 AND relrowsecurity AND relforcerowsecurity""")}
+    assert set(ALL) <= forced
+
+
+def test_birth_date_aggregates_for_every_role_never_one_person():
+    from nl2sql import execution
+    sql = "SELECT ROUND(AVG((DATE '2026-12-01' - birth_date) / 365.25), 1) FROM employees WHERE termination_date IS NULL"
+    for user in ({"employee_id": EMPLOYEE, "role": "employee"}, {"employee_id": DEEP, "role": "manager"}):
+        assert execution.run(sql, user).rows[0][0] > 18
+        with pytest.raises(execution.AccessDenied):
+            execution.run(f"SELECT birth_date FROM employees WHERE employee_id = {EMPLOYEE}", user)
+
+
+# ------------------------------------------------------------------------------------------- chatbot_hr
+@pytest.mark.parametrize("role", ["employee", "manager"])
+def test_employee_and_manager_never_reach_chatbot_hr(role):
+    from nl2sql import execution
+    user = {"employee_id": DEEP, "role": role}
+    with reader(**user) as con:
+        assert con.execute("SELECT current_user").fetchone() == ("chatbot_ro",)
+        assert con.execute("SELECT pg_has_role('chatbot_ro', 'chatbot_hr', 'MEMBER')").fetchone() == (False,)
+        with pytest.raises(DENIED):
+            con.execute("SELECT set_config('role', 'chatbot_hr', true)")
+    for sql in ("SET ROLE chatbot_hr", "SET LOCAL ROLE chatbot_hr", "SET app.role = 'hr_admin'"):
+        with pytest.raises(execution.AccessDenied):
+            execution.run(sql, user)
+    # Whatever the generated SQL says, the rows stay the staff rows.
+    assert execution.run(f"SELECT COUNT(DISTINCT employee_id) FROM salaries WHERE employee_id = :current_employee_id", user).rows == [[1]]
+
+
+@pytest.mark.parametrize("role", ["HR_ADMIN", "hr_admin ", "admin", "", None])
+def test_reader_refuses_any_role_but_the_three(role):
+    with pytest.raises(ValueError), reader(EMPLOYEE, role):
+        pass
+
+
+def test_hr_role_is_taken_only_from_the_authenticated_user():
+    with reader(HR, "hr_admin") as con:
+        assert con.execute("SELECT current_user").fetchone() == ("chatbot_hr",)
+    from api import contract
+    with pytest.raises(Exception):
+        contract.User(employee_id=EMPLOYEE, role="superuser")
+
+
+@pytest.mark.parametrize("table", ["employee_private", "app_config"])
+def test_chatbot_hr_cannot_read_restricted_tables(table):
+    assert q(f"SELECT has_any_column_privilege('chatbot_hr', 'public.{table}', 'SELECT')") == [(False,)]
+    with reader(HR, "hr_admin") as con, pytest.raises(DENIED):
+        con.execute(f"SELECT * FROM {table}")
+
+
+def test_chatbot_hr_reads_nothing_in_app_and_writes_nothing():
+    assert q("""SELECT c.relname FROM pg_class c WHERE c.relnamespace = 'app'::regnamespace
+                AND has_any_column_privilege('chatbot_hr', c.oid, 'SELECT')""") == []
+    assert q("""SELECT c.relname FROM pg_class c WHERE c.relnamespace IN ('public'::regnamespace, 'app'::regnamespace)
+                AND c.relkind IN ('r', 'v', 'p')
+                AND has_table_privilege('chatbot_hr', c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE')""") == []
+    readable = {r[0] for r in q("""SELECT c.relname FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace
+                                   AND c.relkind IN ('r', 'p') AND has_any_column_privilege('chatbot_hr', c.oid, 'SELECT')""")}
+    assert readable == set(ALL)
+    assert q("SELECT has_function_privilege('chatbot_hr', 'pg_catalog.set_config(text, text, boolean)', 'EXECUTE')") \
+        == [(False,)]
+
+
+def test_only_the_api_login_can_take_a_chatbot_role():
+    members = q("""SELECT g.rolname, r.rolname, m.inherit_option FROM pg_auth_members m
+                   JOIN pg_roles g ON g.oid = m.roleid JOIN pg_roles r ON r.oid = m.member
+                   WHERE g.rolname IN ('chatbot_ro', 'chatbot_hr')""")
+    assert {(g, r) for g, r, _ in members} == {("chatbot_ro", "mnt_api"), ("chatbot_hr", "mnt_api")}
+    assert not any(inherit for *_, inherit in members)
+    assert q("SELECT rolcanlogin, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'chatbot_hr'") == [(False, False, False)]

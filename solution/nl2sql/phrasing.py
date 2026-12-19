@@ -14,15 +14,13 @@ TEXT = {
            "unknown_term": "Je ne connais pas le terme « {} ». Que désigne-t-il dans l'entreprise ?", "more": "… la liste complète est plus longue.",
            "empty": "non renseigné", "yes": "oui", "no": "non",
            "failed": "Je n'ai pas pu répondre à cette question à partir de la base RH. Pouvez-vous la reformuler ?",
-           "not_covered": "Je ne trouve pas cette information dans la base RH.",
-           "not_open": "Je ne peux pas encore répondre : l'accès à ces données n'est pas encore ouvert pour votre rôle."},
+           "not_covered": "Je ne trouve pas cette information dans la base RH."},
     "en": {"none": "There is no result: no employee or record matches this request.",
            "one": "The result is {}.", "many": "Here is the result:", "small_group": "I cannot give this statistic: the group has fewer than 5 people.",
            "unknown_term": "I do not know the term \"{}\". What does it mean in the company?", "more": "… the full list is longer.",
            "empty": "not set", "yes": "yes", "no": "no",
            "failed": "I could not answer this question from the HR database. Could you rephrase it?",
-           "not_covered": "I cannot find this information in the HR database.",
-           "not_open": "I cannot answer yet: access to these data is not open for your role yet."},
+           "not_covered": "I cannot find this information in the HR database."},
 }
 
 

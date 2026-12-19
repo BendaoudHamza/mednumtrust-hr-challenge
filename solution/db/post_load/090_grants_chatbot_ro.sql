@@ -8,21 +8,7 @@ GRANT SELECT ON
   public.job_postings, public.applications
 TO chatbot_ro;
 
--- Tables with personal rows: closed by default, one's own rows only, whatever the role.
--- Temporary: db/access/*.sql drops tmp_self_only and creates the policies per role.
--- NULLIF: after a transaction, a setting made with SET LOCAL reads as '' and not as NULL.
-DO $$
-DECLARE t text;
-BEGIN
-  FOREACH t IN ARRAY ARRAY['salaries', 'leave_requests', 'leave_balances', 'performance_reviews',
-                           'training_enrollments'] LOOP
-    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
-    EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', t);
-    EXECUTE format('DROP POLICY IF EXISTS tmp_self_only ON public.%I', t);
-    EXECUTE format($p$CREATE POLICY tmp_self_only ON public.%I FOR SELECT TO chatbot_ro
-      USING (employee_id = NULLIF(current_setting('app.employee_id', true), '')::int)$p$, t);
-  END LOOP;
-END $$;
+-- Row-level security per role, the column limits of chatbot_ro and the role chatbot_hr: db/access/.
 
 -- The identity lives in settings, so the generated SQL must not be able to change a setting.
 -- Only the API login may, before it switches to chatbot_ro (nl2sql/execution.py).
