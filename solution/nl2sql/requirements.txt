@@ -1,0 +1,5 @@
+# CPU build of PyTorch: the GPU memory is kept for Ollama, and the CUDA build would add several GB.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.16.0+cpu
+sentence-transformers==6.3.0
+transformers==5.27.1

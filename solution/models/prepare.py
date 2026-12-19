@@ -1,11 +1,11 @@
-"""Pull the models into the Ollama volume if missing, then load them so the first question is fast."""
+"""Download the models into their volumes if missing (Ollama models, reranker), then load them so the first question is fast."""
 import json
 import sys
 import time
 
 import httpx
 
-from core.config import EMBEDDING_MODEL, GENERATION_MODEL, OLLAMA_URL
+from core.config import EMBEDDING_MODEL, GENERATION_MODEL, OLLAMA_URL, RERANKER_MODEL
 
 MAX_FAILURES = 30
 CHECK_EVERY = 20          # seconds
@@ -49,7 +49,26 @@ def pull(client, model):
     sys.exit(f"could not pull {model}: run 'docker compose up' again to resume")
 
 
+def fetch_reranker():
+    """Not fatal: without it, the examples are ranked by embeddings alone."""
+    from huggingface_hub import snapshot_download
+    files = {"allow_patterns": ["*.json", "*.safetensors", "*.model"], "ignore_patterns": ["onnx/*"]}
+    try:
+        snapshot_download(RERANKER_MODEL, local_files_only=True, **files)
+        return print(f"{RERANKER_MODEL}: already there")
+    except Exception:
+        pass
+    for attempt in range(1, 6):
+        try:
+            snapshot_download(RERANKER_MODEL, **files)
+            return print(f"{RERANKER_MODEL}: downloaded")
+        except Exception as exc:
+            print(f"{RERANKER_MODEL}: {type(exc).__name__} (retry {attempt}/5)", flush=True)
+            time.sleep(3)
+
+
 def main():
+    fetch_reranker()
     with httpx.Client(base_url=OLLAMA_URL, timeout=httpx.Timeout(600, connect=10)) as client:
         for model in (GENERATION_MODEL, EMBEDDING_MODEL):
             if model not in installed(client):

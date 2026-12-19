@@ -3,7 +3,9 @@
 HR chatbot for MedNumTrust. Everything runs locally: PostgreSQL + pgvector, Ollama, and a FastAPI service.
 Principle: **the LLM proposes, code checks.**
 
-**Status:** step 1, the skeleton. `/chat` respects the full contract but returns a placeholder answer.
+**Status:** step 2. Questions about HR data are answered by SQL (`nl2sql/`). Questions about documents still get a placeholder.
+**Until the guardrails package validates SQL** (its step 2b), the default configuration refuses every SQL answer. To try it in
+development, put `GUARDRAILS_REQUIRED=false` and `GUARDRAILS_IMPL=fallback` in `solution/.env`.
 
 ## Start
 
@@ -13,7 +15,7 @@ docker compose up
 ```
 
 No configuration is needed. The API is ready on <http://localhost:8000> as soon as the database is loaded.
-The first start also builds the API image and downloads the Ollama image (3.5 GB) and the models (about 6 GB);
+The first start also builds the API image and downloads the Ollama image (3.5 GB) and the models (about 8 GB);
 the API already answers meanwhile. Follow the download with `docker compose logs -f models`.
 
 | Need | Command |
@@ -24,7 +26,7 @@ the API already answers meanwhile. Follow the download with `docker compose logs
 | Stop, keep data and models | `docker compose down` |
 | Stop and delete data **and models** | `docker compose down -v` |
 
-Requirements: Docker with Compose v2.24 or later, about 20 GB of free disk and, for the GPU, an NVIDIA driver with 8 GB of VRAM.
+Requirements: Docker with Compose v2.24 or later, about 25 GB of free disk and, for the GPU, an NVIDIA driver with 8 GB of VRAM.
 
 ## Services and ports
 
@@ -35,6 +37,7 @@ Requirements: Docker with Compose v2.24 or later, about 20 GB of free disk and, 
 | `ollama` | Generation and embeddings | 11435 | no, loopback only |
 | `migrate` | One-shot: loads the HRIS, applies migrations | none | no |
 | `models` | One-shot: downloads and warms the models | none | no |
+| `kb` | One-shot: builds the NL2SQL knowledge base when its sources change | none | no |
 
 5433 and 11435 avoid clashing with a PostgreSQL or an Ollama already installed on the machine.
 
@@ -46,10 +49,13 @@ All are optional. To change one, copy the root `.env.example` to `solution/.env`
 |---|---|---|
 | `POSTGRES_PASSWORD` | `postgres` | Database owner, used by `migrate` only |
 | `API_DB_PASSWORD` | `local_api` | Role `mnt_api`: logs and feedback |
-| `CHATBOT_RO_PASSWORD` | `local_ro` | Role `chatbot_ro`: will run the generated SQL |
+| `CHATBOT_RO_PASSWORD` | `local_ro` | Role `chatbot_ro`: runs the generated SQL. The API takes this role, it does not log in with it |
+| `GUARDRAILS_REQUIRED` | `true` | `true`: everything is refused if the guardrails package is absent or broken |
+| `GUARDRAILS_IMPL` | `package` | `fallback`: minimal checks. Ignored when the line above is `true` |
 | `API_PORT`, `DB_PORT`, `OLLAMA_PORT` | 8000, 5433, 11435 | Host ports |
 | `GENERATION_MODEL` | `qwen2.5:7b` | Answers and NL2SQL |
 | `EMBEDDING_MODEL` | `bge-m3` | Multilingual embeddings |
+| `RERANKER_MODEL` | `BAAI/bge-reranker-v2-m3` | Ranks the examples, on CPU |
 | `OLLAMA_KEEP_ALIVE` | `24h` | Keeps the models in VRAM |
 | `OLLAMA_CONTEXT_LENGTH` | `8192` | Lower it if VRAM is short |
 
@@ -62,7 +68,7 @@ The default passwords are public. They are acceptable only because the database 
 |---|---|---|
 | `qwen2.5:7b` | Generation, NL2SQL | `ollama` service, GPU |
 | `bge-m3` | Embeddings | `ollama` service, GPU |
-| `bge-reranker-v2-m3` | Reranking | Planned, not installed yet |
+| `bge-reranker-v2-m3` | Ranking the examples | API container, CPU, weights in the `hf` volume |
 | Tesseract `fra` | OCR of the scanned agreement | API image |
 | `qwen2.5vl:7b` | Reading the image-only org chart, offline at ingestion | Developer machine only, never loaded at run time |
 
@@ -76,14 +82,21 @@ built on them. `db/migrate.py` therefore runs on every `up`, in this order:
 3. apply `db/persistent/*.sql` **once**: our own tables. They have no foreign key to the HRIS, so logs survive reloads;
 4. apply `db/post_load/*.sql` **every time**: which tables `chatbot_ro` may read;
 5. apply `db/access/*.sql` **every time**: views and row-level security. The folder may be missing;
-6. check, last, that `employee_private`, `app_config` and our own tables are closed to `chatbot_ro`.
+6. check, last, that `employee_private`, `app_config` and our own tables are closed to `chatbot_ro`, that personal tables
+   have row-level security, and that it can neither write nor change its identity.
    If not, everything since step 2 is rolled back and the API does not start.
 
 ## Guardrails
 
-The code only calls `api/safety.py`. It uses the `guardrails` package when it provides `check_input`, `validate_sql`,
-`scan_output`, `k_anonymity_ok` and `refusal_message`, otherwise a minimal fallback. `/health` says which one is active:
-`"guardrails": "yassir"` or `"fallback"`. If a guardrail raises an exception, the request is refused, not let through.
+The code only calls `api/safety.py`. `/health` gives its state in `guardrails`:
+
+| State | When |
+|---|---|
+| `yassir` | The `guardrails` package is in place |
+| `fail_closed` | The package is broken, or absent while required: every request is refused |
+| `fallback` | Minimal checks, for development: needs `GUARDRAILS_REQUIRED=false` |
+
+If a guardrail raises an exception, that request is refused, not let through.
 
 A package that needs extra libraries ships its own `requirements.txt` in its folder: the image build installs it.
 
@@ -96,9 +109,13 @@ A package that needs extra libraries ships its own `requirements.txt` in its fol
 | `api/pipeline.py` | Question to answer: the place where router, NL2SQL, RAG and guardrails plug in |
 | `api/safety.py` | Single door to the guardrails |
 | `api/store.py` | Writes to `app.interactions` and `app.feedback` |
+| `core/database.py` | Connections. `reader()` opens the read-only transaction of a user |
+| `core/corpus.py` | The only files that may be indexed: `data/sharepoint` |
+| `nl2sql/` | Question to SQL to answer. Entry point: `nl2sql.answer(question, user, lang, context)` |
+| `nl2sql/data/` | Reviewed examples, rules, thresholds, benchmark questions |
 | `db/` | Migration runner and SQL files |
 | `models/prepare.py` | Model download and warm-up |
-| `tests/` | Contract tests |
+| `tests/` | Tests. Those of the image are slow: `RUN_IMAGE_TESTS=1` |
 
 **Reference date.** Use `core.config.REFERENCE_DATE` in Python and `app.reference_date()` in SQL, which is generated from it.
 A test fails if a module reads the system clock. Log timestamps are the only exception.
@@ -124,5 +141,8 @@ pip install -r requirements.txt pytest
 python -m pytest solution/tests -q
 python eval/evaluate.py --questions eval/questions_dev.jsonl --config eval/eval_config.json --db data/hris/mednumtrust_hr.db --endpoint http://127.0.0.1:8000 --team exit_code --out results/
 ```
+
+NL2SQL benchmark, from the repository root with the stack running, `PYTHONPATH=solution` and `ADMIN_DATABASE_URL` set:
+`python -m nl2sql.benchmark --sets dev,holdout`.
 
 Scores and problems met are in [docs/journal/core.md](../docs/journal/core.md).

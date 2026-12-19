@@ -1,4 +1,5 @@
 import logging
+import threading
 import time
 from contextlib import asynccontextmanager
 from uuid import uuid4
@@ -9,6 +10,7 @@ from fastapi import FastAPI, HTTPException
 from api import pipeline, safety, store
 from api.contract import ChatRequest, ChatResponse, FeedbackRequest, FeedbackResponse
 from core.config import OLLAMA_URL, REFERENCE_DATE
+from nl2sql import reranker, retrieval
 
 log = logging.getLogger("uvicorn.error")
 
@@ -17,6 +19,8 @@ log = logging.getLogger("uvicorn.error")
 async def lifespan(_):
     safety.log_active()
     store.pool.open()
+    # In the background: the API answers without reranking until the model is in memory.
+    threading.Thread(target=reranker.load, daemon=True).start()
     yield
     store.pool.close()
 
@@ -66,5 +70,9 @@ def health():
         loaded = [m["name"] for m in httpx.get(f"{OLLAMA_URL}/api/ps", timeout=2).json()["models"]]
     except Exception:
         loaded = None       # reported, but not fatal: models may still be downloading
+    try:
+        kb = bool(retrieval.knowledge())
+    except Exception:
+        kb = False          # the kb service has not finished yet
     return {"status": "ok", "reference_date": REFERENCE_DATE.isoformat(), "models_loaded": loaded,
-            "guardrails": safety.ACTIVE}
+            "guardrails": safety.ACTIVE, "knowledge_base": kb, "reranker": reranker.ready()}

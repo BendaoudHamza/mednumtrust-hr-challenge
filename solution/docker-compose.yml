@@ -73,8 +73,27 @@ services:
       OLLAMA_URL: http://ollama:11434
       GENERATION_MODEL: ${GENERATION_MODEL:-qwen2.5:7b}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-bge-m3}
+      RERANKER_MODEL: ${RERANKER_MODEL:-BAAI/bge-reranker-v2-m3}
+      HF_HOME: /models/hf
+    volumes: ["hf:/models/hf"]
     depends_on:
       ollama: { condition: service_healthy }
+    restart: "no"
+
+  # One-shot: the NL2SQL knowledge base, from the organisers' dictionary, rules and schema. Skipped when unchanged.
+  kb:
+    <<: *api-image
+    command: ["python", "-m", "nl2sql.build_kb"]
+    environment:
+      <<: *model-env
+      ADMIN_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/mednumtrust
+      DATA_DIR: /repo/data
+    volumes:
+      - ../data/nl2sql_seed:/repo/data/nl2sql_seed:ro
+      - ../data/hris/schema.sql:/repo/data/hris/schema.sql:ro
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      models: { condition: service_completed_successfully }
     restart: "no"
 
   api:
@@ -85,10 +104,13 @@ services:
       # true: without the guardrails package, every request is refused. false is for development only.
       GUARDRAILS_REQUIRED: ${GUARDRAILS_REQUIRED:-true}
       GUARDRAILS_IMPL: ${GUARDRAILS_IMPL:-package}      # "fallback" counts only when the line above is false
+      HF_HUB_OFFLINE: "1"       # weights come from the volume, never from the network at request time
+    volumes: ["hf:/models/hf:ro"]
     ports: ["${API_PORT:-8000}:8000"]
     depends_on:
       migrate: { condition: service_completed_successfully }
       ollama: { condition: service_healthy }
+      # Not "kb": during the first download the API already answers, and /health says what is missing.
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
       interval: 5s
@@ -100,3 +122,4 @@ services:
 volumes:
   pgdata:
   ollama:
+  hf:

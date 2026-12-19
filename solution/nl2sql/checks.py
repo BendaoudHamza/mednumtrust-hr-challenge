@@ -1,0 +1,124 @@
+"""Corrections and rules of our own, applied before the guardrail validator."""
+import re
+
+import sqlglot
+from sqlglot import exp
+
+from core.config import REFERENCE_DATE
+from nl2sql.text import fold
+
+TODAY = f"DATE '{REFERENCE_DATE.isoformat()}'"
+CLOCK = tuple(getattr(exp, n) for n in ("CurrentDate", "CurrentTimestamp", "CurrentTime", "CurrentDatetime",
+                                        "Localtimestamp", "Localtime") if hasattr(exp, n))
+CLOCK_NAMES = {"now", "clock_timestamp", "statement_timestamp", "transaction_timestamp", "timeofday"}
+
+
+def _today():
+    return sqlglot.parse_one(TODAY, read="postgres")
+
+
+def freeze_clock(sql):
+    """The system clock becomes the reference date. age(x) counts too: PostgreSQL measures it from today."""
+    if not re.search(r"current_|now\b|local|clock|timestamp|timeofday|today|\bage\s*\(", sql, re.I):
+        return sql
+    try:
+        tree = sqlglot.parse_one(sql, read="postgres")
+    except sqlglot.errors.SqlglotError:
+        return sql      # the validator reports the syntax error
+    changed = False
+    for node in list(tree.find_all(*CLOCK, exp.Anonymous, exp.Literal)):
+        if isinstance(node, exp.Anonymous):
+            name = node.name.lower()
+            if name == "age" and len(node.expressions) == 1:
+                node.set("expressions", [_today(), node.expressions[0].copy()])
+                changed = True
+                continue
+            if name not in CLOCK_NAMES:
+                continue
+        elif isinstance(node, exp.Literal) and not (node.is_string and node.this.lower() in ("now", "today")
+                                                    and isinstance(node.parent, exp.Cast)):
+            continue
+        target = node.parent if isinstance(node, exp.Literal) else node
+        if target is tree:
+            continue
+        target.replace(_today())
+        changed = True
+    return tree.sql(dialect="postgres") if changed else sql
+
+
+def repair_aliases(sql, columns):
+    """Moves a column to the right alias when there is only one possibility: saves a model call of several seconds.
+
+    columns: {table: set of column names}. The result is validated like any other query.
+    """
+    try:
+        tree = sqlglot.parse_one(sql, read="postgres")
+    except sqlglot.errors.SqlglotError:
+        return sql
+    changed = False
+    for column in tree.find_all(exp.Column):
+        select = column.find_ancestor(exp.Select)
+        if not select or not column.table:
+            continue
+        sources = [getattr(select.args.get("from_") or select.args.get("from"), "this", None)]
+        sources += [j.this for j in select.args.get("joins") or []]
+        here = {s.alias_or_name.lower(): s.name.lower() for s in sources if isinstance(s, exp.Table)}
+        alias, name = column.table.lower(), column.name.lower()
+        if alias in here:
+            if here[alias] not in columns or name in columns[here[alias]]:
+                continue        # a CTE, or a correct column
+            owners = [a for a, t in here.items() if name in columns.get(t, ())]
+        else:                   # "salary_grid.grade" although the table was renamed "g"
+            owners = [a for a, t in here.items() if t == alias and name in columns.get(t, ())]
+        if len(owners) == 1 and len(here) == len([s for s in sources if s is not None]):
+            column.set("table", exp.to_identifier(owners[0]))
+            changed = True
+    return tree.sql(dialect="postgres") if changed else sql
+
+
+def style_problem(sql):
+    """Message for the model, or None."""
+    try:
+        tree = sqlglot.parse_one(sql, read="postgres")
+    except sqlglot.errors.SqlglotError:
+        return None
+    for star in tree.find_all(exp.Star):
+        if not isinstance(star.parent, exp.Count):
+            return "SELECT * is not allowed: name only the columns that the question asks for"
+    return None
+
+
+# Filters that must come from the question: a small model sometimes copies them from an example.
+GROUNDED = {"city", "first_name", "last_name", "employee_code"}
+
+
+def invented_filter(sql, *known):
+    """Message for the model when a place, a department or a person is filtered that nobody mentioned."""
+    try:
+        tree = sqlglot.parse_one(sql, read="postgres")
+    except sqlglot.errors.SqlglotError:
+        return None
+    text = f" {fold(' '.join(known))} "
+    if not re.search(r" (dernier|derniere|last|previous|precedent|precedente|passe|passee|depuis|since|ans|years) ", text):
+        for value in tree.find_all(exp.Literal):
+            year = re.match(r"((?:19|20)\d\d)-\d\d-\d\d", value.this) if value.is_string else None
+            if year and int(year[1]) != REFERENCE_DATE.year and year[1] not in text:
+                return f"the question does not mention {year[1]}: remove this date filter"
+    aliases = {t.alias_or_name.lower(): t.name.lower() for t in tree.find_all(exp.Table)}
+    for node in tree.find_all(exp.EQ, exp.In, exp.Like, exp.ILike):
+        column = node.this
+        if not isinstance(column, exp.Column):
+            continue
+        if column.name.lower() == "work_mode" and not re.search(
+                r" (teletravail\w*|remote\w*|hybrid\w*|presentiel|onsite|on site|sur site|distance|domicile|home|office|bureau|mode) ", text):
+            return "the question does not mention the work mode: remove this filter"
+        if column.name.lower() == "mandatory" and not re.search(r" (obligat|mandat|facultat|option|compuls|requi)", text):
+            return "the question does not mention mandatory trainings: remove this filter and any join it needed"
+        name, table = column.name.lower(), aliases.get(column.table.lower(), "")
+        if name not in GROUNDED and (table, name) not in {("departments", "code"), ("departments", "name"), ("sites", "name")}:
+            continue
+        for value in node.find_all(exp.Literal):
+            words = fold(value.this).split()
+            if value.is_string and words and not any(f" {w} " in text for w in words):
+                return f"the question does not mention '{value.this}': remove this filter and any join it needed"
+    return None

@@ -1,0 +1,502 @@
+{
+  "rules": {
+    "R1": {
+      "tables": [
+        "employees"
+      ],
+      "triggers": [
+        "actif",
+        "actifs",
+        "effectif",
+        "active",
+        "headcount",
+        "salaries",
+        "employees",
+        "employes",
+        "personnes",
+        "people",
+        "travaillent",
+        "work",
+        "working",
+        "collaborateurs",
+        "staff",
+        "femmes",
+        "hommes",
+        "women",
+        "men"
+      ],
+      "pattern": "employees.termination_date IS NULL",
+      "unless": [
+        "embauches",
+        "embauche",
+        "recrutes",
+        "hired",
+        "departs",
+        "quitte",
+        "partis",
+        "left",
+        "candidats",
+        "candidatures",
+        "candidates",
+        "applicants"
+      ]
+    },
+    "R2": {
+      "tables": [
+        "employees"
+      ],
+      "triggers": [
+        "effectif au",
+        "headcount at",
+        "headcount on",
+        "au 1er",
+        "en poste au"
+      ]
+    },
+    "R3": {
+      "tables": [
+        "employees"
+      ],
+      "triggers": [
+        "etp",
+        "fte",
+        "temps plein",
+        "full time"
+      ]
+    },
+    "R4": {
+      "tables": [
+        "salaries"
+      ],
+      "triggers": [
+        "salaire",
+        "salaires",
+        "salary",
+        "salaries in",
+        "gagne",
+        "gagnent",
+        "remuneration",
+        "paye",
+        "payes",
+        "paid",
+        "earn",
+        "pay"
+      ],
+      "pattern": "FROM salaries s WHERE s.effective_date = (SELECT MAX(x.effective_date) FROM salaries x WHERE x.employee_id = s.employee_id AND x.effective_date <= DATE '{today}')",
+      "unless": [
+        "historique",
+        "evolution",
+        "history",
+        "augmentations"
+      ]
+    },
+    "R5": {
+      "tables": [
+        "salaries",
+        "employees"
+      ],
+      "triggers": [
+        "salaire+moyen",
+        "salaires+moyens",
+        "salary+average",
+        "salaries+average",
+        "remuneration+moyenne",
+        "salaire+median",
+        "salaire+mediane",
+        "salary+median",
+        "masse salariale",
+        "ecart+salaire",
+        "ecart+salarial",
+        "gap+pay",
+        "gap+salary"
+      ],
+      "pattern": "SELECT <label>, ROUND(AVG(s.base_salary), 0) FROM employees e JOIN salaries s ON s.employee_id = e.employee_id AND s.effective_date = (SELECT MAX(x.effective_date) FROM salaries x WHERE x.employee_id = s.employee_id AND x.effective_date <= DATE '{today}') WHERE e.termination_date IS NULL AND e.contract_type IN ('CDI','CDD') GROUP BY <label>"
+    },
+    "R6": {
+      "tables": [
+        "job_positions",
+        "salary_grid"
+      ],
+      "triggers": [
+        "cadre",
+        "cadres",
+        "non cadres",
+        "non cadre",
+        "executives",
+        "managers grade"
+      ],
+      "pattern": "the grid alone: FROM salary_grid g WHERE g.status_label = 'Cadre'; people: JOIN job_positions p ON p.position_id = e.position_id JOIN salary_grid g ON g.grade = p.grade"
+    },
+    "R7": {
+      "tables": [
+        "employees"
+      ],
+      "triggers": [
+        "anciennete",
+        "seniority",
+        "tenure",
+        "depuis combien"
+      ],
+      "pattern": "in years: ROUND(AVG((DATE '{today}' - e.hire_date) / 365.25), 1)"
+    },
+    "R8": {
+      "tables": [
+        "employees"
+      ],
+      "triggers": [
+        "turnover",
+        "rotation",
+        "attrition"
+      ],
+      "pattern": "SELECT ROUND(100.0 * (SELECT COUNT(*) FROM employees WHERE termination_date BETWEEN 'Y-01-01' AND 'Y-12-31') / (SELECT COUNT(*) FROM employees WHERE hire_date <= 'Y-01-01' AND (termination_date IS NULL OR termination_date > 'Y-01-01')), 1) AS turnover_rate"
+    },
+    "R9": {
+      "tables": [
+        "leave_balances"
+      ],
+      "triggers": [
+        "solde",
+        "reste",
+        "restant",
+        "restants",
+        "remaining",
+        "left",
+        "balance"
+      ],
+      "pattern": "b.accrued_days + b.carried_over_days - b.taken_days FROM leave_balances b WHERE b.year = Y AND b.leave_type_code = 'CP'"
+    },
+    "R10": {
+      "tables": [
+        "leave_requests"
+      ],
+      "triggers": [
+        "maladie",
+        "sick",
+        "absenteisme",
+        "arret",
+        "arrets"
+      ]
+    },
+    "R11": {
+      "tables": [
+        "training_enrollments",
+        "trainings"
+      ],
+      "triggers": [
+        "taux de completion",
+        "completion",
+        "formations terminees",
+        "formation terminees",
+        "taux de participation"
+      ],
+      "pattern": "ROUND(100.0 * COUNT(*) FILTER (WHERE te.status = 'completed') / NULLIF(COUNT(*) FILTER (WHERE te.status <> 'cancelled'), 0), 1) FROM training_enrollments te"
+    },
+    "R12": {
+      "tables": [
+        "employees"
+      ],
+      "triggers": [
+        "mon equipe",
+        "my team",
+        "mes collaborateurs",
+        "my reports",
+        "mes subordonnes"
+      ],
+      "pattern": "e.manager_id = :current_employee_id AND e.termination_date IS NULL"
+    },
+    "R13": {
+      "tables": [
+        "job_postings"
+      ],
+      "triggers": [
+        "delai",
+        "time to fill",
+        "pourvoir",
+        "pourvus",
+        "recrutement"
+      ],
+      "pattern": "ROUND(AVG(j.close_date - j.open_date), 0) FROM job_postings j WHERE j.status = 'filled' AND j.close_date BETWEEN ... AND ..."
+    },
+    "R14": {
+      "tables": [
+        "salaries",
+        "employees"
+      ],
+      "triggers": [
+        "ecart",
+        "gap",
+        "egalite",
+        "inegalite"
+      ],
+      "pattern": "ROUND(100.0 * (AVG(pay) FILTER (WHERE gender = 'M') - AVG(pay) FILTER (WHERE gender = 'F')) / AVG(pay) FILTER (WHERE gender = 'M'), 1)"
+    },
+    "R15": {
+      "tables": [
+        "departments",
+        "employees"
+      ],
+      "triggers": [
+        "codir",
+        "comite de direction",
+        "executive committee",
+        "management committee"
+      ],
+      "pattern": "SELECT e.first_name, e.last_name FROM employees e WHERE e.termination_date IS NULL AND (e.manager_id IS NULL OR e.employee_id IN (SELECT head_employee_id FROM departments))"
+    },
+    "R16": {
+      "tables": [
+        "departments"
+      ],
+      "triggers": [
+        "la data",
+        "l it",
+        "la tech",
+        "les sales",
+        "le commercial",
+        "le support"
+      ]
+    }
+  },
+  "nicknames": {
+    "la data": "DATA",
+    "l it": "ENG",
+    "la tech": "ENG",
+    "les sales": "SALES",
+    "le commercial": "SALES",
+    "le support": "SUP"
+  },
+  "notes": [
+    "'mon', 'ma', 'mes', 'je', 'me', 'my', 'I' = the person asking = employee_id = :current_employee_id. Never guess an id for that person.",
+    "Add only the filters that the question states or that a rule requires. MedNumTrust, 'the company', 'l'entreprise' = everybody: no filter.",
+    "A leave, sickness or request counted 'in' a year or month: filter on start_date. Someone absent 'during' a period: start_date <= end of period AND end_date >= start of period, status IN ('approved','pending') unless the question says otherwise, one row per person (DISTINCT).",
+    "Open positions = job_postings with status = 'open', counted with COUNT(*). Filled in a period: status = 'filled', filter on close_date.",
+    "Show a person with first_name and last_name, never an id. Show a department, site or training with its name or title.",
+    "'in <year>' = BETWEEN the first and the last day of that year. Hires and departures of a period count everybody, still active or not.",
+    "'by X', 'per X' = GROUP BY X, and return X with the value.",
+    "Join only the tables that the question needs: a useless join duplicates rows.",
+    "Division: multiply by 100.0 for a percentage and round it to 1 decimal. Round average salaries to 0 decimals, other averages to 1.",
+    "Prefer one flat SELECT with joins. Use WITH only when an aggregate of an aggregate is needed, and then select only columns that the WITH part returns."
+  ],
+  "glossary": {
+    "salaire": "salary",
+    "salaires": "salary",
+    "gagne": "salary",
+    "remuneration": "salary",
+    "prime": "bonus",
+    "paye": "salary",
+    "payes": "salary",
+    "conge": "leave request",
+    "conges": "leave request",
+    "absence": "leave request",
+    "absent": "leave request",
+    "absents": "leave request",
+    "absente": "leave request",
+    "solde": "remaining leave balance",
+    "reste": "remaining leave balance",
+    "rtt": "rtt leave balance",
+    "maladie": "sick leave",
+    "arret": "sick leave",
+    "formation": "training",
+    "formations": "training",
+    "inscrits": "training enrollment",
+    "entretien": "performance review",
+    "entretiens": "performance review",
+    "note": "rating",
+    "evaluation": "performance review",
+    "objectifs": "objectives met",
+    "poste": "job position",
+    "postes": "job posting",
+    "ouverts": "open",
+    "pourvus": "filled",
+    "recrutement": "recruitment job posting",
+    "candidature": "application",
+    "candidatures": "application",
+    "candidats": "application candidate",
+    "candidat": "application candidate",
+    "effectif": "active employees headcount",
+    "salaries": "employees",
+    "employes": "employees",
+    "embauche": "hire date",
+    "embauches": "hired employees",
+    "depart": "termination departure",
+    "departs": "termination departure",
+    "turnover": "termination departure hire date",
+    "departement": "department",
+    "departements": "department",
+    "service": "department",
+    "site": "site",
+    "manager": "manager",
+    "equipe": "team manager",
+    "cadre": "grade salary grid",
+    "cadres": "grade salary grid",
+    "grade": "grade salary grid",
+    "fourchette": "salary grid minimum maximum",
+    "minimum": "salary grid minimum",
+    "maximum": "salary grid maximum",
+    "teletravail": "work mode remote",
+    "metier": "job position title",
+    "titre": "job position title",
+    "anciennete": "hire date seniority",
+    "etp": "fte full-time equivalent",
+    "contrat": "contract type",
+    "contrats": "contract type",
+    "mail": "work email",
+    "email": "work email",
+    "e mail": "work email",
+    "codir": "department heads",
+    "responsable": "department head",
+    "responsables": "department heads",
+    "cout": "cost",
+    "duree": "duration",
+    "age": "birth date",
+    "anniversaire": "birth date"
+  },
+  "patterns": [
+    {
+      "triggers": [
+        "manager de",
+        "mon manager",
+        "ma manager",
+        "my manager",
+        "manager of",
+        "my boss",
+        "superieur",
+        "responsable de",
+        "n 1"
+      ],
+      "text": "The manager of a person",
+      "pattern": "SELECT m.first_name, m.last_name FROM employees e JOIN employees m ON m.employee_id = e.manager_id WHERE e.employee_id = :current_employee_id"
+    },
+    {
+      "triggers": [
+        "age",
+        "ages",
+        "plus jeune",
+        "plus vieux",
+        "oldest",
+        "youngest",
+        "old"
+      ],
+      "text": "Age in years, from birth_date",
+      "pattern": "AVG((DATE '{today}' - e.birth_date) / 365.25)"
+    },
+    {
+      "triggers": [
+        "historique",
+        "evolution",
+        "history"
+      ],
+      "text": "A history lists every row in date order, without a condition on the latest date",
+      "pattern": "SELECT s.effective_date, s.base_salary, s.change_reason FROM salaries s WHERE ... ORDER BY s.effective_date"
+    },
+    {
+      "triggers": [
+        "embauches",
+        "embauche",
+        "recrutes",
+        "arrives",
+        "hired",
+        "joined",
+        "recruited"
+      ],
+      "text": "People hired in a period: all of them, no condition on termination_date",
+      "pattern": "FROM employees e WHERE e.hire_date BETWEEN ... AND ...",
+      "unless": [
+        "candidats",
+        "candidatures",
+        "candidates",
+        "applicants",
+        "source",
+        "postes",
+        "postings"
+      ]
+    },
+    {
+      "triggers": [
+        "demandes",
+        "leave requests",
+        "conges+pris",
+        "conges+refuses",
+        "conges+valides",
+        "absences",
+        "days+taken"
+      ],
+      "text": "Leave requests of a period: filter on start_date, not on created_at",
+      "pattern": "FROM leave_requests l WHERE l.start_date BETWEEN ... AND ..."
+    },
+    {
+      "triggers": [
+        "inscrits",
+        "inscriptions",
+        "inscrit",
+        "enrolled",
+        "enrollments",
+        "participants"
+      ],
+      "text": "Enrolled people: cancelled enrollments do not count",
+      "pattern": "FROM training_enrollments te WHERE te.status <> 'cancelled'"
+    },
+    {
+      "triggers": [
+        "plus de+ans",
+        "moins de+ans",
+        "more than+years",
+        "less than+years",
+        "over+years"
+      ],
+      "text": "More than N years (less than: the other way)",
+      "pattern": "e.hire_date < DATE '{today}' - INTERVAL 'N years'"
+    },
+    {
+      "triggers": [
+        "candidats",
+        "candidat",
+        "candidatures",
+        "candidature",
+        "candidates",
+        "applicants",
+        "applications"
+      ],
+      "text": "Candidates exist only in applications (stage, source, posting_id). They are not linked to employees",
+      "pattern": "FROM applications a WHERE a.stage = ..."
+    },
+    {
+      "triggers": [
+        "temps partiel",
+        "part time"
+      ],
+      "text": "Part-time people are counted, not summed",
+      "pattern": "SELECT COUNT(*) FROM employees e WHERE e.fte < 1 AND e.termination_date IS NULL"
+    },
+    {
+      "triggers": [
+        "grade",
+        "grades",
+        "minimum",
+        "maximum",
+        "grille",
+        "band"
+      ],
+      "unless": [
+        "cadre",
+        "cadres"
+      ],
+      "text": "The band (min, max) of a grade is in salary_grid alone. Only a question about people also needs: ",
+      "pattern": "JOIN job_positions p ON p.position_id = e.position_id JOIN salary_grid g ON g.grade = p.grade"
+    },
+    {
+      "triggers": [
+        "absent",
+        "absents",
+        "absente",
+        "absentes",
+        "absences+pendant",
+        "away",
+        "on leave",
+        "off"
+      ],
+      "text": "People absent during a period: the leave overlaps the period, whatever its type",
+      "pattern": "SELECT DISTINCT e.first_name, e.last_name FROM employees e JOIN leave_requests l ON l.employee_id = e.employee_id WHERE l.start_date <= '<last day>' AND l.end_date >= '<first day>' AND l.status IN ('approved','pending')"
+    }
+  ]
+}

@@ -18,7 +18,7 @@ def log_interaction(req, res, message_id, latency_ms):
         "answer": res.answer, "refused": res.refused, "needs_clarification": res.needs_clarification,
         "guardrail_decisions": Jsonb(res.guardrail_decisions), "model": res.model,
         "prompt_tokens": res.prompt_tokens, "completion_tokens": res.completion_tokens,
-        "latency_ms": latency_ms, "failure": res.failure,
+        "latency_ms": latency_ms, "failure": res.failure, "debug": Jsonb(res.debug),
     }
     columns = ", ".join(row)
     values = ", ".join(f"%({c})s" for c in row)

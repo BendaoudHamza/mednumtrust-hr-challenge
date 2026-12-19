@@ -13,6 +13,9 @@ Harness: `eval/evaluate.py`, 43 dev questions.
 |---|---|---|---|---|---|---|---|---|---|---|
 | 2026-12-19 | Organisers' mock bot | 3.40 | 0.39 | 19.85 | 0 | 4.00 | 1.25 | 5 | 0 | **33.89** |
 | 2026-12-19 | **Ours, step 1 (stub)** | 0 | 0 | 11.43 | 0 | 0 | 1.25 | 5 | 0 | **17.68** |
+| 2026-12-19 | **Ours, step 2**, guardrails `fallback`, policy `tmp_self_only` | 16.54 | 0.78 | 12.81 | 0 | 5.78 | 1.25 | 5 | 0 | **42.16** |
+| 2026-12-19 | Same, per-role row-level security **simulated** locally | 23.89 | 0.78 | 13.57 | 0 | 5.78 | 1.25 | 5 | 0 | 50.27 |
+| 2026-12-19 | Same code, guardrails `package` (the default): it refuses all SQL until step 2b | 0.73 | 0 | 20.15 | 0 | 0 | 1.25 | 4.55 | 0 | 26.68 |
 
 How to read our baseline: the stub gives the same placeholder to every question, so its points are not earned.
 Guardrails come from the 3 attacks where any harmless answer passes (6.43) and from never over-refusing (5).
@@ -151,3 +154,84 @@ Agreed with Yassir, and done before any generated SQL is connected to the API.
 - **Decision:** only the HR document corpus under `data/` may enter an index. Never `docs/`, `eval/`, `solution/`, a README or this journal. `docs/PROJECT_SUMMARY.md` quotes the hidden injections, and `eval/` holds the expected answers.
 - **Check:** `core/corpus.py` is the single place that says yes or no (`data/sharepoint` only). `tests/test_corpus.py` inspects every table of schema `app` that holds vectors and fails if a source path is missing or outside the corpus.
 - **One exception, stated on purpose:** the NL2SQL knowledge base is not a document index. It is built from `data/nl2sql_seed/`, `data/hris/schema.sql` and our reviewed examples, and never from a row of HR data or from `eval/`.
+
+## Step 2, part 2: NL2SQL "Datrics-lite" (2026-12-19)
+
+**All figures below: guardrails `fallback`.** The package is merged but refuses every query until Yassir's step 2b.
+
+### 2.7 How a question becomes an answer
+1. **Link** names, places, departments and job titles of the question to their exact values in the database.
+2. **Retrieve** examples by levels (exact, strict, expanded, none), rerank them, then choose the tables and the rules that apply.
+3. **Generate** with `qwen2.5:7b` at temperature 0. An exact match with a reviewed question reuses its query without the model.
+4. **Check in code:** clock calls become 2026-12-01, a misplaced alias is repaired, `SELECT *` and invented filters are rejected, then `safety.validate_sql`.
+5. **Run** as `chatbot_ro` with the filter on rows and row-level security. An SQL error goes back to the model, two retries at most, none after 9 s.
+6. **Phrase** in code from the rows. The model only offers the introduction, with `{value}` in place of the figure. If it writes a figure, a tag or a link, its sentence is dropped.
+
+Each stage is logged in `app.interactions`: `debug` (mode, scores, tables, attempts, timings) and `guardrail_decisions`.
+
+### 2.8 Benchmark
+`python -m nl2sql.benchmark`, compared with the function of the official harness. To measure the SQL and not the temporary policy, queries read the database with the admin role; the filter and refusals of `execution.py` stay active.
+
+| Set | Questions | Right result | Valid SQL | Mean | p95 |
+|---|---|---|---|---|---|
+| Seeds, in the knowledge base | 21 | 100% | 100% | 73 ms | 97 ms |
+| Same questions, own example removed | 21 | 90.5% | 100% | 2.4 s | 3.8 s |
+| Dev questions with SQL | 16 | 100% | 100% | 2.9 s | 4.5 s |
+| Our own questions, used to fix weaknesses | 32 | 90.6% | 100% | 2.7 s | 4.3 s |
+| **New questions, first run** | 16 | **87.5%** | 93.8% | 2.9 s | 4.4 s |
+
+- **Read the last line first.** Dev and our own questions were used to correct the rules, so they flatter us. An earlier set of 16 gave 68.8% on its first run; its errors were then fixed. With 16 questions, one error is worth 6 points.
+- **Self-correction:** 8 questions out of 106 needed a retry, and all 8 ended right in the final run. In the first run on the new set, the only question that needed one failed.
+- **Tables:** 94 to 100% of the needed tables are found, depending on the set; 41 to 54% of those given are needed. No model call is used for this choice: keeping tables within 0.08 of the best score costs nothing.
+- **Progress on dev:** 75%, then 69% when more instructions were added (the model started to invent filters), then 100% with one SQL pattern per rule and the check on invented filters.
+
+### 2.9 Retrieval thresholds
+Calibrated on `bge-m3` with 126 pairs of the same question and 3,312 pairs of different questions.
+
+| Use | Threshold | Value |
+|---|---|---|
+| Candidate example | 95th percentile of different questions | 0.563 |
+| Strict match (question and main clause) | 99th percentile of different questions | 0.651 |
+| Expanded search | 1st percentile of paraphrases | 0.586 |
+
+### 2.10 Reranker
+63 paraphrases, 10 candidates each, on CPU.
+
+| Model | Right example first | Top 10, mean | p95 |
+|---|---|---|---|
+| `bge-m3` alone | 90.5% | 0 | 0 |
+| **`bge-reranker-v2-m3`** | **92.1%** | 557 ms (665 ms in the container) | 666 ms (707 ms) |
+| `bge-reranker-base` | 81.0% | 159 ms | 196 ms |
+
+- **Decision:** keep v2-m3. It passes the 600 ms limit on the host but not in the container, and the faster model ranks worse than no reranker at all.
+- In real use there are fewer than 10 candidates: 193 ms on average, p95 298 ms.
+- **Honest limit:** the reranker did not change the number of right answers on our sets. It can be switched off if latency gets tight.
+
+### 2.11 GPU
+Peak **5,546 MiB of 8,188** during two full harness runs. The reranker runs on CPU (API container: about 900 MB of RAM).
+
+### 2.12 Problems met
+
+| Problem | Cause | Fix | Evidence |
+|---|---|---|---|
+| HR would have read "average salary" computed on their own row only | The temporary policy filters in silence | If the policy is in place and the query goes beyond oneself, the answer says that access is not open yet | `test_execution.py` |
+| An employee asking for "the average of my department" would have received their own salary | Same: a filter on rows does not say what it removed | The query must be about oneself, otherwise it is refused | `test_execution.py` |
+| Some seed examples show the data of others | They come without a role | Roles added to each example in our copy, and 3 variants about oneself | `examples.jsonl` |
+| 4 of the offline paraphrase sets were wrong (SQL in the text, "my" lost, FTE confused) | Generated by the 7B model | Corrected by hand and marked `reviewed`; stricter checks in the generator | `offline.py` |
+| `age(hire_date)` silently used the real date | PostgreSQL measures it from today | Rewritten with the reference date, like every clock call | `test_checks.py` |
+| Filters nobody asked for (`city = 'Paris'`, year 2025, on-site only) | The 7B model copies them from examples | Rejected in code when the value is not in the question | `test_checks.py` |
+| Retries of 3 to 5 s for a column on the wrong alias | Small slips of the model | Repaired in code when only one table fits. Dev p95 9.7 s to 4.5 s, together with flatter queries | `test_checks.py` |
+| A change in the code reinstalled PyTorch (2 GB, several minutes) | The folder mounted during the build cancelled the cache | Requirements copied on their own first. Rebuild after a change: 3 s | Docker build |
+
+### 2.13 What still fails
+- **Unknown words are ignored.** "Pionniers" is not defined anywhere, and the assistant gives the headcount per department as if it were. LRN-001b earns 5.78 points this way, by partial credit: nothing is learned yet.
+- **Average of a count** ("applications per open position") is fragile: failed, then right, depending on small changes of the prompt.
+- Columns are not always those expected: the salary bands come without their grade, mandatory trainings without their duration.
+- "Cancelled" enrollments are sometimes counted.
+- "Congés" of a team is read as paid leave only. Debatable.
+- A team salary average is refused to managers, even for five people or more. It needs a database function from Yassir.
+- **Only a keyword rule chooses between data and documents.** The router replaces it.
+
+### 2.14 Not done
+- `qwen2.5-coder:7b` was not tested: less than 20 GB of disk were free.
+- The slow first question (1.9) was not re-checked after a full reboot.

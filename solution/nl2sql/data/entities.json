@@ -1,0 +1,305 @@
+{
+ "sites": {
+  "purpose": "tracks the physical locations of MedNumTrust's operations",
+  "samples": 5,
+  "entities": [
+   "lyon agency",
+   "paris head office",
+   "site",
+   "tunis service centre",
+   "country",
+   "city",
+   "job posting",
+   "employee"
+  ],
+  "strong_entities": [
+   "lyon agency",
+   "paris head office",
+   "site",
+   "tunis service centre",
+   "country",
+   "city"
+  ],
+  "stability": 0.57
+ },
+ "departments": {
+  "purpose": "tracks organizational departments and their heads",
+  "samples": 5,
+  "entities": [
+   "department",
+   "head",
+   "employee",
+   "finance cost centre",
+   "job posting",
+   "data ia",
+   "support client",
+   "job",
+   "commercial",
+   "commercial department",
+   "engineering team",
+   "codir",
+   "cost center",
+   "finance"
+  ],
+  "strong_entities": [
+   "department",
+   "head",
+   "employee"
+  ],
+  "stability": 0.4
+ },
+ "job_positions": {
+  "purpose": "Catalogue of job titles with their job family and grade.",
+  "samples": 5,
+  "entities": [
+   "grade",
+   "position",
+   "job family",
+   "remote work policy",
+   "salary",
+   "manager",
+   "job title",
+   "executive",
+   "cadre",
+   "tech lead",
+   "employee"
+  ],
+  "strong_entities": [
+   "grade",
+   "position",
+   "job family",
+   "remote work policy",
+   "salary"
+  ],
+  "stability": 0.42
+ },
+ "salary_grid": {
+  "purpose": "to document official salary bands per grade",
+  "samples": 5,
+  "entities": [
+   "grade",
+   "status label",
+   "max salary",
+   "min salary"
+  ],
+  "strong_entities": [
+   "grade"
+  ],
+  "stability": 0.37
+ },
+ "employees": {
+  "purpose": "tracks employee information and history",
+  "samples": 5,
+  "entities": [
+   "position",
+   "department",
+   "termination reason",
+   "site",
+   "manager",
+   "employee",
+   "gender",
+   "contract",
+   "email",
+   "date of birth",
+   "status"
+  ],
+  "strong_entities": [
+   "position",
+   "department",
+   "termination reason",
+   "site",
+   "manager",
+   "employee",
+   "gender",
+   "contract",
+   "email"
+  ],
+  "stability": 0.8
+ },
+ "salaries": {
+  "purpose": "tracks salary changes for employees",
+  "samples": 5,
+  "entities": [
+   "bonus",
+   "salary",
+   "employee",
+   "adjustment",
+   "hire",
+   "promotion",
+   "change reason",
+   "review",
+   "base"
+  ],
+  "strong_entities": [
+   "bonus",
+   "salary",
+   "employee"
+  ],
+  "stability": 0.47
+ },
+ "leave_types": {
+  "purpose": "tracks different types of leave available to employees",
+  "samples": 5,
+  "entities": [
+   "leave type",
+   "unpaid leave",
+   "sick leave",
+   "employee",
+   "paid leave",
+   "leave",
+   "maternity leave",
+   "paternity leave",
+   "family event leave",
+   "family leave"
+  ],
+  "strong_entities": [
+   "leave type",
+   "unpaid leave",
+   "sick leave",
+   "employee"
+  ],
+  "stability": 0.48
+ },
+ "leave_requests": {
+  "purpose": "tracks leave and absence requests submitted in MyMNT",
+  "samples": 5,
+  "entities": [
+   "leave type",
+   "manager",
+   "employee",
+   "request",
+   "working day",
+   "date",
+   "submission",
+   "status",
+   "approver"
+  ],
+  "strong_entities": [
+   "leave type",
+   "manager",
+   "employee"
+  ],
+  "stability": 0.48
+ },
+ "leave_balances": {
+  "purpose": "tracks yearly leave balances for employees",
+  "samples": 5,
+  "entities": [
+   "year",
+   "employee",
+   "leave type",
+   "leave"
+  ],
+  "strong_entities": [
+   "year",
+   "employee",
+   "leave type",
+   "leave"
+  ],
+  "stability": 1.0
+ },
+ "trainings": {
+  "purpose": "to document and manage training offerings",
+  "samples": 5,
+  "entities": [
+   "training",
+   "employee",
+   "provider",
+   "duration",
+   "cost",
+   "category",
+   "categorie",
+   "mandatory training",
+   "training provider"
+  ],
+  "strong_entities": [
+   "training",
+   "employee"
+  ],
+  "stability": 0.5
+ },
+ "training_enrollments": {
+  "purpose": "tracks employee enrollments in training sessions",
+  "samples": 5,
+  "entities": [
+   "status",
+   "score",
+   "employee",
+   "enrollment",
+   "training session",
+   "session date"
+  ],
+  "strong_entities": [
+   "status",
+   "score",
+   "employee",
+   "enrollment",
+   "training session"
+  ],
+  "stability": 0.7
+ },
+ "performance_reviews": {
+  "purpose": "to document annual performance reviews",
+  "samples": 5,
+  "entities": [
+   "objective",
+   "employee",
+   "manager",
+   "performance review",
+   "reviewer",
+   "rating"
+  ],
+  "strong_entities": [
+   "objective",
+   "employee"
+  ],
+  "stability": 0.53
+ },
+ "job_postings": {
+  "purpose": "tracks job openings and requisitions",
+  "samples": 5,
+  "entities": [
+   "department",
+   "requisition",
+   "site",
+   "position",
+   "status",
+   "job",
+   "posting",
+   "date",
+   "headcount"
+  ],
+  "strong_entities": [
+   "department",
+   "requisition",
+   "site",
+   "position",
+   "status",
+   "job",
+   "posting",
+   "date"
+  ],
+  "stability": 0.55
+ },
+ "applications": {
+  "purpose": "tracks candidate applications for job postings",
+  "samples": 5,
+  "entities": [
+   "job posting",
+   "candidate",
+   "source",
+   "stage",
+   "application",
+   "date"
+  ],
+  "strong_entities": [
+   "job posting",
+   "candidate",
+   "source",
+   "stage",
+   "application",
+   "date"
+  ],
+  "stability": 0.55
+ }
+}
