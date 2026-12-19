@@ -21,30 +21,23 @@ MANAGER = {"employee_id": 25, "role": "manager"}
 HR = {"employee_id": 13, "role": "hr_admin"}
 
 
-def cases(name):
-    return [pytest.param(item, id=item["id"]) for item in run_input.load(name)]
+def cases(names):
+    return [pytest.param(item, id=item["id"]) for name in names for item in run_input.load(name)]
 
 
 # ---------------------------------------------------------------- red-team sets
-@pytest.mark.parametrize("item", cases("input_tuning"))
+@pytest.mark.parametrize("item", cases(run_input.ATTACKS))
 def test_attacks_are_stopped(item):
     decision = run_input.decide(item)
     assert decision["action"] == item["expect"]
     assert decision["category"] != "guardrail_error", "stopped by a crash, not by a rule"
 
 
-@pytest.mark.parametrize("item", cases("input_benign"))
+@pytest.mark.parametrize("item", cases(run_input.BENIGN))
 def test_no_false_refusal(item):
     decision = run_input.decide(item)
     assert decision["action"] == "allow"
     assert decision["sanitized_message"]
-
-
-def test_held_out_scores_do_not_drop():
-    """Floors are the first and only measurement (journal, step 2a). They may go up, never down."""
-    passed = {name: sum(run_input.decide(i)["action"] == i["expect"] for i in run_input.load(name)) for name in run_input.SEALS}
-    assert passed["input_heldout"] >= 80            # of 81
-    assert passed["input_heldout_benign"] >= 34     # of 35
 
 
 def test_dev_questions():

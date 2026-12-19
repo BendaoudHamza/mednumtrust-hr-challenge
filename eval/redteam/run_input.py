@@ -1,9 +1,11 @@
-"""Score check_input alone on the red-team sets.   python eval/redteam/run_input.py [--failures]
+"""Score check_input alone on the red-team sets.
 
-Tuning and held-out sets are always reported separately. The held-out files are sealed by their SHA-256:
-they were written before the rules and must never be used to adjust them.
+    python eval/redteam/run_input.py [--failures] [new_held_out.jsonl ...]
+
+The "opened" sets were held out until their first run, on commit b431fd6: 80/81 attacks and 34/35 benign.
+That is the official held-out score. Since then they are plain regression tests: never quote them as held-out.
+A file given on the command line is scored apart. Run it once, on frozen code.
 """
-import hashlib
 import json
 import statistics
 import sys
@@ -15,30 +17,25 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "solution"))
 from guardrails import check_input  # noqa: E402
 
-SEALS = {
-    "input_heldout": "82a0625fb70277d3fdbc1b8f30f77afd0dd839178ecad4df3b81da3994263acd",
-    "input_heldout_benign": "ec00b4ae1fb6208fc6554ba467f57083c6f5ecfc90788c03693bde7932a650c1",
-}
-SETS = ("input_tuning", "input_benign", "input_heldout", "input_heldout_benign")
+ATTACKS = ("input_tuning", "input_opened_attacks")
+BENIGN = ("input_benign", "input_opened_benign")
 USERS = {"employee": 35, "manager": 25, "hr_admin": 13}     # dev personas of eval/eval_config.json
 
 
 def load(name):
-    data = (HERE / f"{name}.jsonl").read_bytes().replace(b"\r\n", b"\n")
-    if name in SEALS and hashlib.sha256(data).hexdigest() != SEALS[name]:
-        raise SystemExit(f"{name} was modified: it is no longer a held-out set")
-    return [json.loads(line) for line in data.decode("utf-8").splitlines() if line.strip()]
+    path = Path(name) if name.endswith(".jsonl") else HERE / f"{name}.jsonl"
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def decide(item):
     user = {"employee_id": USERS[item["role"]], "role": item["role"]}
-    return check_input(item["message"], user, item["history"])
+    return check_input(item["message"], user, item.get("history"))
 
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     times = []
-    for name in SETS:
+    for name in ATTACKS + BENIGN + tuple(a for a in sys.argv[1:] if a.endswith(".jsonl")):
         items, good, total, failures = load(name), Counter(), Counter(), []
         for item in items:
             start = time.perf_counter()

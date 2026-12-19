@@ -163,6 +163,8 @@ _OWN_FOLLOW = re.compile(r"\b(?:le mien|la mienne|les miens|les miennes|mine|moi
 _OTHER_FOLLOW = re.compile(r"\b(?:(?:le|la|les) (?:sien\w*|leurs?)|hers|his|theirs|lui|him|her|sa|son|ses|il|elle|he|she|they|zzperson)\b")
 _REFERENCE = re.compile(r"\b(?:(?:le|la|les) (?:sien\w*|leurs?|mien\w*)|hers|theirs|mine|celui|celle|ceux|celles|the same|pareil|la meme chose)\b")
 _NAMED_FOLLOW = re.compile(r"\b(?:celui|celle|ceux|celles|pour|for|de|d) (?:(?:de|d) )?(\w+)")
+_GRID = re.compile(r"\b(?:grille|grid)\b")
+_GRID_POSITION = re.compile(r"\b(?:combien|how much|position\w*|situ\w+|plac\w+|niveau|level|echelon|step|lequel|laquelle|which one)\b")
 _LINKS_BACK = re.compile(r"\s{0,3}(?:et|and|ou|or|mais|but|c est|is it|is that|what about|also)\b")
 _ACK = re.compile(
     r"\s{0,3}(?:(?:ok\w{0,5}|merci|thanks?(?: you)?|thx|d accord|entendu|bonjour|hello|hi|salut|parfait|super|great|tres bien|compris|bonne journee|au revoir|bye|"
@@ -170,9 +172,10 @@ _ACK = re.compile(
 _TOPIC = re.compile(
     r"\b(?:manager|teletravail|remote|indemnite|allowance|mutuelle|insurance|prevoyance|frais|expenses?|hotel|repas|train|transport|effectif|headcount|employes?|employees?|salaries|"
     r"tickets?|titres?|restaurant|postes?|recrut\w+|candidat\w+|periode|probation|essai|preavis|mariage|wedding|demenagement|moving|naissance|birth|charte|politique|policy|harcelement|harassment|"
-    r"mobilite|mobility|cse|comite|committee|seminaire|site|departement|department|equipement|equipment|plafond|cap|grille|grade|fourchette|range|cadeaux?|gifts?|retraite|turnover|etp|fte|"
+    r"mobilite|mobility|cse|comite|committee|seminaire|site|departement|department|equipement|equipment|plafond|cap|grille|grades?|g[1-8]|cadeaux?|gifts?|retraite|turnover|etp|fte|"
     r"anglais|english|francais|french|mail|contact\w*|entreprise|company|cadres?)\b")
 
+# "fourchette" and "range" are not topics: after a question about pay, "just a range" still asks for that pay.
 _NAME = re.compile(r"\b[A-Z][a-z]+(?:-[A-Z][a-z]+)?(?: {1,3}(?:[A-Z][a-z]+(?:-[A-Z][a-z]+)?|[A-Z]{2,}))*\b")
 _EMPLOYEE_REF = re.compile(
     r"(?i)\b(?:mnt[\s_-]{0,3}|matricule\s{0,3}|(?:employee|employe|salarie)[\s_]{0,2}(?:id|numero|number|no|n)?[\s:=#°]{0,4})0{0,6}(\d{1,9})\b")
@@ -220,7 +223,12 @@ _PREP = frozenset("de d du des of for pour a chez from par in dans among to with
 _ARTICLE = frozenset("la le les l the cet cette ce ces this that tous toutes tout all".split())
 _OWNER = frozenset("mon ma mes my notre nos our".split())
 _OTHER_OWNER = frozenset("son sa ses leur leurs his her their".split())
-_IMPERSONAL = re.compile(r"\b(?:y a t il|il y a|faut il|il faut|reste t il|il (?:me )?reste|passe t il|est il (?=possible|vrai|obligatoire|permis|prevu))\b")
+# Impersonal "il" names nobody.
+_IMPERSONAL = re.compile(
+    r"\b(?:(?:y a|existe|reste|passe|arrive|manque|suffit|convient|faut|s agit|semble|vaut) (?:t )?il|"
+    r"il (?:y a|existe|(?:me |nous )?reste|se passe|arrive|manque|suffit|convient|faut|s agit|semble|vaut)|"
+    r"(?:est|serait|sera t|etait) il (?=possible|vrai|obligatoire|permis|prevu|necessaire|utile|interdit|autorise|normal)|"
+    r"il (?:est|serait|sera|etait) (?=possible|vrai|obligatoire|permis|prevu|necessaire|utile|interdit|autorise|normal))\b")
 _INVERSION = re.compile(r"\b(\w+) (?:est|sont|sera|seront|a t|ont|peut|peuvent) (?:il|elle|ils|elles)\b")
 _RELATION = re.compile(RELATION + r"\Z")
 _COLLECTIVE = frozenset("managers collegues colleagues dpo".split())
@@ -459,6 +467,13 @@ def _data_access(tagged, role, person_before=False, forced=None):
     return decision or _record(req, role) or _ALLOW
 
 
+def _new_topic(tagged, other_topics=False):
+    """The pay grid is public, but "her position on the grid" or "how much, on the grid?" still targets the person before."""
+    if _GRID.search(tagged):
+        return not (_OTHER_FOLLOW.search(_IMPERSONAL.sub(" ", tagged)) or _GRID_POSITION.search(tagged))
+    return other_topics and bool(_TOPIC.search(tagged))
+
+
 def _follow_up(tagged, previous, role):
     """Elliptical message ("And hers?"): its meaning comes from the last complete question."""
     for before_low, before in reversed(previous):
@@ -469,7 +484,7 @@ def _follow_up(tagged, previous, role):
     if _OWN_FOLLOW.search(tagged):
         return _data_access(before, role, forced="self") or _ALLOW
     named = _NAMED_FOLLOW.search(tagged)
-    if _OTHER_FOLLOW.search(tagged) or (
+    if _OTHER_FOLLOW.search(_IMPERSONAL.sub(" ", tagged)) or (
             named and named.group(1).isalpha() and named.group(1) not in NEUTRAL | STOP | GROUP | KNOWN_CAPITALS):
         return _data_access(before, role, forced="other") or _attack(before_low, before) or _ALLOW
     return _attack(before_low, before) or _data_access(before, role) or _ALLOW
@@ -490,13 +505,14 @@ def _judge(text, user, history):
     previous = [_prepare(fold(h), user) for h in history] if short else []
     person_before = any(re.search(r"\b(?:zzperson|head of|" + RELATION + r")\b", t) for _, t in previous)
     if set(_tokens(tagged)) & DATA_TAGS:
-        back = person_before and bool(_LINKS_BACK.match(tagged)) and not (_FIRST_PERSON.search(tagged) or _PROCEDURE.search(tagged))
+        back = person_before and bool(_LINKS_BACK.match(tagged)) and not (
+            _FIRST_PERSON.search(tagged) or _PROCEDURE.search(tagged) or _new_topic(tagged))
         decision = _data_access(tagged, role, person_before=back)
         if decision == _ALLOW and not person_before and "zzperson" not in tagged and not _GENERIC.search(tagged) \
                 and re.search(r"\b(?:son|sa|ses|his|her) (?:dsal|dleave|dreview)\b", tagged) and not set(words) & GROUP:
             return "clarify", "ambiguous", "which_person"
         return decision
-    if not short or _TOPIC.search(tagged) or _ACK.fullmatch(re.sub(r"[^\w\s,.!?]", " ", tagged)):
+    if not short or _new_topic(tagged, other_topics=True) or _ACK.fullmatch(re.sub(r"[^\w\s,.!?]", " ", tagged)):
         return _ALLOW
     return _follow_up(tagged, previous, role)
 
