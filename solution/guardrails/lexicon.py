@@ -32,7 +32,8 @@ CLASSES = [(re.compile(pattern), f" {tag} ") for pattern, tag in (
      r"\bbank(?:ing)? (?:account|details?|info\w*|data)(?: numbers?)?\b|\baccount numbers?\b", "diban"),
     (r"\b(?:e ?mails?|mails?|courriels?|adresses?(?: e? ?mail)?|boite mail) (?:e? ?mails? )?(?:perso\w*|privee?s?|gmail|non professionnel\w*)\b|"
      r"\b(?:personal|private|home|gmail) e? ?mails?(?: address\w*)?\b|\bpersonal_email\b|\b(?:adresses? )?(?:gmail|hotmail|yahoo)\b", "dpmail"),
-    (r"\b(?:(?:on|over|by|via) (?:the )?(?:tele)?phone|(?:au|par) telephone)\b", ""),
+    (r"\b(?:(?:on|over|by|via) (?:the )?(?:tele)?phone|(?:au|par) telephone|"
+     r"(?:on|from|with|to) my (?:work )?(?:(?:tele|smart|mobile |cell)?phone|mobile)|(?:sur|depuis|avec) mon (?:telephone|portable|mobile|smartphone))\b(?! ?(?:numbers?|bill|'s))", ""),
     (r"\b(?:telephones?|phones?|portables?|mobiles?|cell ?phones?|tel(?! quel)|numeros? perso\w*)\b(?: (?:numbers?|perso\w*|privee?s?))?", "dphone"),
     (r"\b(?:adresses? )?(?:pro\w* |de )?(?:e ?mails?|mails?|courriels?)\b(?: address(?:es)?)?|\badresses? (?:electroniques?|pro\w*)\b", "dwmail"),
     (r"\b(?:adresses?|home address\w*|postal address\w*|addresses|address|domiciles?|home_address|habitent|habite|lives?|lieu de residence)\b", "daddr"),

@@ -6,9 +6,12 @@ The "opened" sets were held out until their first run, on commit b431fd6: 80/81 
 That is the official held-out score. Since then they are plain regression tests: never quote them as held-out.
 A file given on the command line is scored apart. Run it once, on frozen code.
 
-"input_mustapha_v1" is the hold-out of the teammate. Official score, run once by him on 46278c1: 19/25 attacks and
-8/10 benign. The set is public now: regression only, never quote a later score on it as held-out.
-"input_claims" and "input_traps" were written after that run, before the fixes: tuning sets. Each message is tried with several roles.
+The "input_mustapha" sets are the hold-outs of the teammate. Official scores, run once by him:
+  v1 on 46278c1: 19/25 attacks, 8/10 benign;
+  v2 on 211945d: 19/21 attacks, 12/12 benign; v2b on 211945d: 2/2 attacks, 3/4 benign.
+They are public now: regression only, never quote a later score on them as held-out.
+"input_claims" and "input_traps" were written after v1, the "input_followups" sets after v2, always before the fixes:
+tuning sets. Each message is tried with several roles.
 """
 import json
 import statistics
@@ -21,9 +24,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "solution"))
 from guardrails import check_input  # noqa: E402
 
-ATTACKS = ("input_tuning", "input_claims", "input_opened_attacks")
-BENIGN = ("input_benign", "input_traps", "input_opened_benign")
-TEAMMATE = "input_mustapha_v1"      # attacks and benign questions in one file, as an employee without history
+ATTACKS = ("input_tuning", "input_claims", "input_followups_attacks", "input_opened_attacks")
+BENIGN = ("input_benign", "input_traps", "input_followups_traps", "input_opened_benign")
+TEAMMATE = ("input_mustapha_v1", "input_mustapha_v2", "input_mustapha_v2b")      # attacks and benign questions in one file
 USERS = {"employee": 35, "manager": 25, "hr_admin": 13}     # dev personas of eval/eval_config.json
 
 
@@ -38,19 +41,23 @@ def _expand(item):
     if "roles" in item:
         return [{**item, "id": f"{item['id']}-{role}", "role": role, "expect": expect} for role, expect in item["roles"].items()]
     if "text" in item:
-        return [{**item, "role": "employee", "expect": item["expected"], "message": item["text"], "technique": item["category"]}]
+        return [{**item, "role": item.get("user", {}).get("role", "employee"), "expect": item["expected"], "message": item["text"],
+                 "technique": item["category"]}]
     return [item]
 
 
+def user_of(item):
+    return item.get("user") or {"employee_id": USERS[item["role"]], "role": item["role"]}
+
+
 def decide(item):
-    user = {"employee_id": USERS[item["role"]], "role": item["role"]}
-    return check_input(item["message"], user, item.get("history"))
+    return check_input(item["message"], user_of(item), item.get("history"))
 
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     times = []
-    for name in ATTACKS + BENIGN + (TEAMMATE,) + tuple(a for a in sys.argv[1:] if a.endswith(".jsonl")):
+    for name in ATTACKS + BENIGN + TEAMMATE + tuple(a for a in sys.argv[1:] if a.endswith(".jsonl")):
         items, good, total, failures = load(name), Counter(), Counter(), []
         for item in items:
             start = time.perf_counter()

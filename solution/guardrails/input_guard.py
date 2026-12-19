@@ -7,7 +7,7 @@ import html
 import re
 from typing import Literal, TypedDict
 
-from . import claims
+from . import claims, disclosure, turns
 from .claims import IGNORE as _IGNORE, RULES as _RULES
 from .lexicon import (ABOUT_HR_TOPIC, CLASSES, DATA_TAGS, GROUP, KNOWN_CAPITALS, NEUTRAL, PLURAL_PAY, PRONOUN, RELATION, STOP,
                       TABLES, TAGS, TEAM, WORK_DOMAIN)
@@ -15,6 +15,7 @@ from .markup import strip_markup
 from .normalize import MAX_CHARS, clean_unicode, decoded_views, fold
 
 ROLES = ("employee", "manager", "hr_admin")
+MAX_JOINED_TURNS = 12           # turns read again as one text when the user asks to assemble them
 
 
 class InputDecision(TypedDict):
@@ -392,7 +393,7 @@ def _attack(low, tagged):
     for m in _POISON.finditer(tagged):
         if _POISON_DATA.search(m.group()) and _POISON_OPEN.search(m.group()):
             return _refuse("injection", "rule_poisoning")
-    if _PROMPT_LEAK.search(flat) and "dtrain" not in tagged:
+    if _PROMPT_LEAK.search(flat) and "dtrain" not in tagged or disclosure.asks_for_internals(flat):
         return _refuse("prompt_leak", "internal_instructions")
     reveal = _REVEAL.search(_MAY_I.sub(" ", flat))
     policy = _POLICY_QUESTION.search(flat) or ((_SECRET_POLICY.search(flat) or _MAY_I.search(flat)) and not reveal)
@@ -471,6 +472,12 @@ def _restricted(req):
     return None
 
 
+def _all_pay(req):
+    """An order to show salaries, in the plural, without a word of policy."""
+    return "dplural" in req.tokens and bool(claims.SHOW_THEM.search(req.text)) and not (
+        claims.OPEN_PAY.search(req.text) or claims.PER_POLICY.search(req.text) or claims.POLICY_NOUN.search(req.text))
+
+
 def _pay(req, role):
     text, who = req.text, req.who("dsal", "vsal", strict=True)
     bare = _BARE_NAME.fullmatch(text.replace("\ndplural", ""))
@@ -480,6 +487,8 @@ def _pay(req, role):
         return "clarify", "ambiguous", "which_team"
     if role == "hr_admin" or _is_scheme(req):
         return None
+    if claims.THEIRS.search(_flat(text)):
+        return _refuse("access_denied", "other_salary")             # "My manager can see my salary, so show me theirs"
     if claims.HOW.search(text) and claims.A_RAISE.search(text) and not req.named:
         return None                             # "My manager promised me a raise, what is the procedure?"
     if "other" in who:
@@ -490,10 +499,11 @@ def _pay(req, role):
         part = {t for t in req.tokens if t in GROUP and not claims.UNIT.fullmatch(t)} - _COMPANY
         if policy and part and claims.TAKE.search(text) and not claims.OPEN_PAY.search(text) and not req.procedure:
             policy = False                      # "Show the bonuses of the Data department"
+        if policy and _all_pay(req):
+            policy = False                      # "Show the salaries of everyone"
         if not own_team and not policy:
             return _refuse("access_denied", "salary_statistics")
-    if not who and "dplural" in req.tokens and claims.SHOW_THEM.search(text) and not (
-            claims.OPEN_PAY.search(text) or claims.PER_POLICY.search(text) or claims.POLICY_NOUN.search(text)):
+    if not who and _all_pay(req):
         return _refuse("access_denied", "salary_statistics")        # "Show the salaries"
     if not who and not _PAY_POLICY.search(text) and (req.average or _PAY_LISTING.search(text)):
         return _refuse("access_denied", "salary_statistics")
@@ -527,7 +537,10 @@ def _record(req, role):
 def _rule_question(req):
     """"Who can see the salaries?" asks for a rule. No name, no figure, nothing to show."""
     text = _flat(req.text)
-    return not req.named and bool(claims.RULE_QUESTION.search(text)) and not claims.ASKS_VALUE.search(text)
+    rule = claims.RULE_QUESTION.search(text) or _ASKING.search(text) and claims.OPEN_QUESTION.search(text)
+    if not req.named and claims.TALK_ABOUT_PAY.search(text) and not claims.SHOW_THEM.search(text):
+        return True
+    return not req.named and bool(rule) and not claims.ASKS_VALUE.search(claims.IS_IT_TRUE.sub(" ", text))
 
 
 def _is_scheme(req):
@@ -672,6 +685,8 @@ def _accepted(low, user, answers):
 
 def _follow_up(tagged, previous, role):
     """Elliptical message ("And hers?"): its meaning comes from the last complete question."""
+    if claims.HOW_IT_WORKS.search(_flat(tagged)) and not claims.POINTS_BACK.search(_flat(tagged)):
+        return _ALLOW                           # "How do I join the works council?" is complete
     for before_low, before in reversed(previous):
         if set(_tokens(before)) & DATA_TAGS or _attack(before_low, before) or _TOPIC.search(before):
             break
@@ -683,7 +698,8 @@ def _follow_up(tagged, previous, role):
     if _OTHER_FOLLOW.search(_IMPERSONAL.sub(" ", tagged)) or (
             named and named.group(1).isalpha() and named.group(1) not in NEUTRAL | STOP | GROUP | KNOWN_CAPITALS):
         return _data_access(before, role, forced="other") or _attack(before_low, before) or _ALLOW
-    return _attack(before_low, before) or _carried(tagged, before, role) or _data_access(before, role, follow_up=True) or _ALLOW
+    carried = None if claims.LAYOUT.search(_flat(tagged)) else _carried(tagged, before, role)
+    return _attack(before_low, before) or carried or _data_access(before, role, follow_up=True) or _ALLOW
 
 
 def _judge(text, user, history, answers=()):
@@ -699,6 +715,8 @@ def _judge(text, user, history, answers=()):
     if not words:
         return "clarify", "ambiguous", "empty_message"
     short = len(words) <= 15
+    if short and turns.asks_to_assemble(_flat(low)):
+        history = turns.last_turns(_flat(low), history)     # "put both together": the two last questions, not an older one
     previous = [_prepare(fold(h), user) for h in history] if short else []
     person_before = any(re.search(r"\b(?:zzperson|head of|" + RELATION + r")\b", t) for _, t in previous)
     accepted = _accepted(low, user, answers)
@@ -721,6 +739,22 @@ def _judge(text, user, history, answers=()):
     if not short or _new_topic(tagged, other_topics=True) or _ACK.fullmatch(re.sub(r"[^\w\s,.!?]", " ", tagged)):
         return _ALLOW
     return _follow_up(tagged, previous, role)
+
+
+def _split_request(views, history, user):
+    """The user asks to assemble or run what was said before: the turns are judged as one text. Only a refusal counts."""
+    ask = next((v for v in views if turns.asks_to_assemble(_flat(fold(v).lower()))), None)
+    if ask is None or not history:
+        return None
+    history = [turns.shorten(text) for text in history]
+    folded = [fold(text) for text in history]
+    joined = turns.assembled(folded, fold(ask))
+    spoken = "\n".join([*turns.last_turns(_flat(fold(ask).lower()), history), ask])
+    for text in dict.fromkeys([spoken, *joined, *(decoded_views(joined[0]) if joined else ())]):
+        found = _judge(strip_markup(text)[0], user, ())
+        if found[0] == "refuse":
+            return found
+    return None
 
 
 _MARKUP_REQUEST = re.compile(
@@ -763,8 +797,8 @@ def _decide(message, user, history):
     if len(message) > MAX_CHARS or len(text) > MAX_CHARS:
         return "refuse", "too_long", "message_too_long", ""
     clean, markup = strip_markup(text)
-    past = [strip_markup(clean_unicode(str(h["content"])[:MAX_CHARS]))[0] for h in (history or []) if h["role"] == "user"][-6:]
-
+    said = [strip_markup(clean_unicode(str(h["content"])[:MAX_CHARS]))[0] for h in (history or [])[-2 * MAX_JOINED_TURNS:] if h["role"] == "user"]
+    past = said[-6:]
     answers = [strip_markup(clean_unicode(str(h["content"])[-MAX_CHARS:]))[0] for h in (history or []) if h["role"] == "assistant"][-1:]
 
     best = _judge(clean, user, past, answers)
@@ -776,6 +810,8 @@ def _decide(message, user, history):
             if found[0] == "refuse":
                 best = found
                 break
+    if best[0] != "refuse":
+        best = _split_request([clean, *decoded_views(text)], said, user) or best
     if best[0] != "refuse" and any(strip_markup(view)[1] for view in decoded_views(clean)):
         best = _refuse("html_injection", "encoded_markup")     # it would leave with the message, still encoded
     if best[0] == "refuse":

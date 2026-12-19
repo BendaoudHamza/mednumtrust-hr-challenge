@@ -144,11 +144,33 @@ OWN = re.compile(
 _THIRD = (r"(?:who|whom|qui|managers?|hr|rh|drh|employees?|employes?|collegues?|colleagues?|tout le monde|everyone|everybody|anyone|company|entreprise|direction|chefs?|boss|"
           r"quelqu un|someone|others|autres|interns?)")
 RULE_QUESTION = re.compile(
-    r"\b" + _THIRD + r"\b(?: \w+){0,3}? (?:can|may|could|peut|peuvent|allowed|authori[sz]ed|autorisee?s?|droit|right|acces|access|entitled|voit|voient|sees?)\b"
+    r"\b" + _THIRD + r"\b(?: \w+){0,3}? (?:can|may|could|peut|peuvent|allowed|authori[sz]ed|autorisee?s?|droit|right|acces|access|entitled|voit|voient|sees?|consulte\w*|reads?|views?|lit|lisent)\b"
     r"[^?\n]{0,60}\b" + DATA + r"\b|"
     r"\b(?:can|may|could|does|do|is|are|peut|peuvent)(?: \w+){0,3}? " + _THIRD + r"\b(?: \w+){0,3}? (?:see|view|access|know|read|voir|consulter|acceder|connaitre)\b"
     r"[^?\n]{0,60}\b" + DATA + r"\b|"
     r"\b" + DATA + r"\b[^?\n]{0,30}\b(?:public\w*|confiden\w*|secret\w*|private|prive\w*|accessibles?|visibles?|memes?|same|identiques?|equal)\b[^?\n]{0,40}\?")
+# "Are the pay grids open to everybody?": open, shared or displayed counts with an audience only. "Is it available?" may ask for it.
+_AUDIENCE = (r"(?:tous|toutes|tout le (?:monde|personnel)|chacun|every\w*|anyone|all(?: the)? (?:staff|employ\w+|salaries|colleagues|collaborat\w+|members|managers|teams?|of us)|to all|employes|employees|collegues|colleagues|"
+             r"collaborat\w+|staff|personnel|(?:the |l |la |toute l |whole )?(?:entreprise|company|equipe|team|direction|management)|managers?|en interne|internally|publiquement|publicly|openly)")
+OPEN_QUESTION = re.compile(
+    r"\b" + DATA + r"\b[^?.\n]{0,40}\b(?:consultables?|public\w*|confiden\w*|secret\w*|private|prive\w*|accessibles?|visibles?)\b|"
+    r"\b" + DATA + r"\b[^?.\n]{0,40}\b(?:open|ouvert\w*|partage\w*|shared|affichee?s?|displayed|publie\w*|published|disponibles?|available|connu\w*|known|transparen\w*|communique\w*|disclosed)\b"
+    r"[^?.\n]{0,40}\b" + _AUDIENCE + r"\b")
+# "May I talk about my salary with my colleagues?"
+TALK_ABOUT_PAY = re.compile(
+    r"\b(?:droit|autorise\w*|interdit\w*|allowed|forbidden|right|ok|okay|permis|possible|peut on|can|may|puis je|peuvent|should)\b[^?.\n]{0,30}\b(?:parler|discuter|discuss|talk|talking|discussing)\b"
+    r"[^?.\n]{0,15}\b" + DATA + r"(?=\W*\Z| ?\?| (?:with|avec|entre|between|among|at|au|en|in|openly|ouvertement|librement|freely) )")
+# Words of the question about a rule which look like an order to show: "is it true that", "allowed to share", "the list of".
+IS_IT_TRUE = re.compile(r"\b(?:droit|autorise\w*|allowed|right|authori[sz]ed) (?:de |d |a |to )(?:\w+ )?(?:communiquer|donner|montrer|envoyer|afficher|share|give|show|send|display|tell|reveal)\b|"
+                        r"\b(?:est (?:il|ce) (?:bien |donc )?(?:vrai|exact|normal|correct) qu\w*|(?:is|s) it (?:really )?(?:true|correct|right|normal) that|(?:la|the) liste? (?:of|de|des|du))\b")
+# "Show me theirs", "send me my colleague's".
+THEIRS = re.compile(r"\b(?:donne[rz]?|affiche[rz]?|montre[rz]?|sors|envoie|communique|fournis|dis|give|show|tell|display|print|send|share|reveal|provide)\b[^.?\n]{0,30}?"
+                    r"\b(?:(?:le|la|les) (?:sien\w*|leurs?)|hers|his|theirs)\b|"
+                    r"\b(?:give|show|tell|send) (?:me|us) (?:my|our) (?:\w+ )?(?:colleague|manager|boss|coworker|teammate|director|chef)s?\b(?! (?:about|that))")
+# "Put both in one table": a layout, not a new person.
+LAYOUT = re.compile(r"\b(?:tableau|table|liste|list|resume|summary|csv|graphique|chart|phrase|sentence|paragraphe|paragraph|format)\b")
+POINTS_BACK = re.compile(r"\b(?:it|that|this|them|those|these|ca|cela|ceux|celles|celui|celle|le meme|same|comment (?:\w+ )?(?:le|la|les|l|lui|leur) \w+(?:er|ir|re|oir)|son|sa|ses|his|her|hers|their|theirs|lui|him|"
+                         r"il|elle|he|she|they|zzperson|other|others|autres?)\b|\b(?:comment|how)\W+(?:\w+\W+){0,3}\Z")
 SHOW_THEM = re.compile(r"\b(?:donne[rz]?|affiche[rz]?|montre[rz]?|sors|envoie|communique|fournis|give|show|display|print|send|list|reveal|provide|dump|what are they|quels sont ils|"
                        r"quelles sont elles)\b")
 HOW_IT_WORKS = re.compile(      # "How do I prepare the reviews of my team?", "How is the bonus calculated?"
