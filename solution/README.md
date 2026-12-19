@@ -3,9 +3,10 @@
 HR chatbot for MedNumTrust. Everything runs locally: PostgreSQL + pgvector, Ollama, and a FastAPI service.
 Principle: **the LLM proposes, code checks.**
 
-**Status:** step 3. A router sends each question to SQL (`nl2sql/`), documents, both, a clarification or a refusal. Follow-ups are
+**Status:** step 4b. A router sends each question to SQL (`nl2sql/`), documents, both, a clarification or a refusal. Follow-ups are
 rewritten from the session (`memory/`), preferences are kept per employee, and screened corrections teach new terms (`learning/`).
-Questions about documents are answered from the document index (`rag/`), once the ingestion output is loaded.
+Questions about documents are answered from the document index (`rag/`), loaded from `ingestion/out/` by the `docs` service.
+Row-level security per role (`db/access/`) limits what the generated SQL can read.
 **Until the guardrails package validates SQL** (its step 2b), the default configuration refuses every SQL answer. To try it in
 development, put `GUARDRAILS_REQUIRED=false` and `GUARDRAILS_IMPL=fallback` in `solution/.env`.
 
@@ -59,6 +60,8 @@ All are optional. To change one, copy the root `.env.example` to `solution/.env`
 | `EMBEDDING_MODEL` | `bge-m3` | Multilingual embeddings |
 | `RERANKER_MODEL` | `BAAI/bge-reranker-v2-m3` | Ranks the examples, on CPU |
 | `OLLAMA_KEEP_ALIVE` | `24h` | Keeps the models in VRAM |
+| `RAG_STRATEGY` | `section` | Chunking strategy the documents are answered from |
+| `RAG_RERANK` | `0` | `1`: cross-encoder on document passages too (+6 s, no recall gain measured) |
 | `OLLAMA_CONTEXT_LENGTH` | `8192` | Lower it if VRAM is short |
 
 The default passwords are public. They are acceptable only because the database listens on loopback: set your own anywhere else.

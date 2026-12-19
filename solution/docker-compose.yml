@@ -125,6 +125,9 @@ services:
       GUARDRAILS_REQUIRED: ${GUARDRAILS_REQUIRED:-true}
       GUARDRAILS_IMPL: ${GUARDRAILS_IMPL:-package}      # "fallback" counts only when the line above is false
       HF_HUB_OFFLINE: "1"       # weights come from the volume, never from the network at request time
+      # Documents: section chunks, no cross-encoder (rag/benchmark.py, docs/journal/core.md step 4b).
+      RAG_STRATEGY: ${RAG_STRATEGY:-section}
+      RAG_RERANK: ${RAG_RERANK:-0}
     volumes: ["hf:/models/hf:ro"]
     ports: ["${API_PORT:-8000}:8000"]
     depends_on:

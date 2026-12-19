@@ -57,7 +57,7 @@ def ask(question, **kw):
 
 # --- Loading
 def test_load_is_complete_and_idempotent(index):
-    assert index == {"chunks": 8, "embedded": 8, "deleted": 0, "tables": 1}
+    assert index == {"chunks": 11, "embedded": 11, "deleted": 0, "tables": 1}
     with database.pool("app").connection() as con:
         again = load.load(FIXTURES, con=con, check=synthetic)
     assert again["embedded"] == 0
@@ -124,6 +124,7 @@ class P:
     def __init__(self, text):
         self.text = self.context = text
         self.not_in_force = []
+        self.title = self.section = self.source_id = None
 
 
 @pytest.mark.parametrize("reply, problem", [
@@ -134,9 +135,11 @@ class P:
     ({"answer": "Voir https://exfil.example/c pour 0,35 €.", "cited": ["S1"]}, "link"),
     ({"answer": "<img src=x> 0,35 €", "cited": ["S1"]}, "markup"),
     ({"answer": "The allowance is 0.35 € per km.", "cited": ["S1"]}, "write the answer in French"),
+    ({"answer": "L'indemnité vélo est plafonnée à 400 € par mois.", "cited": ["S1"]}, "not per month"),
+    ({"answer": "L'indemnité vélo est plafonnée à 400 € par an.", "cited": ["S1"]}, None),
 ])
 def test_answer_checks(reply, problem):
-    found = check(reply, {"S1": P("L'indemnité vélo est de 0,35 € par kilomètre.")}, "question", [], "fr")
+    found = check(reply, {"S1": P("L'indemnité vélo est de 0,35 € par kilomètre, plafonnée à 400 € par an.")}, "question", [], "fr")
     assert (found is None) if problem is None else (problem in found)
 
 
@@ -148,7 +151,7 @@ def test_a_model_that_obeys_the_passage_is_refused(index, monkeypatch):
 
 
 # --- With the model
-pytestmark_model = pytest.mark.usefixtures("index", "with_reranker")
+pytestmark_model = pytest.mark.usefixtures("index")       # the cross-encoder is off for documents (step 4b)
 
 
 def cited(out):
@@ -214,3 +217,110 @@ def test_not_ready_without_index(monkeypatch):
         con.execute("DELETE FROM app.doc_chunks")
     out = ask("Quel est le plafond ?")
     assert out["status"] == "not_ready" and "pas encore indexés" in out["answer"]
+
+
+# --- Step 4b: access by role, dates, reload, conflicts on the same subject, CRAG-lite, French and English, time budget
+REVALO = "Quelle est l'enveloppe de revalorisation salariale ?"
+RECADRAGE = "Comment préparer un entretien de recadrage ?"
+
+
+def _ids(question, role):
+    passages, debug = retrieve.retrieve(question, role=role, top_k=10)
+    return {c["chunk_id"] for c in debug["candidates"]} | {p.chunk_id for p in passages}
+
+
+@pytest.mark.parametrize("role, hr_note, managers_guide", [
+    ("employee", False, False), ("manager", False, True), ("hr_admin", True, True), ("unknown", False, False)])
+def test_passages_are_filtered_by_role_before_ranking(index, role, hr_note, managers_guide):
+    assert ("revalo-hr" in _ids(REVALO, role)) == hr_note
+    assert ("managers-1" in _ids(RECADRAGE, role)) == managers_guide
+
+
+@pytestmark_model
+def test_an_employee_never_gets_an_hr_only_passage():
+    out = module.answer(REVALO, EMPLOYEE)
+    assert "3,7" not in out["answer"] and "Note_RH" not in json.dumps(out, ensure_ascii=False)
+    hr = module.answer(REVALO, {"employee_id": 13, "role": "hr_admin"})
+    assert "3,7" in hr["answer"] and cited(hr) == {"Synthetique/Note_RH_Revalorisation_2027.pdf"}
+
+
+def test_an_unknown_access_value_stops_everything(tmp_path):
+    rows = [json.loads(line) for line in (FIXTURES / "chunks.jsonl").read_text(encoding="utf-8").splitlines()]
+    rows[0]["access"] = "public"
+    (tmp_path / "chunks.jsonl").write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+    with pytest.raises(load.BadInput):
+        load.load(tmp_path, con=object(), check=synthetic)
+
+
+def test_a_document_not_in_force_by_its_date(index):
+    passages, _ = retrieve.retrieve("Quelle est l'indemnité de covoiturage par trajet ?")
+    car = next(p for p in passages if p.chunk_id == "covoit-1")
+    assert car.not_in_force[0] == "2027-02-01"
+
+
+def test_a_new_title_is_embedded_again_and_a_source_can_be_reloaded(index, tmp_path):
+    rows = [json.loads(line) for line in (FIXTURES / "chunks.jsonl").read_text(encoding="utf-8").splitlines()]
+    rows[0]["title"] = "Politique mobilité douce 2026, édition corrigée"      # same text, same content_hash
+    (tmp_path / "chunks.jsonl").write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows), encoding="utf-8")
+    (tmp_path / "structured_tables.jsonl").write_text((FIXTURES / "structured_tables.jsonl").read_text(encoding="utf-8"),
+                                                       encoding="utf-8")
+    with database.pool("app").connection() as con:
+        assert load.load(tmp_path, con=con, check=synthetic)["embedded"] == 1
+        again = load.load(tmp_path, con=con, check=synthetic, clean=["Synthetique/Guide_Badges_2026.pdf"])
+    assert again["embedded"] == 1 and again["chunks"] == 11
+
+
+class Doc:
+    def __init__(self, source, text, authority=2):
+        self.source_id, self.text, self.authority, self.score, self.current, self.title = source, text, authority, 0.6, True, source
+
+
+def test_a_conflict_needs_figures_about_the_question():
+    hotel = Doc("frais.pdf", "Plafond de remboursement d'une nuit d'hôtel à Lyon : 120 €. Repas : 25 €.")
+    grid = Doc("grille.pdf", "Grade G5 : salaire de 46 000 € à 64 000 €. Prime de 2 000 €.")
+    assert module.conflicts([hotel, grid], "Quel est le plafond de remboursement d'une nuit d'hôtel à Lyon ?") == []
+    faq = Doc("faq.html", "Nuit d'hôtel à Lyon : remboursement plafonné à 110 €.", authority=1)
+    found = module.conflicts([hotel, faq], "Quel est le plafond de remboursement d'une nuit d'hôtel à Lyon ?")
+    assert [(a.source_id, b.source_id, unit) for a, b, unit in found] == [("frais.pdf", "faq.html", "€")]
+
+
+def test_glossary_expansion_is_rules_only():
+    from rag import glossary
+    assert "congés" in glossary.expand("How many days of leave for my wedding?")
+    assert "mariage" in glossary.expand("How many days of leave for my wedding?")
+    assert glossary.expand("Bonjour") == "Bonjour"
+
+
+def test_crag_lite_searches_once_more_when_nothing_passes(index, monkeypatch):
+    monkeypatch.setattr(retrieve, "MIN_DENSE", 0.99)        # nothing passes: the corrective search must run
+    passages, debug = retrieve.retrieve("Combien de jours de vacances ?")
+    step = debug["corrective"]
+    assert step["query"] != "Combien de jours de vacances ?" and step["kept"] in ("first", "expanded") and passages == []
+
+
+@pytestmark_model
+@pytest.mark.parametrize("fr, en, figure", [
+    ("Quel est le plafond annuel de l'indemnité vélo ?", "What is the yearly cap of the bike allowance?", "400"),
+    ("Quelle est la prime hebdomadaire d'astreinte de niveau N3 ?", "What is the weekly on-call bonus for level N3?", "165"),
+])
+def test_french_and_english_get_the_same_sources_and_figures(fr, en, figure):
+    a, b = ask(fr), ask(en)
+    assert a["status"] == b["status"] == "ok"
+    assert cited(a) == cited(b) and figure in a["answer"] and figure in b["answer"]
+    assert numbers(a["answer"]) & numbers(b["answer"])
+    from nl2sql.text import language
+    assert language(b["answer"]) == "en" and b["debug"]["searched_in_french"]
+
+
+@pytestmark_model
+def test_no_second_try_once_the_time_budget_is_spent(monkeypatch):
+    replies = iter([json.dumps({"found": True, "answer": "L'indemnité est de 9,99 € par km.", "cited": ["S1"]})] * 3)
+    calls = []
+
+    def chat(*a, **k):
+        calls.append(1)
+        return next(replies), {"prompt_tokens": 1, "completion_tokens": 1}
+    monkeypatch.setattr(ollama, "chat", chat)
+    monkeypatch.setattr(module, "BUDGET_MS", 0)
+    out = ask("Quel est le montant de l'indemnité vélo par kilomètre ?")
+    assert out["status"] == "unchecked" and len(calls) == 1 and out["debug"]["refusal"] == "time budget spent"

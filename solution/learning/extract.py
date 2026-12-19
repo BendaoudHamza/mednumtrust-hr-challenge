@@ -63,6 +63,9 @@ def _extract(text):
             return "definition", plain["term"].strip()
     if len(text.split()) < 5:
         return None, "no definition"
+    # No defining word at all ("est", "signifie", "means", ":"...): a complaint or a request, whatever the model says.
+    if not re.search(rf"(?<!\w){MEANS}(?!\w)", text, re.I):
+        return None, "no definition"
     try:
         found = json.loads(ollama.chat(PROMPT, json.dumps(text, ensure_ascii=False), max_tokens=60, schema=SCHEMA, timeout=10)[0])
     except Exception as exc:

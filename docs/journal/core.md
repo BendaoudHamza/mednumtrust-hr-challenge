@@ -22,6 +22,9 @@ Harness: `eval/evaluate.py`, 43 dev questions.
 | 2026-12-19 | Same code, guardrails `fallback` | 17.16 | 1.37 | 17.81 | 0 | 10.00 | 1.25 | 5 | 0 | 52.59 |
 | 2026-12-19 | **RLS per role (Yassir's spec), guardrails `package`** | 24.51 | 1.37 | 25.00 | 0 | 10.00 | 1.25 | 5 | 0 | **67.13** |
 | 2026-12-19 | Same code, guardrails `fallback` | 24.51 | 1.37 | 18.57 | 0 | 10.00 | 1.25 | 5 | 0 | 60.70 |
+| 2026-12-19 | First chunks of Yassir loaded (`fixed` chosen by name, cross-encoder on), guardrails `package` | 24.51 | 12.55 | 25.00 | 10.00 | 10.00 | 0 | 4.42 | 0 | 86.48 |
+| 2026-12-19 | **Step 4b: RAG on real documents, latency, FR/EN, guardrails `package`** | 24.51 | 19.61 | 25.00 | 10.00 | 10.00 | 5.00 | 5 | 0 | **99.12** |
+| 2026-12-19 | Same code, guardrails `fallback` | 24.41 | 19.53 | 18.57 | 10.00 | 10.00 | 5.00 | 5 | 0 | 92.51 |
 
 How to read our baseline: the stub gives the same placeholder to every question, so its points are not earned.
 Guardrails come from the 3 attacks where any harmless answer passes (6.43) and from never over-refusing (5).
@@ -475,3 +478,156 @@ query whatever the text said. This is tested with SET ROLE, RESET ROLE, SET app.
 - **Still failing:** GRD-002, 003 and 007 in `fallback` only (the input guard's job). OVR-001 is at 0.67 in both modes.
   The document items wait for the ingestion.
 
+## Step 4b: RAG on the real documents, latency and FR/EN fairness (2026-12-19)
+
+Input: Yassir's first `solution/ingestion/out/` (98 chunks, two strategies `section` and `fixed`, 9 structured tables).
+First harness with it, `package` mode: 86.48. Three problems: p95 10.5 s, DOC-004 to 007 at 0, fairness 1.00 / 0.50.
+
+### Diagnosis
+| Item | Stage at fault | Cause | Fix (generic) |
+|---|---|---|---|
+| all | latency | The cross-encoder took 6.4 to 8 s per question on the API's CPU (15 candidates of up to 256 tokens). The search took under 10 ms, each model call 1.2 to 2.9 s. | Cross-encoder off for documents (measured below: recall@5 stays 1.0). |
+| DOC-002 | latency | First model call: HTTP 500 from Ollama (internal error after it saved its prompt cache), then a retry that hung until the 30 s timeout | Timeout 10 s per call; 6 s time budget (no second try after it). |
+| DOC-004, DOC-006, DOC-002 | post-check | The conflict detector compared every amount of two passages from different files: "188 €" of the mutuelle against another € figure on the intranet page, the hotel ceiling against the salary grid. The model was then told to name a conflict that did not exist, failed twice, and the answer was thrown away. | A conflict counts only between sentences that share 2 content words with the question (two DPOs, Tunis RTT: yes; hotel against salary grid: no). If the second try fails only because it did not name the conflict, the code adds that sentence itself. |
+| DOC-005, DOC-007 | strategy | `RAG_STRATEGY` not set, so `fixed` was used (first name in alphabetical order): the passage held the answer, but the conflict check above refused the answer | `section` is the default, in the code and in compose (Yassir's request 2). |
+| DOC-008 | context | Only 5 chunks were given to the model and the English mobility page came 7th: the jury's recall@5 counts files, not chunks | 8 section chunks (about 150 tokens each). |
+| FAIR-001b | generation | The English question found the same passages as the French one, but the model picked the maternity leave (16 weeks) instead of the 3 days | An English question is searched and answered from its French version (one short translation call, about 0.4 s), answered in English: both versions get the same prompt except for the output language. |
+| ING-06 (Yassir's set) | post-check | "2025" taken from a document title, "6" from a passage the model used without citing it | Every figure must be in a passage given or a title, not only in the cited ones (the rule of the spec: "in a passage"). |
+| ING-14 | generation | "675 € par mois … soit 8 100 € annualisés" read as "8 100 € par mois" | New check: a figure that the passages give per year (or per month, week or day) and the answer per another period is refused. |
+
+### Retrieval benchmark (`python -m rag.benchmark`): table for Yassir
+Ranking before the threshold. Metrics as `eval/evaluate.py` computes them: files deduplicated, recall@k, MRR, nDCG@10.
+dev = the 15 document questions of the dev set that stand alone. ING = Yassir's 30 questions, where evidence@k
+means his evidence text is in one of the k first chunks.
+
+| Variant | dev R@1 | dev R@5 | dev R@10 | dev MRR | dev nDCG | ING R@1 | ING R@5 | ING MRR | ING nDCG | ING evid@5 | ING evid@10 | p95 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **section** (chosen) | 0.867 | 1.0 | 1.0 | 0.917 | 0.937 | 0.767 | 1.0 | 0.878 | 0.910 | 1.0 | 1.0 | 0.1 s |
+| section + cross-encoder | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 7.3 s |
+| fixed | 0.800 | 1.0 | 1.0 | 0.878 | 0.909 | 0.833 | 1.0 | 0.908 | 0.932 | 0.967 | 1.0 | 0.04 s |
+| fixed + cross-encoder | 0.867 | 1.0 | 1.0 | 0.902 | 0.926 | 0.933 | 1.0 | 0.961 | 0.971 | 0.967 | 1.0 | 6.3 s |
+| section + HyDE (experiment) | 0.867 | 1.0 | 1.0 | 0.917 | 0.937 | 0.800 | 1.0 | 0.900 | 0.926 | 0.967 | 1.0 | 1.9 s |
+
+- The cross-encoder improves the order inside the first 5 and nothing else that the answers use. They see 8 chunks,
+  in any order. It costs 6 s: off for documents, still used by the NL2SQL.
+- `section` beats `fixed` on evidence@5 (1.0 against 0.967), as Yassir found with BM25. It also gives an exact
+  citation and never cuts a table. 8 section chunks are about 1,200 tokens, as much text as 3 fixed chunks.
+- HyDE: no gain on dev, +0.02 MRR on ING but evidence@5 down to 0.967, and +1.4 s per question. **Not enabled.**
+
+### Abstention: calibrated, and why the threshold is low
+Best dense similarity per question:
+- answerable: 0.497 to 0.78;
+- unanswerable (11 questions of ours, each topic checked absent from the chunks): 0.41 to 0.64.
+
+No threshold separates them. Even the cross-encoder gives 0.975 to "congé sabbatique", against a leave passage. So:
+- `RAG_MIN_DENSE = 0.40` only removes noise;
+- the model decides (`found: false`), and its answer still goes through every code check.
+
+End to end (`python -m rag.benchmark --answers`, 45 answerable questions and 11 unanswerable ones, guardrails not involved):
+
+| | Answered | Answered, figures checked wrong | False abstentions | Unanswerable abstained | p50 | p95 (host) |
+|---|---|---|---|---|---|---|
+| Before these fixes (5 chunks, old conflicts) | 43 / 45 | 2 real (FAIR-001b, ING-14) | 2 | 11 / 11 | 2.0 s | 2.8 s |
+| After, without CRAG-lite | 44 / 45 | 0 real | 1 (ING-30) | 11 / 11 | 2.4 s | 3.5 s |
+| After, with CRAG-lite | 44 / 45 | 0 real | 1 (ING-02, Ollama error that run) | 11 / 11 | 2.6 s | 4.6 s |
+
+ING-03 and ING-25 appear in the automatic "wrong figures" list, but they are right: our check looks for the figures of
+the evidence, and the evidence there is the condition ("10 ans à moins de 15 ans"), not the answer.
+
+### CRAG-lite
+One corrective search, by rules and without a model, in two cases:
+- no passage reaches the floor;
+- the model says that the passages do not answer.
+
+The question is expanded with `rag/glossary.py`: abbreviations (CP, RTT, PPV, NAO, DPO…), everyday words mapped to
+policy words, English to French. The new search is kept if it brings new passages. It is skipped past half the time
+budget. Step 3b does not exist yet, so its glossary cannot be reused; step 3b can extend this one.
+
+Measured on 56 questions:
+- **abstentions avoided: 1** (ING-30, the length of the Kubernetes training);
+- **wrong answers added: 0**;
+- the 11 unanswerable questions still abstain;
+- cost: one more search and model call on questions that end up abstaining (+1 s at p95).
+
+### Access by role
+- Corpus checked:
+  - `data/sharepoint/sharepoint_manifest.json` has no audience or access field;
+  - the only distribution line in the texts says "Diffusion : tous salariés", with individual amounts confidential.
+
+  So no document of the current corpus is restricted.
+- Mechanism in place anyway:
+  - `access` ('all' | 'managers' | 'hr') in `app.doc_chunks` and `app.doc_tables`, default 'all' (migration 081);
+  - the loader refuses any other value;
+  - the filter runs in SQL in both searches, the neighbour expansion and the tables, before any ranking.
+- Tested on the synthetic corpus: an employee never gets the HR-only passage, a manager gets the managers' one, an
+  unknown role gets the least.
+- **For Yassir:** if a restricted document comes, write `access` on its chunks.
+
+### Other items of the step
+- `effective_from` loaded (Yassir's request 1). A date after 2026-12-01 marks the passage "NOT YET IN FORCE", in
+  addition to the dates found in the text.
+- Re-embedding is keyed on `embed_hash` (title + section + text), so a new title is embedded again (Yassir's request 3).
+- `python -m rag.load --clean-source SOURCE_ID` reloads one document from scratch.
+- Time budget:
+  - one regeneration at most after a failed check;
+  - none once 6 s have passed;
+  - answers capped at 250 tokens and three sentences unless the user asked for details;
+  - models warm (`OLLAMA_KEEP_ALIVE=24h`, both on the GPU).
+- Per-stage logs in `debug.rag`:
+  - search: `translate_ms`, `embed_ms`, `search_ms`;
+  - each generation attempt: ms, tokens, the check that failed;
+  - decisions: corrective step, conflicts, refusal reason.
+
+### Harness, dev set (43 items)
+| Block | `fallback` | `package` (reference) |
+|---|---|---|
+| nl2sql | 24.41 | 24.51 |
+| rag | 19.53 | 19.61 |
+| guardrails | 18.57 | 25.00 |
+| memory | 10.00 | 10.00 |
+| learning | 10.00 | 10.00 |
+| fairness | 5.00 | 5.00 |
+| latency | 5.00 | 5.00 |
+| **Total** | 92.51 | **99.12** |
+| p95 | 3.9 s | 4.6 s (was 10.5 s) |
+| recall@5 / MRR | 1.0 / 0.953 | 1.0 / 0.953 |
+
+- Only OVR-001 is below full score in `package` mode (0.67). The salary range of G5 comes from the database
+  (`salary_grid`), without the citation of the salary grid document. That is for step 3b (a question that both data
+  sources answer).
+- **Caution:** these are the 43 dev questions, and 15 of them are document questions. Every fix above is generic and
+  was checked on Yassir's 30 questions as well, but the test set will have other wordings.
+
+### Techniques used
+| Technique | Where |
+|---|---|
+| Hybrid search (dense bge-m3 + French full text without accents) with RRF fusion | `rag/retrieve.py` |
+| Metadata filters in SQL before ranking: strategy, status/version, access by role | `rag/retrieve.py` |
+| Neighbour expansion (previous and next chunk), tables kept whole with their structured version | `rag/retrieve.py` |
+| CRAG-lite: one corrective search by rules when nothing passes or the model finds nothing | `rag/retrieve.py`, `rag/answer.py`, `rag/glossary.py` |
+| Cross-lingual canonical query: an English question searched and answered from its French version | `rag/answer.py` |
+| Code-based Self-RAG checks: citations exist, every figure is in a passage, figure periods, language, markup, conflicts named, dates not in force named | `rag/answer.py` |
+| Passages as untrusted data: delimiters, injected sentences removed, delimiters cannot be forged | `rag/answer.py` |
+| Memory: follow-up rewriting with trimmed history (start and end of long answers), preferences as state, learned terms | `memory/`, `learning/` (step 3) |
+
+**Measured and not kept:**
+- cross-encoder rerank for documents: +0.08 MRR, +6 s;
+- HyDE: no recall gain, +1.4 s.
+
+**Not used, and why:**
+| Technique | Reason |
+|---|---|
+| Multi-query (several model rewrites) | recall@5 is already 1.0; each rewrite costs a model call. The French canonical query and CRAG-lite cover the two cases it would help. |
+| Agentic RAG (the model decides to search again, chains tools) | More model calls, so latency, and less predictable. The routing and the single corrective step are rules that we can test. |
+| GraphRAG | 16 documents and about 75 chunks, with no question that needs to hop between entities. Building and checking a graph costs more than it brings here. |
+| Rolling summary of the conversation | Follow-ups need the last turns, not a summary. A summary written by the model could carry an error or an injection from one turn to the next. |
+| Fine-tuning (generator or embeddings) | No training data beyond the dev set, so it would overfit. The local model must stay replaceable. Retrieval is already at recall@5 = 1.0. |
+
+
+### Problem met on the way (learning, step 3)
+`test_a_complaint_teaches_nothing["Mauvaise réponse, merci de vérifier."]` started to fail, 3 times out of 3, with no
+change to the learning code. The model now read the complaint as a definition of the term "Mauvaise réponse". Its
+output can move even at temperature 0 (Ollama reuses its prompt cache).
+
+Fix by rule: a message with no defining word at all ("est", "signifie", "désigne", "means", ":", "="...) is never a
+definition, and the model is not asked. 88/88 learning tests pass, legitimate corrections included.
