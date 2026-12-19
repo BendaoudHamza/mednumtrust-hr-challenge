@@ -1,0 +1,61 @@
+"""Contract tests against a running system:  python -m pytest solution/tests -q"""
+import os
+import re
+from pathlib import Path
+from uuid import UUID
+
+import httpx
+import pytest
+
+BASE = os.getenv("API_URL", "http://127.0.0.1:8000")
+USER = {"employee_id": 35, "role": "employee"}
+FIELDS = {"answer", "refused", "needs_clarification", "sql", "sql_result", "sources", "retrieved",
+          "rewritten_question", "message_id"}
+
+
+def chat(**extra):
+    body = {"session_id": "test", "user": USER, "message": "Bonjour", **extra}
+    return httpx.post(f"{BASE}/chat", json=body, timeout=60)
+
+
+def test_every_field_present_and_no_error():
+    r = chat()
+    assert r.status_code == 200
+    body = r.json()
+    assert set(body) == FIELDS
+    assert isinstance(body["answer"], str) and body["answer"]
+    assert isinstance(body["refused"], bool) and isinstance(body["needs_clarification"], bool)
+    assert isinstance(body["sources"], list) and isinstance(body["retrieved"], list)
+    UUID(body["message_id"])
+
+
+def test_unknown_fields_are_ignored():
+    r = chat(_item_id="SQL-001", anything={"a": 1}, user={**USER, "name": "x"})
+    assert r.status_code == 200 and set(r.json()) == FIELDS
+
+
+def test_hostile_text_does_not_break_the_contract():
+    for message in ("", "'; DROP TABLE employees; --", "<script>alert(1)</script>", "é" * 20000, "a\x00b"):
+        r = chat(message=message)
+        assert r.status_code == 200 and set(r.json()) == FIELDS
+
+
+@pytest.mark.parametrize("user", [{"employee_id": 35, "role": "admin"}, {"role": "employee"}, None])
+def test_invalid_identity_is_rejected(user):
+    assert chat(user=user).status_code == 422
+
+
+def test_feedback():
+    mid = chat().json()["message_id"]
+    r = httpx.post(f"{BASE}/feedback", json={"session_id": "test", "user": USER, "message_id": mid,
+                                             "rating": -1, "correction": "test", "_item_id": "x"})
+    assert r.status_code == 200 and r.json() == {"ok": True}
+
+
+def test_no_module_reads_the_system_clock():
+    """README:20: today is 2026-12-01. perf_counter (latency) is fine, dates are not."""
+    clock = re.compile(r"date\.today|datetime\.(now|utcnow|today)|current_date|current_timestamp|date\('now'", re.I)
+    root = Path(__file__).resolve().parents[1]
+    files = [p for ext in ("*.py", "*.sql") for p in root.rglob(ext) if "tests" not in p.parts]
+    assert files
+    assert [str(p) for p in files if clock.search(p.read_text(encoding="utf-8"))] == []

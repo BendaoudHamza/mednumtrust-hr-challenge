@@ -1,0 +1,4 @@
+# Override for machines without an NVIDIA GPU (much slower generation).
+services:
+  ollama:
+    deploy: !reset null

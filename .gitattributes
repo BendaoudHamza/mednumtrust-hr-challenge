@@ -1,0 +1,16 @@
+# Binary files: never let Git rewrite line endings (core.autocrlf=true on Windows corrupted the scanned PDF).
+*.pdf binary
+*.png binary
+*.jpg binary
+*.db binary
+
+# Files executed or parsed inside Linux containers must keep LF endings.
+*.sh text eol=lf
+*.sql text eol=lf
+*.py text eol=lf
+*.yml text eol=lf
+*.csv text eol=lf
+*.jsonl text eol=lf
+Dockerfile text eol=lf
+.dockerignore text eol=lf
+.env.example text eol=lf

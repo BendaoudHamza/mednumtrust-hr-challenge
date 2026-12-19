@@ -8,6 +8,7 @@ venv/
 !.env.example
 *.egg-info/
 .ipynb_checkpoints/
+.pytest_cache/
 
 # Evaluation outputs and local artefacts
 results/

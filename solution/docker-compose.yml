@@ -1,0 +1,99 @@
+# MNT-RH Assistant. From this folder:  docker compose up
+# No .env is needed: every value has a local default. To override: cp ../.env.example .env
+# No NVIDIA GPU? docker compose -f docker-compose.yml -f docker-compose.cpu.yml up
+name: mnt-rh
+
+x-api-image: &api-image
+  image: mnt-rh-api:local
+  build:
+    context: .
+    dockerfile: api/Dockerfile
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: mednumtrust
+    # Loopback only: the database is never reachable from the network.
+    ports: ["127.0.0.1:${DB_PORT:-5433}:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d mednumtrust"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  # One-shot, on every "up": (re)load the HRIS, then (re)create what depends on it.
+  # The only service that holds the admin password and can read the HRIS CSV files.
+  migrate:
+    <<: *api-image
+    command: ["python", "-m", "db.migrate"]
+    environment:
+      ADMIN_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/mednumtrust
+      API_DB_PASSWORD: ${API_DB_PASSWORD:-local_api}
+      CHATBOT_RO_PASSWORD: ${CHATBOT_RO_PASSWORD:-local_ro}
+    volumes:
+      - ../scripts/load_postgres.py:/repo/scripts/load_postgres.py:ro
+      - ../data/hris:/repo/data/hris:ro
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  ollama:
+    image: ollama/ollama:0.40.21
+    environment:
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-24h}
+      OLLAMA_MAX_LOADED_MODELS: "2"        # generation + embeddings, nothing else
+      OLLAMA_NUM_PARALLEL: "1"             # one KV cache: needed to fit in 8 GB of VRAM
+      OLLAMA_CONTEXT_LENGTH: ${OLLAMA_CONTEXT_LENGTH:-8192}
+      OLLAMA_FLASH_ATTENTION: "1"
+      OLLAMA_KV_CACHE_TYPE: q8_0
+    # 11435, not 11434: a native Ollama on the host already uses 11434.
+    ports: ["127.0.0.1:${OLLAMA_PORT:-11435}:11434"]
+    volumes: ["ollama:/root/.ollama"]
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  # One-shot: pull the models into the volume (first start only) and load them in memory.
+  models:
+    <<: *api-image
+    command: ["python", "-m", "models.prepare"]
+    environment: &model-env
+      OLLAMA_URL: http://ollama:11434
+      GENERATION_MODEL: ${GENERATION_MODEL:-qwen2.5:7b}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-bge-m3}
+    depends_on:
+      ollama: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    <<: *api-image
+    environment:
+      <<: *model-env
+      API_DATABASE_URL: postgresql://mnt_api:${API_DB_PASSWORD:-local_api}@db:5432/mednumtrust
+    ports: ["${API_PORT:-8000}:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      ollama: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  ollama:

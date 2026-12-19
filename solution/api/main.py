@@ -1,0 +1,68 @@
+import logging
+import time
+from contextlib import asynccontextmanager
+from uuid import uuid4
+
+import httpx
+from fastapi import FastAPI, HTTPException
+
+from api import pipeline, store
+from api.contract import ChatRequest, ChatResponse, FeedbackRequest, FeedbackResponse
+from core.config import OLLAMA_URL, REFERENCE_DATE
+
+log = logging.getLogger("uvicorn.error")
+
+
+@asynccontextmanager
+async def lifespan(_):
+    store.pool.open()
+    yield
+    store.pool.close()
+
+
+app = FastAPI(title="MNT-RH Assistant", lifespan=lifespan)
+
+
+@app.post("/chat")
+def chat(req: ChatRequest) -> ChatResponse:
+    start = time.perf_counter()
+    message_id = uuid4()
+    try:
+        res = pipeline.answer(req)
+    except Exception as exc:
+        # The contract holds even when we fail; the details stay in the logs.
+        log.exception("pipeline failed for %s", message_id)
+        res = pipeline.Result(answer="Un problème technique m'empêche de répondre. Merci de réessayer.",
+                              rewritten_question=req.message, route="failure",
+                              failure=f"{type(exc).__name__}: {exc}")
+    latency_ms = round((time.perf_counter() - start) * 1000)
+    try:
+        store.log_interaction(req, res, message_id, latency_ms)
+    except Exception:
+        log.exception("could not log interaction %s", message_id)
+    return ChatResponse(answer=res.answer, refused=res.refused, needs_clarification=res.needs_clarification,
+                        sql=res.sql, sql_result=res.sql_result, sources=res.sources, retrieved=res.retrieved,
+                        rewritten_question=res.rewritten_question, message_id=message_id)
+
+
+@app.post("/feedback")
+def feedback(req: FeedbackRequest) -> FeedbackResponse:
+    try:
+        store.save_feedback(req)
+    except Exception:
+        log.exception("could not store feedback")
+        raise HTTPException(503, "feedback not stored") from None
+    return FeedbackResponse(ok=True)
+
+
+@app.get("/health")
+def health():
+    try:
+        store.ping()
+    except Exception:
+        raise HTTPException(503, "database unavailable") from None
+    try:
+        loaded = [m["name"] for m in httpx.get(f"{OLLAMA_URL}/api/ps", timeout=2).json()["models"]]
+    except Exception:
+        loaded = None       # reported, but not fatal: models may still be downloading
+    return {"status": "ok", "reference_date": REFERENCE_DATE.isoformat(), "models_loaded": loaded}
