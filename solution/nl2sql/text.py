@@ -33,12 +33,16 @@ def main_clause(question, names=()):
     return re.sub(r"\s+", " ", re.sub(r"\b\d+\b", " ", text)).strip() or normalize(question)
 
 
-_EN = set("the and you your how many much what which who is are of for with have do does did my in on to at by an we there "
-          "employees people leave days year salary average".split())
-_FR = set("le la les et vous votre combien quel quelle quels quelles qui est sont de des du pour avec ai mon ma mes en au "
-          "aux dans par une un il y a t je nous salaries jours conges annee salaire moyen".split())
+_EN = set("the and you your how many much what which who is are was were of for with have has do does did my in on to at by an we there i me it "
+          "employees employee people leave days year salary average about from they their team list show give tell can could should "
+          "please always answer hello thanks same if this that hired open work".split())
+_FR = set("le la les et vous votre combien quel quelle quels quelles qui est sont de des du pour avec ai mon ma mes en au a "
+          "aux dans par une un il y t je nous salaries jours conges annee salaire moyen l d c s qu que quoi son sa ses moi "
+          "donne liste reponds toujours bonjour merci meme ou sur ce cette".split())
 
 
-def language(message):
+def language(message, default="fr"):
+    """"fr" or "en". `default` decides for messages without a typical word ("2025 ?")."""
     words = fold(message).split()
-    return "en" if sum(w in _EN for w in words) > sum(w in _FR for w in words) else "fr"
+    english, french = sum(w in _EN for w in words), sum(w in _FR for w in words)
+    return default if english == french else "en" if english > french else "fr"

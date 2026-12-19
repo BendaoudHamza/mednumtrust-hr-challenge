@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from api.pipeline import is_data_question  # noqa: E402
+from router.rules import is_data_question  # noqa: E402
 from nl2sql import checks, generation, phrasing, source  # noqa: E402
 from nl2sql.execution import Outcome  # noqa: E402
 from nl2sql.text import language, main_clause, normalize  # noqa: E402
@@ -55,7 +55,7 @@ def test_select_star():
 def test_numbers_use_ordinary_spaces():
     assert phrasing.cell(70215, "avg_salary", "fr") == "70 215 €"
     assert phrasing.cell(2026, "year", "fr") == "2026"
-    assert phrasing.cell(12.5, "rate", "fr") == "12,5" and phrasing.cell(12.5, "rate", "en") == "12.5"
+    assert phrasing.cell(12.5, "rate", "fr") == "12,5 %" and phrasing.cell(12.5, "rate", "en") == "12.5 %"
     text = phrasing.build(Outcome(["title", "n"], [["a", 12345.678], ["b", None]]), "", "q", "fr")
     assert "\u202f" not in text and "\xa0" not in text and "12 345,68" in text
 
@@ -95,6 +95,6 @@ def test_the_knowledge_base_hides_the_restricted_tables():
 
 
 def test_routing_rule():
-    assert is_data_question("Combien de salariés actifs ?") and is_data_question("What is the turnover rate?")
-    assert not is_data_question("Combien de jours de congé ai-je pour mon mariage ?")
-    assert not is_data_question("Bonjour")
+    assert is_data_question("combien de salaries actifs") and is_data_question("what is the turnover rate")
+    assert not is_data_question("combien de jours de conge ai je pour mon mariage")
+    assert not is_data_question("bonjour")

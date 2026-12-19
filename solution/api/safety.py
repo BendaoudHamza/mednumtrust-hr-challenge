@@ -147,6 +147,20 @@ def validate_sql(sql, user):
         return {"ok": False, "reason": _failed("validate_sql", exc), "sql": None}
 
 
+# Rejections of validate_sql that mean "not your data", and not "badly written".
+ACCESS_REASONS = {"own_salary_only", "own_rows_only", "restricted_column", "birth_date_needs_group"}
+
+
+def sql_hint(reason):
+    """What to tell the model about a rejected query: the hint of the package when there is one, else the reason."""
+    if ACTIVE == "yassir":
+        try:
+            return importlib.import_module("guardrails.sql_policy").HINTS.get(reason) or str(reason)
+        except Exception:
+            pass
+    return str(reason)
+
+
 def scan_output(text, sql_result, user, sensitive_values=None):
     try:
         result = _impl["scan_output"](text, sql_result, user, sensitive_values)

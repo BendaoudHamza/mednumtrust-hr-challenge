@@ -2,7 +2,7 @@
 import logging
 
 log = logging.getLogger("uvicorn.error")
-MAX_ITEMS, MAX_LENGTH = 5, 300
+MAX_ITEMS, MAX_LENGTH = 3, 400
 
 
 def get_learned_knowledge(question, user) -> list[str]:

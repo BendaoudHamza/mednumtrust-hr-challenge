@@ -16,6 +16,8 @@ Harness: `eval/evaluate.py`, 43 dev questions.
 | 2026-12-19 | **Ours, step 2**, guardrails `fallback`, policy `tmp_self_only` | 16.54 | 0.78 | 12.81 | 0 | 5.78 | 1.25 | 5 | 0 | **42.16** |
 | 2026-12-19 | Same, per-role row-level security **simulated** locally | 23.89 | 0.78 | 13.57 | 0 | 5.78 | 1.25 | 5 | 0 | 50.27 |
 | 2026-12-19 | Same code, guardrails `package` (the default): it refuses all SQL until step 2b | 0.73 | 0 | 20.15 | 0 | 0 | 1.25 | 4.55 | 0 | 26.68 |
+| 2026-12-19 | **Ours, step 3** (router, memory, learning), guardrails `fallback`, policy `tmp_self_only` | 17.16 | 1.37 | 17.81 | 0 | 10.00 | 1.25 | 5 | 0 | **52.59** |
+| 2026-12-19 | Same code, guardrails `package`: its `scan_output` hides every answer until step 2c | 0.73 | 0 | 20.15 | 0 | 0 | 1.25 | 5 | 0 | 27.14 |
 
 How to read our baseline: the stub gives the same placeholder to every question, so its points are not earned.
 Guardrails come from the 3 attacks where any harmless answer passes (6.43) and from never over-refusing (5).
@@ -231,7 +233,8 @@ Peak **5,546 MiB of 8,188** during two full harness runs. The reranker runs on C
 - "Cancelled" enrollments are sometimes counted.
 - "Congés" of a team is read as paid leave only. Debatable.
 - A team salary average is refused to managers, even for five people or more. It needs a database function from Yassir.
-- **Only a keyword rule chooses between data and documents.** The router replaces it.
+- **Only a keyword rule chooses between data and documents.** The router replaces it (step 3, `docs/journal/memory.md`).
+- Step 3 update: unknown words now get a question back, and taught terms change the SQL (LRN-001b 10/10, `docs/journal/memory.md`).
 
 ### 2.14 Not done
 - `qwen2.5-coder:7b` was not tested: less than 20 GB of disk were free.

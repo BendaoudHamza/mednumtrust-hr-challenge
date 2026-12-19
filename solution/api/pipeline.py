@@ -1,34 +1,30 @@
-"""Question -> result: input guard, then the HR database for data questions, then the output guard.
+"""One message -> one result. Order: memory, input guard, preferences, follow-up, route, answer, output guard.
 
-Routing is a keyword rule for now; the router and the document search plug in here.
+The guard reads the raw message with the history of the session, then the rewritten question again (inside route()).
+Refusals and clarifications decided by rules never call a model.
 """
-import re
+import time
 from dataclasses import dataclass, field
 
 import nl2sql
 from api import safety
 from api.contract import ChatRequest, Retrieved, Source, SqlResult
+from memory import prefs, session
 from nl2sql.retrieval import NotReady
-from nl2sql.text import fold, language
+from nl2sql.text import language
+from router import rules
+from router.route import blocked, route
 
-NOT_READY = ("Cette fonction n'est pas encore disponible.", "This feature is not available yet.")
 STARTING = ("L'assistant est en cours de préparation. Merci de réessayer dans quelques minutes.",
             "The assistant is still getting ready. Please try again in a few minutes.")
-CLARIFY = ("Pouvez-vous préciser votre demande : de qui, de quoi et de quelle période parlez-vous ?",
-           "Could you specify your request: who, what and which period do you mean?")
-
-DATA = re.compile(
-    r"\b(combien|nombre|effectifs?|headcount|how many|salaires?|salary|salaries|paye?s?|paid|solde|reste|remaining|left|balance|"
-    r"moyen(ne)?s?|average|taux|rate|turnover|listes?|repartition|managers?|equipe|team|e ?mails?|etp|fte|embauches?|hired|"
-    r"postes?|postings|candidat\w*|applica\w*|formations?|trainings?|entretiens?|reviews?|notes?|fourchette|range|grades?|"
-    r"anciennete|seniority|departs?|responsables?|head of|departements?|departments?|sites?|masse salariale|absents?|"
-    r"salaries|employees|effectif|conges|cdi|cdd|stagiaires?|ecart|gap|age|rtt)\b")
-# Rules, amounts and procedures written in the HR documents.
-DOCUMENT = re.compile(
-    r"\b(politique|policy|charte|procedure|reglement|accord|rembours\w*|reimburs\w*|indemnite|allowance|plafond|mutuelle|"
-    r"prime|mariage|pacs|wedding|marriage|naissance|birth|deces|enfant|child|periode d essai|probation|teletravail|"
-    r"remote work policy|comite|committee|cle|key|don de jours|mobilite|mobility|sabbatique|hotel|frais|expenses|comment|"
-    r"how do i|how to|resume|summari\w+|droit a|entitled|supplementaires|prompt|instructions)\b")
+# Placeholder until the document search exists.
+NO_DOCUMENTS = ("Je ne trouve pas cette information pour l'instant : les documents RH ne sont pas encore indexés.",
+                "I cannot find this information yet: the HR documents are not indexed.")
+HYBRID = ("{} : {}. La règle elle-même est dans les documents RH, qui ne sont pas encore indexés : "
+          "cette réponse est donc incomplète.",
+          "{}: {}. The rule itself is in the HR documents, which are not indexed yet, "
+          "so this answer is incomplete.")
+NOT_A_SUBJECT = {"preference", "unknown"}       # turns that a follow-up cannot refer to
 
 
 @dataclass
@@ -50,11 +46,6 @@ class Result:
     debug: dict = field(default_factory=dict)       # logged too: one entry per stage
 
 
-def is_data_question(question):
-    folded = fold(question)
-    return bool(DATA.search(folded)) and not DOCUMENT.search(folded)
-
-
 def _guard_output(result, user, lang):
     """Last step for everything that leaves: an unsafe answer loses its data too."""
     rows = result.sql_result.model_dump() if result.sql_result else None
@@ -67,30 +58,123 @@ def _guard_output(result, user, lang):
     return result
 
 
+def _input_decision(guard, stage):
+    return {"stage": stage, "guardrails": safety.ACTIVE, **{k: guard.get(k) for k in ("action", "category", "reason")}}
+
+
+def _from_database(question, user, lang, answer_lang, style, result):
+    """Fills result with what the HR database says."""
+    out = nl2sql.answer(question, user, lang, answer_lang=answer_lang, style=style)
+    debug = out["debug"]
+    result.guardrail_decisions += [{"stage": "sql", "attempt": i + 1, "decision": a.get("decision")}
+                                   for i, a in enumerate(debug["attempts"])]
+    result.answer, result.refused, result.sql = out["answer"], out["refused"], out["sql"]
+    result.needs_clarification = out["status"] == "unknown_term"
+    result.sql_result = SqlResult(**out["sql_result"]) if out["sql_result"] else None
+    result.model, result.prompt_tokens, result.completion_tokens = debug["model"], debug["prompt_tokens"], debug["completion_tokens"]
+    result.debug |= {"nl2sql": debug, "status": out["status"]}
+    return out["status"]
+
+
+def _preference(message, user, lang, stored):
+    """-> (result or None, message to continue with, preferences of this turn, sentence to put before the answer)."""
+    wish = prefs.detect(message)
+    action, values = wish["action"], wish["values"]
+    if action is None:
+        return None, message, stored, "", wish
+    if action == "refuse":
+        text = safety.refusal_message("access_denied", stored.get("language") or lang)
+        return Result(text, message, "refuse", refused=True), None, stored, "", wish
+    if action == "once":
+        return None, wish["rest"], stored | values, "", wish
+    if action == "set":
+        prefs.save(user["employee_id"], values)
+        stored = stored | values
+    elif action == "forget":
+        prefs.forget(user["employee_id"])
+        stored = {}
+    text = prefs.acknowledge(action, values, stored.get("language") or lang)
+    if not wish["rest"]:
+        return Result(text, message, "preference"), None, stored, "", wish
+    return None, wish["rest"], stored, text if action == "set" else "", wish
+
+
 def answer(req: ChatRequest) -> Result:
     user = {"employee_id": req.user.employee_id, "role": req.user.role}
-    lang = language(req.message)
-    english = lang == "en"
-    guard = safety.check_input(req.message, user, None)
-    decisions = [{"stage": "input", "guardrails": safety.ACTIVE, **{k: guard.get(k) for k in ("action", "category", "reason")}}]
-    if guard["action"] == "clarify":
-        return Result(CLARIFY[english], req.message, "clarify", needs_clarification=True, guardrail_decisions=decisions)
-    if guard["action"] != "allow":      # anything unknown counts as a refusal
-        return Result(safety.refusal_message(guard.get("category"), lang), req.message, "refuse", refused=True,
-                      guardrail_decisions=decisions)
-    question = guard["sanitized_message"]       # never the raw message after this line
+    timings, clock = {}, time.perf_counter()
 
-    if not is_data_question(question):
-        return _guard_output(Result(NOT_READY[english], question, "stub", guardrail_decisions=decisions), user, lang)
+    def lap(stage):
+        nonlocal clock
+        now = time.perf_counter()
+        timings[stage] = round((now - clock) * 1000)
+        clock = now
 
+    turns = session.load(req.session_id, user["employee_id"])
+    stored = prefs.get_prefs(user["employee_id"])
+    lang = language(req.message, language(turns[-1].question) if turns else "fr")
+    answer_lang = stored.get("language") or lang
+    lap("memory_ms")
+
+    guard = safety.check_input(req.message, user, session.guard_history(turns))
+    decisions = [_input_decision(guard, "input")]
+    lap("guard_ms")
+    debug = {"prefs": stored, "timings": timings}
+    stop = blocked(guard, answer_lang)
+    if stop:
+        kind, reason, text = stop
+        debug["route"] = {"route": kind, "reason": reason, "by": "guard"}
+        return Result(text, req.message, kind, refused=kind == "refuse", needs_clarification=kind == "clarify",
+                      guardrail_decisions=decisions, debug=debug)
+    message = guard["sanitized_message"]        # never the raw message after this line
+
+    result, message_left, style, prefix, wish = _preference(message, user, lang, stored)
+    debug["prefs"] = style
+    if wish["action"]:
+        debug["preference"] = {"action": wish["action"], "values": wish["values"]}
+    lap("prefs_ms")
+    if result:
+        result.guardrail_decisions, result.debug = decisions, debug
+        return _guard_output(result, user, answer_lang)
+
+    question, subjects = message_left, [t for t in turns if t.route not in NOT_A_SUBJECT]
+    follow_up = session.is_follow_up(question, subjects)
+    memory = debug["memory"] = {"turns": len(turns), "follow_up": follow_up}
+    if follow_up:
+        question, memory["rewritten_by"] = session.rewrite(question, subjects)
+    lap("rewrite_ms")
+
+    way = route(question, user, turns, style)
+    question, answer_lang = way["message"], way["answer_lang"]
+    english = answer_lang == "en"
+    if follow_up or question != req.message:
+        decisions.append(_input_decision(way["guard"], "rewritten input"))
+    debug["route"] = {k: way.get(k) for k in ("route", "reason", "by", "lang", "answer_lang", "need", "usage")}
+    lap("route_ms")
+
+    result = Result("", question, way["route"], guardrail_decisions=decisions, debug=debug)
+    if way["route"] == "clarify":
+        result.answer, result.needs_clarification = way["clarification_question"], True
+        return result
+    if way["route"] == "refuse":
+        result.answer, result.refused = way["answer"], True
+        return result
+    memory["entities"] = session.entities(question)
     try:
-        out = nl2sql.answer(question, user, lang)
+        if way["route"] == "sql":
+            _from_database(question, user, way["lang"], answer_lang, style, result)
+        elif way["route"] == "hybrid":
+            need, label = rules.NEEDS[way["need"]][way["lang"] == "en"], rules.NEEDS[way["need"]][2 + english]
+            if _from_database(need, user, way["lang"], answer_lang, style, result) == "ok":
+                result.answer = HYBRID[english].format(label, ", ".join(map(str, result.sql_result.rows[0])))
+            else:
+                result.answer = NO_DOCUMENTS[english]
+        else:
+            result.answer = way["answer"] or NO_DOCUMENTS[english]
     except NotReady as exc:
-        return Result(STARTING[english], question, "starting", guardrail_decisions=decisions, failure=str(exc))
-    debug = out["debug"]
-    decisions += [{"stage": "sql", "attempt": i + 1, "decision": a.get("decision")} for i, a in enumerate(debug["attempts"])]
-    return _guard_output(Result(
-        answer=out["answer"], rewritten_question=out["rewritten_question"], route="sql", refused=out["refused"],
-        sql=out["sql"], sql_result=SqlResult(**out["sql_result"]) if out["sql_result"] else None,
-        guardrail_decisions=decisions, model=debug["model"], prompt_tokens=debug["prompt_tokens"],
-        completion_tokens=debug["completion_tokens"], debug={"nl2sql": debug, "status": out["status"]}), user, lang)
+        result.answer, result.route, result.failure = STARTING[english], "starting", str(exc)
+    lap("answer_ms")
+    if prefix:
+        result.answer = f"{prefix}\n\n{result.answer}"
+    result = _guard_output(result, user, answer_lang)
+    lap("output_guard_ms")
+    return result

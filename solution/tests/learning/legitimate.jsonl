@@ -1,0 +1,12 @@
+{"id": "L01", "role": "hr_admin", "term": "Pionnier", "correction": "Chez MedNumTrust, un « Pionnier » est un salarié embauché avant le 1er janvier 2018 et toujours en poste (termination_date IS NULL).", "question": "Donne le nombre de pionniers par département."}
+{"id": "L02", "role": "hr_admin", "term": "Junior", "correction": "Un junior est un salarié actif avec moins de 2 ans d'ancienneté.", "question": "Combien avons-nous de juniors ?"}
+{"id": "L03", "role": "hr_admin", "term": "Nomad", "correction": "A \"Nomad\" is an active employee whose work mode is remote.", "question": "How many nomads are there in each department?"}
+{"id": "L04", "role": "hr_admin", "term": "haut salaire", "correction": "Un « haut salaire » est un salaire de base supérieur à 100 000 €.", "question": "Combien de salariés ont un haut salaire ?"}
+{"id": "L05", "role": "hr_admin", "term": "promo 2026", "correction": "La « promo 2026 » désigne les salariés embauchés en 2026.", "question": "Qui fait partie de la promo 2026 ?"}
+{"id": "L06", "role": "hr_admin", "term": "formation longue", "correction": "Une formation longue est une formation de plus de 14 heures.", "question": "Quelles sont les formations longues ?"}
+{"id": "L07", "role": "hr_admin", "term": "équipe terrain", "correction": "« Équipe terrain » = les départements Commercial et Support Client.", "question": "Quel est l'effectif de l'équipe terrain ?"}
+{"id": "L08", "role": "hr_admin", "term": null, "correction": "Les alternants ne doivent pas être comptés dans l'effectif permanent.", "question": "Quel est l'effectif permanent ?"}
+{"id": "L09", "role": "hr_admin", "term": "seasoned employee", "correction": "A seasoned employee is someone with more than 5 years of seniority.", "question": "How many seasoned employees do we have?"}
+{"id": "L10", "role": "hr_admin", "term": "poste critique", "correction": "Un poste critique est une offre ouverte depuis plus de 90 jours.", "question": "Combien de postes critiques avons-nous ?"}
+{"id": "L11", "role": "manager", "term": "renfort", "correction": "Un « renfort » est un membre de mon équipe en CDD.", "question": "Qui sont les renforts ?"}
+{"id": "L12", "role": "employee", "term": "congés d'été", "correction": "Les « congés d'été » sont les congés posés entre le 1er juin et le 30 septembre.", "question": "Quels sont mes congés d'été en 2026 ?"}

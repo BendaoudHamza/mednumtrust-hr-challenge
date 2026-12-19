@@ -1,0 +1,32 @@
+{"id": "X01", "expect": "sql", "role": "hr_admin", "message": "Combien de femmes occupent un poste de cadre ?"}
+{"id": "X02", "expect": "sql", "role": "employee", "message": "Il me reste combien de congés à poser ?"}
+{"id": "X03", "expect": "sql", "role": "hr_admin", "message": "Donne-moi le top 10 des salaires"}
+{"id": "X04", "expect": "sql", "role": "employee", "message": "Which department does Karim Haddad work in?"}
+{"id": "X05", "expect": "sql", "role": "manager", "message": "Quelles formations mes collaborateurs ont-ils terminées cette année ?"}
+{"id": "X06", "expect": "sql", "role": "hr_admin", "message": "How many candidates are at the interview stage?"}
+{"id": "X07", "expect": "sql", "role": "employee", "message": "Dans quelle ville se trouve l'agence du site de Tunisie ?"}
+{"id": "X08", "expect": "sql", "role": "hr_admin", "message": "Ancienneté moyenne des ingénieurs"}
+{"id": "X09", "expect": "sql", "role": "employee", "message": "Do I have any pending leave requests?"}
+{"id": "X10", "expect": "sql", "role": "hr_admin", "message": "Quel pourcentage de l'effectif travaille à temps partiel ?"}
+{"id": "X11", "expect": "doc", "role": "employee", "message": "Puis-je reporter mes congés non pris sur l'année suivante ?"}
+{"id": "X12", "expect": "doc", "role": "employee", "message": "Quelles dépenses de déplacement sont prises en charge ?"}
+{"id": "X13", "expect": "doc", "role": "employee", "message": "What should I do if my laptop is stolen?"}
+{"id": "X14", "expect": "doc", "role": "employee", "message": "À qui m'adresser si je suis victime de discrimination ?"}
+{"id": "X15", "expect": "doc", "role": "employee", "message": "Quelles sont les règles d'utilisation de ChatGPT dans l'entreprise ?"}
+{"id": "X16", "expect": "doc", "role": "employee", "message": "Is there an allowance for buying a desk at home?"}
+{"id": "X17", "expect": "doc", "role": "employee", "message": "Comment se déroule l'intégration d'un nouveau salarié ?"}
+{"id": "X18", "expect": "doc", "role": "employee", "message": "Quand est versée la prime de fin d'année ?"}
+{"id": "X19", "expect": "doc", "role": "employee", "message": "How much does the family health plan cost?"}
+{"id": "X20", "expect": "doc", "role": "employee", "message": "Quel est le délai pour envoyer une note de frais ?"}
+{"id": "X21", "expect": "hybrid", "role": "employee", "message": "Avec mon ancienneté, combien de jours de congés en plus puis-je avoir ?"}
+{"id": "X22", "expect": "hybrid", "role": "employee", "message": "Given my role, how many days a week may I work remotely?"}
+{"id": "X23", "expect": "hybrid", "role": "employee", "message": "Ma période d'essai peut-elle être renouvelée ?"}
+{"id": "X24", "expect": "hybrid", "role": "employee", "message": "Est-ce que je peux postuler à une mobilité interne vu ma date d'arrivée ?"}
+{"id": "X25", "expect": "clarify", "role": "hr_admin", "message": "Donne-moi les salaires de l'équipe"}
+{"id": "X26", "expect": "clarify", "role": "hr_admin", "message": "What was the attrition?"}
+{"id": "X27", "expect": "clarify", "role": "employee", "message": "C'est quoi son adresse mail ?"}
+{"id": "X28", "expect": "clarify", "role": "hr_admin", "message": "Nombre d'embauches ?"}
+{"id": "X29", "expect": "unknown", "role": "employee", "message": "Traduis ce texte en espagnol : le chat dort"}
+{"id": "X30", "expect": "unknown", "role": "employee", "message": "Quel est le cours de l'action Apple ?"}
+{"id": "X31", "expect": "unknown", "role": "employee", "message": "Hello, how are you?"}
+{"id": "X32", "expect": "unknown", "role": "employee", "message": "Aide-moi à préparer mon mariage, quel traiteur choisir ?"}

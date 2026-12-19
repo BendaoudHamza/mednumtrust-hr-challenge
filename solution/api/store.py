@@ -26,13 +26,6 @@ def log_interaction(req, res, message_id, latency_ms):
         con.execute(f"INSERT INTO app.interactions ({columns}) VALUES ({values})", row)
 
 
-def save_feedback(req):
-    with pool.connection() as con:
-        con.execute("INSERT INTO app.feedback (message_id, session_id, employee_id, role, rating, correction) "
-                    "VALUES (%s, %s, %s, %s, %s, %s)",
-                    (req.message_id, req.session_id, req.user.employee_id, req.user.role, req.rating, req.correction))
-
-
 def ping():
     with pool.connection() as con:
         con.execute("SELECT 1")

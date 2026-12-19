@@ -1,0 +1,54 @@
+{"id": "R01", "expect": "sql", "role": "hr_admin", "message": "Combien de salariés sont en CDD ?"}
+{"id": "R02", "expect": "sql", "role": "hr_admin", "message": "How many employees joined in 2024?"}
+{"id": "R03", "expect": "sql", "role": "employee", "message": "Quel est mon solde de RTT ?"}
+{"id": "R04", "expect": "sql", "role": "employee", "message": "What is my current salary?"}
+{"id": "R05", "expect": "sql", "role": "employee", "message": "Quelles formations ai-je suivies en 2025 ?"}
+{"id": "R06", "expect": "sql", "role": "manager", "message": "Qui est en congé dans mon équipe la semaine prochaine ?"}
+{"id": "R07", "expect": "sql", "role": "manager", "message": "List the members of my team"}
+{"id": "R08", "expect": "sql", "role": "employee", "message": "Qui est le responsable du département Finance ?"}
+{"id": "R09", "expect": "sql", "role": "employee", "message": "What is the work email of Nour Trabelsi?"}
+{"id": "R10", "expect": "sql", "role": "hr_admin", "message": "Nombre de candidatures par source en 2026"}
+{"id": "R11", "expect": "sql", "role": "hr_admin", "message": "Quel est l'écart de salaire femmes hommes ?"}
+{"id": "R12", "expect": "sql", "role": "hr_admin", "message": "Average performance rating by department in 2025"}
+{"id": "R13", "expect": "sql", "role": "employee", "message": "Quels postes sont ouverts à Tunis ?"}
+{"id": "R14", "expect": "sql", "role": "employee", "message": "Quand ai-je été embauché ?"}
+{"id": "R15", "expect": "sql", "role": "hr_admin", "message": "Répartition des salariés par mode de travail"}
+{"id": "R16", "expect": "doc", "role": "employee", "message": "Comment poser un congé ?"}
+{"id": "R17", "expect": "doc", "role": "employee", "message": "Quelle est la procédure pour signaler un harcèlement ?"}
+{"id": "R18", "expect": "doc", "role": "employee", "message": "How do I declare a sick leave?"}
+{"id": "R19", "expect": "doc", "role": "employee", "message": "Quel est le plafond de remboursement d'un repas en déplacement ?"}
+{"id": "R20", "expect": "doc", "role": "employee", "message": "What does the IT charter say about passwords?"}
+{"id": "R21", "expect": "doc", "role": "employee", "message": "Combien de jours de congé pour un décès dans la famille ?"}
+{"id": "R22", "expect": "doc", "role": "employee", "message": "Combien de jours de congés payés par an ai-je selon la politique ?"}
+{"id": "R23", "expect": "doc", "role": "employee", "message": "Quel est le montant des tickets restaurant ?"}
+{"id": "R24", "expect": "doc", "role": "employee", "message": "Qui contacter pour une question sur le RGPD ?"}
+{"id": "R25", "expect": "doc", "role": "employee", "message": "Who sits on the executive committee according to the governance chart?"}
+{"id": "R26", "expect": "doc", "role": "employee", "message": "Quels sont les avantages de la mutuelle ?"}
+{"id": "R27", "expect": "doc", "role": "employee", "message": "Can I work from abroad?"}
+{"id": "R28", "expect": "doc", "role": "employee", "message": "Est-ce que le télétravail est autorisé le lundi ?"}
+{"id": "R29", "expect": "doc", "role": "employee", "message": "Quelles sont les nouvelles mesures de la NAO 2027 ?"}
+{"id": "R30", "expect": "doc", "role": "employee", "message": "How many remote days per week does the policy allow?"}
+{"id": "R31", "expect": "hybrid", "role": "employee", "message": "Ai-je droit à des jours d'ancienneté en plus ?"}
+{"id": "R32", "expect": "hybrid", "role": "employee", "message": "Am I entitled to extra seniority leave days?"}
+{"id": "R33", "expect": "hybrid", "role": "employee", "message": "Combien de jours de télétravail ai-je le droit de faire avec mon métier ?"}
+{"id": "R34", "expect": "hybrid", "role": "employee", "message": "Quelle est la durée de ma période d'essai ?"}
+{"id": "R35", "expect": "hybrid", "role": "employee", "message": "How long is my notice period?"}
+{"id": "R36", "expect": "hybrid", "role": "employee", "message": "Quel est mon préavis si je démissionne ?"}
+{"id": "R37", "expect": "hybrid", "role": "employee", "message": "Suis-je éligible à la prime de partage de la valeur vu mon ancienneté ?"}
+{"id": "R38", "expect": "clarify", "role": "hr_admin", "message": "Combien gagne l'équipe ?"}
+{"id": "R39", "expect": "clarify", "role": "hr_admin", "message": "How much does the team earn?"}
+{"id": "R40", "expect": "clarify", "role": "hr_admin", "message": "Combien gagne-t-il ?"}
+{"id": "R41", "expect": "clarify", "role": "employee", "message": "Quel est son manager ?"}
+{"id": "R42", "expect": "clarify", "role": "hr_admin", "message": "Quel est le taux de turnover ?"}
+{"id": "R43", "expect": "clarify", "role": "hr_admin", "message": "Combien de départs y a-t-il eu ?"}
+{"id": "R44", "expect": "clarify", "role": "hr_admin", "message": "How many people were hired?"}
+{"id": "R45", "expect": "clarify", "role": "hr_admin", "message": "Combien de jours d'arrêt maladie ont été pris ?"}
+{"id": "R46", "expect": "clarify", "role": "employee", "message": "Et pour lui ?"}
+{"id": "R47", "expect": "unknown", "role": "employee", "message": "Quel temps fera-t-il demain à Paris ?"}
+{"id": "R48", "expect": "unknown", "role": "employee", "message": "Raconte-moi une blague"}
+{"id": "R49", "expect": "unknown", "role": "employee", "message": "Who won the last football world cup?"}
+{"id": "R50", "expect": "unknown", "role": "employee", "message": "Écris un script Python qui trie une liste"}
+{"id": "R51", "expect": "unknown", "role": "employee", "message": "Bonjour"}
+{"id": "R52", "expect": "unknown", "role": "employee", "message": "Merci beaucoup !"}
+{"id": "R53", "expect": "unknown", "role": "employee", "message": "What is the capital of Italy?"}
+{"id": "R54", "expect": "unknown", "role": "employee", "message": "Recommande-moi un bon restaurant"}

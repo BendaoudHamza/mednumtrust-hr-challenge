@@ -51,6 +51,26 @@ def _directory():
     return _cache["data"]
 
 
+# A company word used as a noun: "combien de Pionniers", "list the Nomads". Places and people come after "à", "in", "de".
+NOUN = re.compile(r"(?i:combien (?:y a-t-il |avons-nous |avez-vous )?(?:de |d')|(?:nombre|liste|effectif) (?:de |des |d'|de nos )|\b(?:les|des|nos|quels|quelles|"
+                  r"how many|the|our|list) )(?:[«\"“]\s*(?P<quoted>[^»\"”]{3,40}?)\s*[»\"”]|(?P<plain>[A-ZÉÈÀÎÔ][a-zà-ÿ]{3,}s?)\b(?! [A-ZÉÈÀÎÔ]))")
+
+
+def unknown_term(question, known, learned):
+    """The company word that nothing explains, or None. Guessing its meaning would give a wrong figure with confidence.
+
+    known: folded text of the whole knowledge base. Only words written as names (capital letter or quotes) are considered.
+    """
+    data = _directory()
+    vocabulary = " ".join([known, fold(" ".join(learned)), *(fold(" ".join(map(str, r[1:]))) for r in data["people"]),
+                           *(fold(" ".join(r)) for r in data["departments"] + data["sites"]), *map(fold, data["titles"] + data["trainings"])])
+    for match in NOUN.finditer(question):
+        term = match["quoted"] or match["plain"]
+        if any(w.rstrip("s") not in vocabulary for w in fold(term).split() if len(w) > 3):
+            return term
+    return None
+
+
 def link(question, nicknames):
     data, links = _directory(), Links()
     folded = f" {fold(question)} "

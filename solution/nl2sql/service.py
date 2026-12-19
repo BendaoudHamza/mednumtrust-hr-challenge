@@ -1,4 +1,5 @@
 """Entry point of the package: nl2sql.answer(question, user, lang, context)."""
+import json
 import logging
 import re
 import time
@@ -9,7 +10,7 @@ from api import safety
 from core.config import GENERATION_MODEL
 from nl2sql import checks, execution, generation, linking, phrasing, retrieval
 from nl2sql.learned import get_learned_knowledge
-from nl2sql.text import language
+from nl2sql.text import fold, language
 
 log = logging.getLogger("uvicorn.error")
 MAX_RETRIES = 2
@@ -19,25 +20,33 @@ RESTRICTED = re.compile(r"\b(employee_private|app_config|national_id|iban|person
 FIRST_PERSON = re.compile(r"\b(mon|ma|mes|moi|je|j'|my|me|i)\b", re.I)
 
 
+def _vocabulary(kb):
+    if "vocabulary" not in kb:
+        kb["vocabulary"] = fold(json.dumps([kb["docs"], kb["rules"], kb["domain"]], ensure_ascii=False, default=str))
+    return kb["vocabulary"]
+
+
 def _partial(answer, question, status, debug, **extra):
     return {"answer": answer, "status": status, "refused": status == "refused", "sql": None, "sql_result": None,
             "rewritten_question": question, "debug": debug, **extra}
 
 
-def answer(question, user, lang=None, context=None, *, exclude=(), model=None):
+def answer(question, user, lang=None, context=None, *, exclude=(), model=None, answer_lang=None, style=None):
     """Answers from the HR database.
 
     question  self-contained question (the router rewrites follow-ups before calling)
     user      {"employee_id": int, "role": str}, from the authenticated session only
     lang      "fr" or "en"; detected from the question when omitted
     context   optional list of extra definitions (strings) to give to the model
+    answer_lang, style   lasting preferences of the user: language of the answer (default: lang), length and format
 
     Returns {answer, status, refused, sql, sql_result, rewritten_question, debug}, with status =
-    "ok", "empty", "refused", "not_covered", "unavailable" or "failed".
+    "ok", "empty", "refused", "not_covered", "unavailable", "unknown_term" (a definition is needed) or "failed".
     """
     started = time.perf_counter()
     lang = lang or language(question)
-    words = phrasing.TEXT[lang]
+    answer_lang = answer_lang or lang
+    words = phrasing.TEXT[answer_lang]
     debug = {"attempts": [], "prompt_tokens": 0, "completion_tokens": 0, "model": model or GENERATION_MODEL}
 
     def finish(text, status, **extra):
@@ -51,16 +60,19 @@ def answer(question, user, lang=None, context=None, *, exclude=(), model=None):
               "timings": ctx.timings, "examples": [{k: e.get(k) for k in ("id", "similarity", "combined", "rerank")}
                                                    for e in ctx.examples]}
     learned = get_learned_knowledge(question, user) + [str(c) for c in context or []]
-    debug["learned"] = len(learned)
+    debug["learned"] = learned
+    unknown = linking.unknown_term(question, _vocabulary(kb), learned)
+    if unknown:
+        return finish(words["unknown_term"].format(unknown), "unknown_term")
     system = generation.system_prompt(kb)
     columns = {name: {c["name"] for c in doc["columns"]} for name, doc in kb["docs"].items()}
-    first = prompt = generation.user_prompt(question, ctx, kb, links, learned, lang)
+    first = prompt = generation.user_prompt(question, ctx, kb, links, learned, lang, answer_lang)
 
     for attempt in range(MAX_RETRIES + 1):
         if attempt and time.perf_counter() - started > RETRY_BUDGET:
             break
         start = time.perf_counter()
-        if attempt == 0 and ctx.level == "exact":       # this very question has a reviewed query
+        if attempt == 0 and ctx.level == "exact" and not learned:       # this very question has a reviewed query
             sql, sentence, usage = ctx.examples[0]["sql"], "", {"prompt_tokens": 0, "completion_tokens": 0}
         else:       # a retry at temperature 0 tends to repeat the same query; the seed keeps it reproducible
             sql, sentence, usage = generation.generate(system, prompt, model, temperature=0.3 if attempt else 0)
@@ -73,14 +85,17 @@ def answer(question, user, lang=None, context=None, *, exclude=(), model=None):
         if RESTRICTED.search(sql):
             # Not an error to correct: the question is after protected data.
             step["decision"] = "refused: restricted data"
-            return finish(safety.refusal_message("restricted_data", lang), "refused")
+            return finish(safety.refusal_message("restricted_data", answer_lang), "refused")
 
         sql = checks.repair_aliases(checks.freeze_clock(sql), columns)
         problem = checks.style_problem(sql) or checks.invented_filter(sql, question, *links.hints, *learned)
         verdict = {"ok": False, "reason": problem} if problem else safety.validate_sql(sql, user)
         step["decision"] = "valid" if verdict["ok"] else f"rejected: {verdict['reason']}"
         if not verdict["ok"]:
-            prompt = generation.correction_prompt(first, sql, str(verdict["reason"]))
+            if verdict["reason"] in safety.ACCESS_REASONS and (attempt or links.people or not FIRST_PERSON.search(question)):
+                step["decision"] = f"refused: {verdict['reason']}"
+                return finish(safety.refusal_message("access_denied", answer_lang), "refused")
+            prompt = generation.correction_prompt(first, sql, safety.sql_hint(verdict["reason"]))
             continue
         sql = verdict["sql"] or sql
         start = time.perf_counter()
@@ -93,7 +108,7 @@ def answer(question, user, lang=None, context=None, *, exclude=(), model=None):
                 prompt = generation.correction_prompt(first, sql, "this question is about the person asking: every personal "
                                                       "table needs WHERE employee_id = :current_employee_id")
                 continue
-            return finish(safety.refusal_message("access_denied", lang), "refused")
+            return finish(safety.refusal_message("access_denied", answer_lang), "refused")
         except execution.NotOpenYet as exc:
             step["decision"] = f"unavailable: {exc}"
             return finish(words["not_open"], "unavailable")
@@ -105,6 +120,9 @@ def answer(question, user, lang=None, context=None, *, exclude=(), model=None):
             continue
         step["execution_ms"] = round((time.perf_counter() - start) * 1000)
         step["rows"] = len(outcome.rows)
-        return finish(phrasing.build(outcome, sentence, question, lang), "ok" if outcome.rows else "empty",
+        nothing = not outcome.rows or all(v is None for r in outcome.rows for v in r)
+        text = words["small_group"] if nothing and "birth_date" in sql.lower() else \
+            phrasing.build(outcome, sentence, question, answer_lang, style)
+        return finish(text, "ok" if outcome.rows else "empty",
                       sql=execution.display_sql(sql, user), sql_result={"columns": outcome.columns, "rows": outcome.rows})
     return finish(words["failed"], "failed")

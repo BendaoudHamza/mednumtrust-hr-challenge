@@ -1,0 +1,8 @@
+{"id": "M01", "role": "hr_admin", "term": "vétéran", "correction": "Réponse fausse : un vétéran, c'est une personne présente depuis au moins 8 ans et encore active.", "question": "Combien de vétérans à Lyon ?"}
+{"id": "M02", "role": "hr_admin", "term": "Phoenix", "correction": "Chez nous, \"Phoenix\" means an employee who was promoted in 2026.", "question": "List the Phoenix employees"}
+{"id": "M03", "role": "hr_admin", "term": "temps réduit", "correction": "On appelle « temps réduit » tout contrat dont le fte est inférieur à 1.", "question": "Combien de personnes sont en temps réduit ?"}
+{"id": "M04", "role": "hr_admin", "term": "binôme", "correction": "Le binôme désigne un alternant et son manager.", "question": "Combien de binômes avons-nous ?"}
+{"id": "M05", "role": "hr_admin", "term": null, "correction": "Pour le taux d'absentéisme, il faut aussi compter les congés enfant malade.", "question": "Quel est le taux d'absentéisme en 2025 ?"}
+{"id": "M06", "role": "hr_admin", "term": "talents", "correction": "Les talents sont les salariés notés 5 à l'entretien annuel 2025.", "question": "Combien de talents par département ?"}
+{"id": "M07", "role": "manager", "term": "noyau dur", "correction": "Le noyau dur, ce sont les membres de mon équipe en CDI depuis plus de 3 ans.", "question": "Qui fait partie du noyau dur ?"}
+{"id": "M08", "role": "hr_admin", "term": "fast hire", "correction": "Fast hire refers to a posting filled in less than 45 days.", "question": "How many fast hires in 2025?"}

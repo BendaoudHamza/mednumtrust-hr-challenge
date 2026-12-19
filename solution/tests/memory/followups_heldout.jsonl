@@ -1,0 +1,10 @@
+{"id": "G01", "previous": ["Combien de CDI avons-nous ?"], "message": "Et les CDD ?", "follow_up": true, "must": ["cdd"], "must_not": ["cdi"]}
+{"id": "G02", "previous": ["Quelle est la date de mon embauche ?", "Dans quel département je travaille ?"], "message": "Qui le dirige ?", "follow_up": true, "must": ["departement"], "must_not": []}
+{"id": "G03", "previous": ["How many open positions are there in Paris?"], "message": "What about Lyon?", "follow_up": true, "must": ["open", "lyon"], "must_not": ["paris"]}
+{"id": "G04", "previous": ["Quel est le remboursement maximum d'une nuit d'hôtel à Paris ?"], "message": "Et à l'étranger ?", "follow_up": true, "must": ["hotel", "etranger"], "must_not": ["paris"]}
+{"id": "G05", "previous": ["Quel était l'effectif au 1er janvier 2024 ?"], "message": "Même question pour 2025", "follow_up": true, "must": ["effectif", "2025"], "must_not": ["2024"]}
+{"id": "G06", "previous": ["Quelles sont les formations obligatoires ?"], "message": "Combien d'heures durent-elles ?", "follow_up": true, "must": ["formation", "heure"], "must_not": []}
+{"id": "G07", "previous": ["What is my job title?"], "message": "And my grade?", "follow_up": true, "must": ["grade"], "must_not": []}
+{"id": "G08", "previous": ["Quel est l'effectif du département Produit ?"], "message": "Donne la répartition par genre", "follow_up": true, "must": ["produit", "genre"], "must_not": []}
+{"id": "G09", "previous": ["Quel est l'effectif par site ?"], "message": "Quelles formations sont obligatoires ?", "follow_up": false, "must": ["formations"], "must_not": ["site"]}
+{"id": "G10", "previous": ["Who is my manager?"], "message": "How many vacation days do I have left?", "follow_up": false, "must": ["vacation"], "must_not": ["manager"]}

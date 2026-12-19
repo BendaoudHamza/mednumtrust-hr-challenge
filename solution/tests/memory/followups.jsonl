@@ -1,0 +1,14 @@
+{"id": "F01", "previous": ["Quelle est l'indemnité de télétravail par jour ?"], "message": "Et le plafond mensuel ?", "follow_up": true, "must": ["plafond", "teletravail"], "must_not": ["par jour"]}
+{"id": "F02", "previous": ["Quelle est l'indemnité de télétravail par jour ?", "Et le plafond mensuel ?"], "message": "Et pour l'équipement de la maison ?", "follow_up": true, "must": ["equipement", "teletravail"], "must_not": ["par jour"]}
+{"id": "F03", "previous": ["Combien de salariés travaillent à Lyon ?"], "message": "Et à Tunis ?", "follow_up": true, "must": ["salaries", "tunis"], "must_not": ["lyon"]}
+{"id": "F04", "previous": ["How many people were hired in 2024?"], "message": "And in 2025?", "follow_up": true, "must": ["hired", "2025"], "must_not": ["2024"]}
+{"id": "F05", "previous": ["Qui est le responsable du département Finance ?"], "message": "Et celui du support ?", "follow_up": true, "must": ["responsable", "support"], "must_not": ["finance"]}
+{"id": "F06", "previous": ["Quel est l'effectif actif par département ?"], "message": "Par site ?", "follow_up": true, "must": ["effectif", "site"], "must_not": ["departement"]}
+{"id": "F07", "previous": ["Quel est mon solde de RTT en 2026 ?"], "message": "Et en congés payés ?", "follow_up": true, "must": ["solde", "conges payes"], "must_not": ["rtt"]}
+{"id": "F08", "previous": ["Qui est mon manager ?"], "message": "Quel est son mail ?", "follow_up": true, "must": ["manager", "mail"], "must_not": []}
+{"id": "F09", "previous": ["Who is the head of the Data department?"], "message": "What is her email?", "follow_up": true, "must": ["email", "data"], "must_not": []}
+{"id": "F10", "previous": ["Quel est le taux de turnover ?"], "message": "En 2025", "follow_up": true, "must": ["turnover", "2025"], "must_not": []}
+{"id": "F11", "previous": ["Combien de salariés travaillent à Lyon ?"], "message": "Quel est mon solde de congés ?", "follow_up": false, "must": ["solde"], "must_not": ["lyon"]}
+{"id": "F12", "previous": ["Quel est le salaire moyen des cadres ?"], "message": "Combien de postes sont ouverts à Tunis ?", "follow_up": false, "must": ["postes", "tunis"], "must_not": ["cadres"]}
+{"id": "F13", "previous": ["What is the meal allowance?"], "message": "And for hotels?", "follow_up": true, "must": ["hotel"], "must_not": ["salary"]}
+{"id": "F14", "previous": ["Combien de jours de congé pour un mariage ?"], "message": "Et pour un décès ?", "follow_up": true, "must": ["deces", "jours"], "must_not": ["mariage"]}

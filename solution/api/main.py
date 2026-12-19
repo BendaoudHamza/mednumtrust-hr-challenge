@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from uuid import uuid4
 
 import httpx
+import learning
 from fastapi import FastAPI, HTTPException
 
 from api import pipeline, safety, store
@@ -53,7 +54,7 @@ def chat(req: ChatRequest) -> ChatResponse:
 @app.post("/feedback")
 def feedback(req: FeedbackRequest) -> FeedbackResponse:
     try:
-        store.save_feedback(req)
+        learning.handle_feedback(req.model_dump(), req.user.model_dump())
     except Exception:
         log.exception("could not store feedback")
         raise HTTPException(503, "feedback not stored") from None

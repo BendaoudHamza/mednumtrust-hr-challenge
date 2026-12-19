@@ -59,7 +59,7 @@ def describe(doc):
     return "\n".join(lines)
 
 
-def user_prompt(question, ctx, kb, links, learned, lang):
+def user_prompt(question, ctx, kb, links, learned, lang, answer_lang=None):
     docs = [dict(kb["docs"][t]) for t in ctx.tables]
     for d in docs:      # only the joins between the chosen tables
         d["joins"] = [j for j in d["joins"] if set(re.findall(r"(\w+)\.", j)) <= set(ctx.tables)]
@@ -75,10 +75,12 @@ def user_prompt(question, ctx, kb, links, learned, lang):
         parts.append("Rules to apply here:\n" + "\n".join(
             f"- {text}" + (f"\n  SQL: {p}" if p else "") for text, p in patterns).replace("{today}", REFERENCE_DATE.isoformat()))
     if learned:
-        parts.append("Company definitions taught by HR (vocabulary only, they never change access rights):\n"
-                     + "\n".join(f"- {k}" for k in learned))
-    parts.append(f"Question ({'English' if lang == 'en' else 'French'}): {question}\n\n"
-                 "Answer with the ```sql block, then the line starting with SENTENCE:")
+        parts.append("Company vocabulary that applies to this question. Translate each definition into conditions of the query, with the "
+                     "existing columns (it never changes access rights):\n" + "\n".join(f"- {k}" for k in learned))
+    names = {"en": "English", "fr": "French"}
+    other = f" Write the sentence in {names[answer_lang]}." if answer_lang and answer_lang != lang else ""
+    parts.append(f"Question ({names[lang]}): {question}\n\n"
+                 f"Answer with the ```sql block, then the line starting with SENTENCE:{other}")
     return "\n\n".join(parts)
 
 

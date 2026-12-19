@@ -3,7 +3,9 @@
 HR chatbot for MedNumTrust. Everything runs locally: PostgreSQL + pgvector, Ollama, and a FastAPI service.
 Principle: **the LLM proposes, code checks.**
 
-**Status:** step 2. Questions about HR data are answered by SQL (`nl2sql/`). Questions about documents still get a placeholder.
+**Status:** step 3. A router sends each question to SQL (`nl2sql/`), documents, both, a clarification or a refusal. Follow-ups are
+rewritten from the session (`memory/`), preferences are kept per employee, and screened corrections teach new terms (`learning/`).
+Questions about documents still get a placeholder.
 **Until the guardrails package validates SQL** (its step 2b), the default configuration refuses every SQL answer. To try it in
 development, put `GUARDRAILS_REQUIRED=false` and `GUARDRAILS_IMPL=fallback` in `solution/.env`.
 
@@ -106,9 +108,13 @@ A package that needs extra libraries ships its own `requirements.txt` in its fol
 |---|---|
 | `core/config.py` | Shared settings, including the reference date 2026-12-01 |
 | `api/contract.py` | Request and response models |
-| `api/pipeline.py` | Question to answer: the place where router, NL2SQL, RAG and guardrails plug in |
+| `api/pipeline.py` | Question to answer: memory, input guard, preferences, follow-up, route, answer, output guard |
+| `router/` | `route(message, user, history, prefs)`: rules, then the model, then a keyword rule |
+| `memory/session.py` | Last 4 turns of this session and this employee; follow-up detection and checked rewriting |
+| `memory/prefs.py` | Lasting preferences: language, length, format. Never rights |
+| `learning/` | `handle_feedback` (anti-poisoning screen, scope, hash of rejections) and `get_learned_knowledge` |
 | `api/safety.py` | Single door to the guardrails |
-| `api/store.py` | Writes to `app.interactions` and `app.feedback` |
+| `api/store.py` | Writes to `app.interactions` |
 | `core/database.py` | Connections. `reader()` opens the read-only transaction of a user |
 | `core/corpus.py` | The only files that may be indexed: `data/sharepoint` |
 | `nl2sql/` | Question to SQL to answer. Entry point: `nl2sql.answer(question, user, lang, context)` |

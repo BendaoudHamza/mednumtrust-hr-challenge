@@ -41,7 +41,9 @@ def test_every_indexed_source_is_in_the_corpus():
     with con:
         tables = [r[0] for r in con.execute(
             "SELECT table_name FROM information_schema.columns WHERE table_schema = 'app' AND udt_name = 'vector'")]
-        for table in set(tables) - {"kb_embeddings"}:       # built from corpus.KB_SOURCES, see tests/nl2sql
+        # kb_embeddings is built from corpus.KB_SOURCES (tests/nl2sql); knowledge_items holds definitions written by users and
+        # screened by learning/ (tests/learning), never a file.
+        for table in set(tables) - {"kb_embeddings", "knowledge_items"}:
             columns = {r[0] for r in con.execute("SELECT column_name FROM information_schema.columns "
                                                  "WHERE table_schema = 'app' AND table_name = %s", (table,))}
             column = next((c for c in PATH_COLUMNS if c in columns), None)
