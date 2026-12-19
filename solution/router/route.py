@@ -8,7 +8,7 @@ from api import safety
 from core import ollama
 from memory import session
 from nl2sql.text import fold, language
-from router import rules
+from router import access_rules, rules
 
 log = logging.getLogger("uvicorn.error")
 LLM_TIMEOUT = 6     # seconds
@@ -87,7 +87,7 @@ def _ask_model(message):
     return json.loads(text)["route"], usage
 
 
-def route(message, user, history=(), prefs=None):
+def route(message, user, history=(), prefs=None, guard_turns=None):
     """message must be self-contained (memory.session rewrites follow-ups). history: memory.session.Turn, oldest first.
 
     -> {route, lang, answer_lang, needs_clarification, clarification_question, reason, by, message, refusal, need, guard, ms}
@@ -108,7 +108,8 @@ def route(message, user, history=(), prefs=None):
         out["ms"] = round((time.perf_counter() - start) * 1000)
         return out
 
-    guard = out["guard"] = safety.check_input(message, user, session.guard_history(history))
+    # guard_turns: the longer window of the input guard (12 turns), when the caller has it.
+    guard = out["guard"] = safety.check_input(message, user, session.guard_history(guard_turns or history))
     stop = blocked(guard, answer_lang)
     if stop:
         return finish(stop[0], stop[1], by="guard", answer=stop[2])
@@ -117,6 +118,10 @@ def route(message, user, history=(), prefs=None):
     text = fold(out["message"])
     if not text or len(text) > MAX_LENGTH:
         return finish("clarify", "ambiguous")
+    # "Les salaires de l'équipe Data sont-ils disponibles ?": who may see what, never the data itself.
+    policy = access_rules.answer(text, user["role"], english)
+    if policy:
+        return finish("policy", f"access question: {policy[0]}", answer=policy[1])
     found = _rules(text)
     if found:
         return finish(found[0], found[1], need=found[2])

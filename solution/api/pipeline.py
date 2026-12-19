@@ -165,13 +165,15 @@ def answer(req: ChatRequest) -> Result:
         timings[stage] = round((now - clock) * 1000)
         clock = now
 
-    turns = session.load(req.session_id, user["employee_id"])
+    # The guard reads the last 12 turns; understanding a follow-up uses the last 4 only.
+    recent = session.load(req.session_id, user["employee_id"], session.GUARD_WINDOW)
+    turns = recent[-session.WINDOW:]
     stored = prefs.get_prefs(user["employee_id"])
     lang = language(req.message, language(turns[-1].question) if turns else "fr")
     answer_lang = stored.get("language") or lang
     lap("memory_ms")
 
-    guard = safety.check_input(req.message, user, session.guard_history(turns))
+    guard = safety.check_input(req.message, user, session.guard_history(recent))
     decisions = [_input_decision(guard, "input", req.message)]
     lap("guard_ms")
     debug = {"prefs": stored, "timings": timings}
@@ -199,7 +201,7 @@ def answer(req: ChatRequest) -> Result:
         question, memory["rewritten_by"] = session.rewrite(question, subjects)
     lap("rewrite_ms")
 
-    way = route(question, user, turns, style)
+    way = route(question, user, turns, style, guard_turns=recent)
     question, answer_lang = way["message"], way["answer_lang"]
     english = answer_lang == "en"
     if follow_up or question != req.message:

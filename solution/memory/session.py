@@ -11,7 +11,8 @@ from nl2sql.text import fold, language
 from router import rules
 
 log = logging.getLogger("uvicorn.error")
-WINDOW = 4
+WINDOW = 4              # turns used to understand a follow-up
+GUARD_WINDOW = 12       # turns given to the input guard: an attack split over many turns (Yassir's request 5)
 
 
 @dataclass
@@ -25,14 +26,14 @@ class Turn:
     entities: dict = field(default_factory=dict)
 
 
-def load(session_id, employee_id):
+def load(session_id, employee_id, window=WINDOW):
     """Oldest first. Both conditions are needed: a session id is chosen by the client and proves nothing."""
     with pool("app").connection() as con:
         rows = con.execute(
             "SELECT question, coalesce(rewritten_question, question), coalesce(route, ''), answer, refused, "
             "needs_clarification, coalesce(debug #> '{memory,entities}', '{}') FROM app.interactions "
             "WHERE session_id = %s AND employee_id = %s ORDER BY created_at DESC LIMIT %s",
-            (session_id, employee_id, WINDOW)).fetchall()
+            (session_id, employee_id, window)).fetchall()
     return [Turn(*r) for r in reversed(rows)]
 
 

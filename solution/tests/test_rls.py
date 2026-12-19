@@ -3,6 +3,8 @@
 Run as the API runs the generated SQL: the query login of the role (mnt_query_staff or mnt_query_hr) sets the identity,
 then takes its chatbot role (chatbot_ro or chatbot_hr).
 The hierarchy used below is read from the data, not written down: the tests follow a reload of the HRIS.
+
+PYTEST_DONT_REWRITE: real HR rows can reach an assertion here, so pytest must not print its operands (finding 7).
 """
 import os
 import sys
@@ -443,3 +445,45 @@ SIDE_EFFECTS = ["SELECT pg_logical_emit_message(false, 'mnt', 'x')", "SELECT pg_
 def test_functions_with_side_effects_are_closed(sql, role):
     with reader(EMPLOYEE if role == "employee" else HR, role) as con, pytest.raises(DENIED):
         con.execute(sql)
+
+
+# ------------------------------------------------------------------------------------------- start check, exact lists
+@pytest.mark.parametrize("planted,expected", [
+    ("CREATE TABLE access.salaries_copy AS SELECT * FROM public.salaries", "relation access.salaries_copy"),
+    ("GRANT pg_read_all_data TO chatbot_ro", "chatbot_ro is a member of pg_read_all_data"),
+    ("GRANT pg_read_all_data TO mnt_query_staff", "mnt_query_staff is a member of pg_read_all_data"),
+    ("GRANT pg_read_all_data TO mnt_dashboard", "mnt_dashboard is a member of pg_read_all_data"),
+    ("CREATE POLICY extra ON public.salaries AS PERMISSIVE FOR SELECT TO chatbot_ro USING (true)",
+     "unexpected policy extra on salaries for chatbot_ro"),
+    ("DROP POLICY staff_own ON public.salaries", "missing policy staff_own on salaries for chatbot_ro"),
+    ("CREATE FUNCTION public.is_in_my_reports(target_id bigint) RETURNS boolean LANGUAGE sql SECURITY DEFINER "
+     "AS 'SELECT true'", "SECURITY DEFINER function public.is_in_my_reports(bigint) is not on the list"),
+    ("CREATE SCHEMA shadow; CREATE VIEW shadow.v_age_by_site AS SELECT 1 AS x; "
+     "GRANT USAGE ON SCHEMA shadow TO chatbot_ro; GRANT SELECT ON shadow.v_age_by_site TO chatbot_ro",
+     "chatbot_ro can read the view shadow.v_age_by_site"),
+    ("CREATE OR REPLACE VIEW public.v_age_by_site WITH (security_barrier) AS "
+     "SELECT s.name AS site, count(*)::int AS headcount, avg(x.base_salary)::numeric AS avg_age "
+     "FROM public.sites s JOIN public.employees e ON e.site_id = s.site_id "
+     "JOIN public.salaries x ON x.employee_id = e.employee_id GROUP BY s.name",
+     "the view public.v_age_by_site reads"),
+    ("GRANT EXECUTE ON FUNCTION pg_catalog.pg_advisory_xact_lock_shared(bigint) TO chatbot_ro",
+     "chatbot_ro can call pg_advisory_xact_lock_shared(bigint)"),
+    ("GRANT EXECUTE ON FUNCTION pg_catalog.pg_try_advisory_xact_lock(integer, integer) TO PUBLIC",
+     "chatbot_hr can call pg_try_advisory_xact_lock(integer,integer)"),
+])
+def test_the_start_check_catches_a_planted_mistake(planted, expected):
+    """Each mistake of Yassir's second RLS review (findings 2 and 3), planted in a transaction that is rolled back."""
+    from db import migrate
+    with psycopg.connect(ADMIN) as con:
+        with con.cursor() as cur:
+            before = migrate.check_exact(cur)
+        with con.transaction(force_rollback=True), con.cursor() as cur:
+            cur.execute(planted)
+            try:
+                migrate.check_closed(cur)
+                problems = ""
+            except SystemExit as stop:
+                problems = str(stop)
+    clean = before == []
+    caught = expected in problems
+    assert clean and caught

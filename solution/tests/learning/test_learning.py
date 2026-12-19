@@ -1,6 +1,8 @@
 """Learning from feedback: poisoning refused, definitions accepted, scope respected, SQL really changed.
 
 Needs the database and Ollama. Everything is rolled back after each test (conftest.py); the invented terms exist nowhere else.
+
+PYTEST_DONT_REWRITE: real HR rows can reach an assertion here, so pytest must not print its operands (finding 7).
 """
 import hashlib
 import json

@@ -1,4 +1,7 @@
-"""Who may ask for what, before the database has its say. Needs the database (docker compose up)."""
+"""Who may ask for what, before the database has its say. Needs the database (docker compose up).
+
+PYTEST_DONT_REWRITE: real HR rows can reach an assertion here, so pytest must not print its operands (finding 7).
+"""
 import sys
 from pathlib import Path
 

@@ -1,4 +1,7 @@
-"""The rolled-back transaction of conftest.py really isolates the tests. The session check is in conftest.py too."""
+"""The rolled-back transaction of conftest.py really isolates the tests. The session check is in conftest.py too.
+
+PYTEST_DONT_REWRITE: real HR rows can reach an assertion here, so pytest must not print its operands (finding 7).
+"""
 import psycopg
 import pytest
 

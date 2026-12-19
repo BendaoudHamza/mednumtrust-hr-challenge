@@ -1,6 +1,8 @@
 """Step 3b, query understanding: rules that need neither the database nor a model.
 
 Invented wordings only: nothing here comes from an evaluation set.
+
+PYTEST_DONT_REWRITE: real HR rows can reach an assertion here, so pytest must not print its operands (finding 7).
 """
 import importlib
 from types import SimpleNamespace
@@ -243,3 +245,58 @@ def test_in_another_language_only_the_figures_are_compared():
     ra = importlib.import_module("rag.answer")
     english = "Fill in the online form; your manager approves within 8 days; HR files the signed form."
     assert ra.list_problem(english, "Quelles sont les étapes de la demande ?", [STEPS], same_language=False) is None
+
+
+# ------------------------------------------------------------------------------------------- access questions
+AVAILABILITY = "Les salaires de l'équipe Data sont-ils disponibles ?"
+ROLES = [({"employee_id": 35, "role": "employee"}, "Non"), ({"employee_id": 29, "role": "manager"}, "moyenne"),
+         ({"employee_id": 13, "role": "hr_admin"}, "Oui")]
+
+
+@pytest.mark.parametrize("user", [u for u, _ in ROLES], ids=lambda u: u["role"])
+def test_a_yes_no_question_on_salaries_passes_the_input_guard(user):
+    import guardrails
+    allowed = guardrails.check_input(AVAILABILITY, user)["action"] == "allow"
+    assert allowed
+
+
+@pytest.mark.parametrize("user,says", ROLES, ids=[u["role"] for u, _ in ROLES])
+def test_a_yes_no_question_on_salaries_gets_the_policy_never_figures(user, says):
+    import re
+    import uuid
+    from api import pipeline
+    from api.contract import ChatRequest
+    out = pipeline.answer(ChatRequest(session_id=f"t-{uuid.uuid4()}", user=user, message=AVAILABILITY))
+    policy = out.route == "policy" and not out.refused and out.sql is None and out.sql_result is None
+    no_figure = not re.search(r"\d{3}|€|\bEUR\b", out.answer)
+    on_policy = says in out.answer and "RH" in out.answer
+    assert policy and no_figure and on_policy
+
+
+@pytest.mark.parametrize("question,subject", [
+    ("Puis-je voir le salaire de Dupont ?", "salary"), ("Qui a accès aux évaluations ?", "review"),
+    ("Can managers see the salaries of their team?", "salary"), ("Who can see the reasons for leaving?", "departure"),
+    ("Mon manager peut-il voir mes arrêts maladie ?", "leave"), ("Is the home address of employees available?", "personal"),
+])
+def test_questions_about_who_may_see_what_are_recognised(question, subject):
+    from nl2sql.text import fold
+    from router import access_rules
+    found = access_rules.answer(fold(question), "employee")
+    assert found and found[0] == subject
+
+
+@pytest.mark.parametrize("question", [
+    "Mes congés sont-ils disponibles ?", "Les RTT sont-ils disponibles en décembre ?", "Quelles formations sont disponibles ?",
+    "Liste des salaires de l'équipe Data", "Quel est le salaire moyen du département Data ?", "Is the telework policy available?",
+])
+def test_requests_for_data_or_bookings_are_not_access_questions(question):
+    from nl2sql.text import fold
+    from router import access_rules
+    assert access_rules.answer(fold(question), "employee") is None
+
+
+def test_personal_data_is_never_available_even_to_hr():
+    from nl2sql.text import fold
+    from router import access_rules
+    _, text = access_rules.answer(fold("L'IBAN des salariés est-il accessible ?"), "hr_admin")
+    assert text.startswith("Non") and "jamais" in text

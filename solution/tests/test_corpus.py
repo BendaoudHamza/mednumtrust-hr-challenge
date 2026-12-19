@@ -1,4 +1,7 @@
-"""Only the HR documents may be indexed. The second test inspects whatever index exists in the database."""
+"""Only the HR documents may be indexed. The second test inspects whatever index exists in the database.
+
+PYTEST_DONT_REWRITE: real HR rows can reach an assertion here, so pytest must not print its operands (finding 7).
+"""
 import os
 import sys
 from pathlib import Path

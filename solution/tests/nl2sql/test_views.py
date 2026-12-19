@@ -1,4 +1,7 @@
-"""The k >= 5 aggregate views through the NL2SQL service (Yassir's RLS review, item 8). Needs the database and Ollama."""
+"""The k >= 5 aggregate views through the NL2SQL service (Yassir's RLS review, item 8). Needs the database and Ollama.
+
+PYTEST_DONT_REWRITE: real HR rows can reach an assertion here, so pytest must not print its operands (finding 7).
+"""
 import sys
 from pathlib import Path
 

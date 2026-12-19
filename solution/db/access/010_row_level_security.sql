@@ -76,6 +76,18 @@ REVOKE EXECUTE ON FUNCTION
   pg_catalog.pg_try_advisory_lock(integer, integer)
 FROM PUBLIC;
 
+-- Every advisory-lock function, whatever its form (session, transaction, shared, one or two keys, unlock): a loop over
+-- the catalog, so that no form is forgotten (second RLS review, finding 3). migrate.check_closed verifies it.
+DO $$
+DECLARE f regprocedure;
+BEGIN
+  FOR f IN SELECT p.oid::regprocedure FROM pg_proc p
+           WHERE p.pronamespace = 'pg_catalog'::regnamespace AND p.proname ~ '^pg_(try_)?advisory_'
+  LOOP
+    EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC, chatbot_ro, chatbot_hr', f);
+  END LOOP;
+END $$;
+
 REVOKE EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) FROM chatbot_hr;
 REVOKE chatbot_hr FROM mnt_api;
 GRANT chatbot_hr TO mnt_query_hr WITH INHERIT FALSE, SET TRUE;

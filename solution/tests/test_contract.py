@@ -2,6 +2,8 @@
 
 In process and not over HTTP, so that what they log goes into the rolled-back transaction of conftest.py and not into
 the live tables. The image itself is tested by test_image.py.
+
+PYTEST_DONT_REWRITE: real HR rows can reach an assertion here, so pytest must not print its operands (finding 7).
 """
 import re
 from pathlib import Path

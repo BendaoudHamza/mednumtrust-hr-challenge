@@ -2,6 +2,8 @@
 
 The index is loaded inside the rolled-back transaction of the test (as administrator: the API role only reads it),
 over an emptied table, so the real index is neither used nor changed.
+
+PYTEST_DONT_REWRITE: real HR rows can reach an assertion here, so pytest must not print its operands (finding 7).
 """
 import json
 from pathlib import Path

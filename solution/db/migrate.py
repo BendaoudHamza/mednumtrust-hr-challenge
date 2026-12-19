@@ -43,6 +43,27 @@ QUERY_LOGINS = {"chatbot_ro": "mnt_query_staff", "chatbot_hr": "mnt_query_hr"}
 # Views the chatbot roles may read, and SECURITY DEFINER functions they may call (db/access/). Anything else: no start.
 VIEWS = {"v_my_team_salary", "v_age_by_department", "v_age_by_site"}
 DEFINERS = {"access.my_reports", "public.is_in_my_reports"}
+# The same allowlists, exact (Yassir's second RLS review, finding 2): schema, signature, what each view reads.
+VIEW_READS = {"public.v_my_team_salary": {"public.employees", "public.salaries"},
+              "public.v_age_by_department": {"public.employees", "public.departments"},
+              "public.v_age_by_site": {"public.employees", "public.sites"}}
+DEFINER_SIGNATURES = {"access.my_reports()", "public.is_in_my_reports(integer)"}
+SCHEMAS = {"public", "app", "access", "monitoring"}
+# Schemas each role may use. access holds the functions the policies call, app the reference date.
+SCHEMA_USAGE = {"chatbot_ro": {"public", "access", "app"}, "chatbot_hr": {"public", "access", "app"},
+                "mnt_dashboard": {"public", "monitoring"}}
+# Every policy, exactly: (table, policy, role). All permissive, FOR SELECT. Anything more or less: no start.
+REFERENCE_TABLES = ("sites", "departments", "job_positions", "salary_grid", "leave_types", "trainings", "job_postings",
+                    "employees")
+CHAIN_TABLES = ("leave_balances", "leave_requests", "performance_reviews", "training_enrollments")
+POLICIES = ({(t, "hr_all", "chatbot_hr") for t in RLS_TABLES}
+            | {(t, "staff_all", "chatbot_ro") for t in REFERENCE_TABLES}
+            | {(t, "staff_own_and_chain", "chatbot_ro") for t in CHAIN_TABLES}
+            | {("salaries", "staff_own", "chatbot_ro")})
+# Built-in roles that read, write or reach the server around every grant: never for our roles.
+PREDEFINED = ("pg_read_all_data", "pg_write_all_data", "pg_read_server_files", "pg_write_server_files",
+              "pg_execute_server_program", "pg_signal_backend", "pg_read_all_settings", "pg_monitor")
+OUR_ROLES = ("chatbot_ro", "chatbot_hr", "mnt_query_staff", "mnt_query_hr", "mnt_api", "mnt_guard_loader", "mnt_dashboard")
 # Functions with an effect outside the transaction, even in a read-only one: revoked in db/access/ (finding 5).
 SIDE_EFFECTS = ("pg_catalog.pg_logical_emit_message(boolean, text, text)",
                 "pg_catalog.pg_logical_emit_message(boolean, text, bytea)",
@@ -114,6 +135,10 @@ def check_closed(cur):
                        WHERE p.prosecdef AND n.nspname NOT IN ('pg_catalog', 'information_schema')
                          AND has_function_privilege(%s, p.oid, 'EXECUTE')""", (role,))
         open_tables += [f"{role} can call the SECURITY DEFINER function {r[0]}" for r in cur.fetchall() if r[0] not in DEFINERS]
+        cur.execute("""SELECT p.oid::regprocedure::text FROM pg_proc p
+                       WHERE p.pronamespace = 'pg_catalog'::regnamespace AND p.proname ~ '^pg_(try_)?advisory_'
+                         AND has_function_privilege(%s, p.oid, 'EXECUTE')""", (role,))
+        open_tables += [f"{role} can call {r[0]}" for r in cur.fetchall()]
         for function in SIDE_EFFECTS:
             cur.execute("SELECT has_function_privilege(%s, %s, 'EXECUTE')", (role, function))
             if cur.fetchone()[0]:
@@ -157,8 +182,59 @@ def check_closed(cur):
     open_tables += [r[0] for r in cur.fetchall()]
     open_tables += check_guard_loader(cur)
     open_tables += check_dashboard(cur)
+    open_tables += check_exact(cur)
     if open_tables:
         raise SystemExit("ABORT: " + "; ".join(open_tables))
+
+
+def check_exact(cur):
+    """Allowlists by schema and signature, the exact policies, no predefined role (second RLS review, finding 2)."""
+    problems = []
+    cur.execute("SELECT nspname FROM pg_namespace WHERE left(nspname, 3) <> 'pg_' AND nspname <> 'information_schema'")
+    problems += [f"unexpected schema {r[0]}" for r in cur.fetchall() if r[0] not in SCHEMAS]
+    for role, allowed in SCHEMA_USAGE.items():
+        cur.execute("""SELECT nspname FROM pg_namespace WHERE left(nspname, 3) <> 'pg_' AND nspname <> 'information_schema'
+                         AND has_schema_privilege(%s, oid, 'USAGE')""", (role,))
+        problems += [f"{role} can use schema {r[0]}" for r in cur.fetchall() if r[0] not in allowed]
+    # No table, view or copy of one in schema access: functions only.
+    cur.execute("SELECT relname FROM pg_class WHERE relnamespace = 'access'::regnamespace AND relkind NOT IN ('i', 'S')")
+    problems += [f"relation access.{r[0]} (schema access holds functions only)" for r in cur.fetchall()]
+    # SECURITY DEFINER: schema and argument types, whoever may call them.
+    cur.execute("""SELECT n.nspname || '.' || p.proname || '(' || oidvectortypes(p.proargtypes) || ')'
+                   FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                   WHERE p.prosecdef AND n.nspname NOT IN ('pg_catalog', 'information_schema')""")
+    problems += [f"SECURITY DEFINER function {r[0]} is not on the list" for r in cur.fetchall() if r[0] not in DEFINER_SIGNATURES]
+    # Views the chatbot roles read: schema-qualified, each reading exactly what it should.
+    for role in CHATBOT_ROLES:
+        cur.execute("""SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                       WHERE c.relkind IN ('v', 'm') AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+                         AND has_table_privilege(%s, c.oid, 'SELECT')""", (role,))
+        problems += [f"{role} can read the view {r[0]}" for r in cur.fetchall() if r[0] not in VIEW_READS]
+    for name, expected in VIEW_READS.items():
+        cur.execute("""SELECT DISTINCT t.relnamespace::regnamespace::text || '.' || t.relname FROM pg_depend d
+                       JOIN pg_rewrite w ON w.oid = d.objid JOIN pg_class t ON t.oid = d.refobjid
+                       WHERE w.ev_class = to_regclass(%s) AND t.oid <> w.ev_class AND t.relkind IN ('r', 'v', 'm', 'p')""",
+                    (name,))
+        reads = {r[0] for r in cur.fetchall()}
+        if reads != expected:
+            problems.append(f"the view {name} reads {sorted(reads)}, expected {sorted(expected)}")
+    # The policies, exactly.
+    cur.execute("""SELECT schemaname, tablename, policyname, permissive, roles::text[], cmd FROM pg_policies""")
+    found = set()
+    for schema, table, policy, permissive, roles, cmd in cur.fetchall():
+        if schema != "public" or permissive != "PERMISSIVE" or cmd != "SELECT" or len(roles) != 1:
+            problems.append(f"policy {policy} on {schema}.{table}: not a permissive SELECT policy for one role")
+        found |= {(table, policy, r) for r in roles}
+    problems += [f"unexpected policy {p} on {t} for {r}" for t, p, r in sorted(found - POLICIES)]
+    problems += [f"missing policy {p} on {t} for {r}" for t, p, r in sorted(POLICIES - found)]
+    # Predefined roles: pg_read_all_data would bypass every grant above (row-level security still applies, not the
+    # column grants), pg_read_server_files would read the CSV files.
+    for role in OUR_ROLES:
+        for builtin in PREDEFINED:
+            cur.execute("SELECT pg_has_role(%s, %s, 'MEMBER')", (role, builtin))
+            if cur.fetchone()[0]:
+                problems.append(f"{role} is a member of {builtin}")
+    return problems
 
 
 # What the monitoring views may read (db/monitoring/010_views.sql): logs and counts, never the HRIS.

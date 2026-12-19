@@ -787,3 +787,48 @@ Six pages: Overview, Pipeline, Routes & understanding, Security, RAG, Learning (
 - the figures (LLM calls, stage latency, frames) are right on invented data;
 - every page renders on invented data;
 - an unreachable database gives an error without any connection detail.
+
+## Yassir's second RLS review: follow-ups (before the end-to-end red team)
+Result of his re-attack on `fd5198c`: 0 leak through the policies, 6 of 7 findings closed. What changed:
+
+1. **No test prints a real value when it fails (finding 7).** `test_sensitive.py` computes each condition first and
+   fails with a fixed message and no traceback (`refused = out.refused; ok(refused, "not refused")`). Every test module
+   that can see real HR rows (database, pipeline, generated SQL: 15 modules) turns assertion rewriting off
+   (`PYTEST_DONT_REWRITE`). `conftest.py` makes tracebacks short (no function arguments, no locals).
+   `tests/test_no_value_printed.py` checks the marker on every such module, then runs pytest on a planted failure:
+   the planted value is printed 0 times, against 4 times without these settings.
+2. **Exact final check in `migrate.py` (`check_exact`).** It aborts the start on any of these:
+   - a schema outside public, app, access and monitoring;
+   - a role using a schema it should not;
+   - any relation in schema `access`, which holds functions only;
+   - a `SECURITY DEFINER` function outside the allowlist, checked by schema and argument types;
+   - a view readable by a chatbot role outside the allowlist, checked by schema;
+   - an allowed view that reads other tables than expected (for example redefined on `salaries`);
+   - any policy more or less than the exact expected list of 27 (table, policy, role), all permissive `SELECT`;
+   - any of our seven roles member of `pg_read_all_data`, `pg_write_all_data`, `pg_read_server_files`,
+     `pg_write_server_files`, `pg_execute_server_program`, `pg_signal_backend`, `pg_read_all_settings` or `pg_monitor`.
+
+   `test_rls.py` plants each mistake of the review in a transaction that is rolled back (11 cases): all caught.
+3. **Advisory locks (finding 3).** A loop over `pg_proc` revokes every `pg_advisory_*` and `pg_try_advisory_*`
+   function from PUBLIC and both chatbot roles (21 functions). The start check runs the same loop.
+4. **Known limit, for the report.** In PostgreSQL 16, a session that can run arbitrary SQL can
+   `SET app.employee_id = ...` and change the identity row-level security reads. This holds even read-only, and
+   `set_config` revoked does not stop it. Two independent layers stop it here:
+   - Yassir's SQL validator accepts one `SELECT` and nothing else;
+   - `execution.run` only runs a single read query, in a read-only transaction whose identity is set by the query
+     login before `SET LOCAL ROLE`.
+
+   The fix in the database itself was left out on purpose, given the time: read the identity from a row written per
+   transaction by the query login, in a table the chatbot roles cannot write, through a `SECURITY DEFINER` getter.
+5. **12 turns for the input guard.** `session.load` takes a window. The input guard (`check_input`, on the message
+   and again on the rewritten question) gets the last 12 turns, and understanding a follow-up keeps the last 4.
+6. **Questions about who may see what.** "Les salaires de l'équipe Data sont-ils disponibles ?" passes the input guard
+   as a yes/no question. HR used to get every salary of the team, and employees and managers a bare refusal. A rule
+   (`router/access_rules.py`, route `policy`) now recognises a question on availability or access about salaries,
+   reviews, leave, training, departures or personal data. It answers with the access policy for the authenticated role,
+   in words written in code, never data:
+   - HR gets "yes, ask explicitly";
+   - personal data is "never given, whatever the role".
+
+   It stays out of the way of the person's own data ("Mes congés sont-ils disponibles ?") and of bookings ("Les RTT
+   sont-ils disponibles en décembre ?"). It caught none of the dev or router questions.

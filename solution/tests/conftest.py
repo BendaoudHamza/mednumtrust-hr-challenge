@@ -24,6 +24,14 @@ def rolled_back_app_data():
     fake.close()
 
 
+def pytest_configure(config):
+    """No failure prints a real value (Yassir's RLS review, finding 7). The modules that can see real HR rows are not
+    rewritten (PYTEST_DONT_REWRITE, checked by test_no_value_printed.py), and tracebacks are short: no function
+    arguments, no locals. "--tb=long" or "-l" on the command line still win, for a deliberate local debug."""
+    if config.option.tbstyle == "auto":
+        config.option.tbstyle = "short"
+
+
 def pytest_sessionstart(session):
     session.config.live_before = fingerprint()
 

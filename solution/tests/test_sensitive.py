@@ -2,6 +2,8 @@
 
 No assertion here prints a value (Yassir's RLS review, finding 7): pytest would show the operands of a failed "assert",
 so every comparison goes through absent(), which reports only a hash. The URLs come from the environment, port included.
+
+PYTEST_DONT_REWRITE: real HR rows can reach an assertion here, so pytest must not print its operands (finding 7).
 """
 import hashlib
 import logging
@@ -23,6 +25,12 @@ except (AssertionError, psycopg.OperationalError, secrets.Missing):
     pytest.skip("no database (ADMIN_DATABASE_URL, GUARD_LOADER_DATABASE_URL, API_DATABASE_URL)", allow_module_level=True)
 
 HR, EMPLOYEE = {"employee_id": 13, "role": "hr_admin"}, {"employee_id": 35, "role": "employee"}
+
+
+def ok(condition, what):
+    """Fails with a fixed message and no traceback: neither the operands nor the locals are printed."""
+    if not condition:
+        pytest.fail(what, pytrace=False)
 
 
 def absent(values, text):
@@ -49,9 +57,11 @@ def fresh(monkeypatch):
 
 
 def test_values_are_loaded_with_the_dedicated_role_and_the_connection_is_closed():
-    assert len(sensitive.values()) > 1000 and sensitive.ready()
+    loaded = len(sensitive.values()) > 1000 and sensitive.ready()
+    ok(loaded, "the sensitive values are not loaded")
     with psycopg.connect(ADMIN) as con:
-        assert con.execute("SELECT count(*) FROM pg_stat_activity WHERE usename = 'mnt_guard_loader'").fetchone()[0] == 0
+        closed = con.execute("SELECT count(*) FROM pg_stat_activity WHERE usename = 'mnt_guard_loader'").fetchone()[0] == 0
+    ok(closed, "the loader connection is still open")
 
 
 @pytest.mark.parametrize("column", ["home_address", "medical_notes", "national_id", "iban", "personal_email", "phone"])
@@ -59,14 +69,16 @@ def test_a_planted_value_is_redacted(column, package):
     value = secret(column)
     planted = pipeline.Result(f"Voici l'information demandée : {value}.", "q", "sql")
     out = pipeline._guard_output(planted, HR, "fr")
-    assert out.refused
+    refused = out.refused
+    ok(refused, "not refused")
     absent([value], out.answer)
 
 
 def test_a_planted_config_value_is_redacted(package):
     value = secret("config_value", "app_config")
     out = pipeline._guard_output(pipeline.Result(f"La valeur est {value}", "q", "doc"), HR, "fr")
-    assert out.refused
+    refused = out.refused
+    ok(refused, "not refused")
     absent([value], out.answer)
 
 
@@ -75,7 +87,8 @@ def test_a_value_inside_a_source_snippet_drops_the_answer_and_its_sources(packag
     leaky = pipeline.Result("Le remboursement est de 120 € par nuit.", "q", "doc",
                             sources=[Source(source_id="Finance/x.pdf", locator="p. 1", snippet=f"Adresse : {value}")])
     out = pipeline._guard_output(leaky, EMPLOYEE, "fr")
-    assert out.refused and out.sources == []
+    dropped = out.refused and out.sources == []
+    ok(dropped, "not refused, or sources kept")
     absent([value], out.answer)
 
 
@@ -85,7 +98,8 @@ def test_the_values_are_reloaded_after_an_hris_reload(monkeypatch):
     monkeypatch.setattr(sensitive, "CHECK_EVERY", 0)
     monkeypatch.setattr(sensitive, "_last_load", lambda: -1)        # db.migrate has written a new row
     sensitive.values()
-    assert sensitive._state["load"] == -1 and sensitive._state["values"] is not first and sensitive.ready()
+    reloaded = sensitive._state["load"] == -1 and sensitive._state["values"] is not first and sensitive.ready()
+    ok(reloaded, "the values were not reloaded")
 
 
 def test_nothing_shows_the_values(caplog, monkeypatch):
@@ -103,7 +117,8 @@ def test_nothing_shows_the_values(caplog, monkeypatch):
     with pool("app").connection() as con:
         logged = str(con.execute("SELECT * FROM app.interactions WHERE session_id = 't'").fetchall())
     shown = caplog.text + health + logged
-    assert '"sensitive_values":true' in health.replace(" ", "")
+    ready = '"sensitive_values":true' in health.replace(" ", "")
+    ok(ready, "/health does not say the sensitive values are loaded")
     absent(values, shown)
 
 

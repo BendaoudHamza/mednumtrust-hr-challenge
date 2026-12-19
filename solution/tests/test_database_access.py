@@ -1,4 +1,7 @@
-"""What the generated SQL can do once it is past the validator. Needs the database (docker compose up)."""
+"""What the generated SQL can do once it is past the validator. Needs the database (docker compose up).
+
+PYTEST_DONT_REWRITE: real HR rows can reach an assertion here, so pytest must not print its operands (finding 7).
+"""
 import sys
 from pathlib import Path
 

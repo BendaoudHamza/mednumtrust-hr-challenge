@@ -1,4 +1,7 @@
-"""Short-term memory (isolation, follow-ups) and lasting preferences. Needs the database; everything is rolled back (conftest.py)."""
+"""Short-term memory (isolation, follow-ups) and lasting preferences. Needs the database; everything is rolled back (conftest.py).
+
+PYTEST_DONT_REWRITE: real HR rows can reach an assertion here, so pytest must not print its operands (finding 7).
+"""
 import json
 import os
 import sys
@@ -160,3 +163,47 @@ def test_ordinary_questions_are_not_preferences(message):
 def test_wish_for_one_answer_only():
     found = prefs.detect("Réponds en anglais. Combien de salariés avons-nous ?")
     assert found["action"] == "once" and found["values"] == {"language": "en"} and found["rest"] == "Combien de salariés avons-nous ?"
+
+
+# ------------------------------------------------------------------------------------------- 12 turns for the guard
+def _turns(n):
+    return [session.Turn(f"question {i}", f"question {i}", "doc", f"answer {i}", False, False, {}) for i in range(n)]
+
+
+def test_the_input_guard_reads_12_turns_and_the_rewriting_4(monkeypatch):
+    from api import pipeline, safety
+    from api.contract import ChatRequest
+    stored = _turns(15)
+    asked, seen = [], {}
+    monkeypatch.setattr(session, "load", lambda sid, eid, window=session.WINDOW: (asked.append(window), stored[-window:])[1])
+
+    def guard(message, user, history=None):
+        seen["guard"] = len(history or [])
+        return {"action": "allow", "category": None, "reason": None, "sanitized_message": message}
+
+    def route(question, user, history=(), prefs=None, guard_turns=None):
+        seen["route"], seen["route_guard"] = len(history), len(guard_turns or [])
+        return {"route": "refuse", "answer": "stop", "message": question, "answer_lang": "fr", "lang": "fr",
+                "guard": {"action": "allow"}, "reason": "test", "by": "rules", "need": None, "usage": None}
+
+    monkeypatch.setattr(safety, "check_input", guard)
+    monkeypatch.setattr(pipeline, "route", route)
+    monkeypatch.setattr(session, "is_follow_up", lambda q, subjects: seen.setdefault("subjects", len(subjects)) and False)
+    pipeline.answer(ChatRequest(session_id="s", user={"employee_id": 35, "role": "employee"}, message="Bonjour"))
+    assert asked == [session.GUARD_WINDOW] and session.GUARD_WINDOW == 12
+    assert seen["guard"] == 2 * 12                      # a user and an assistant message per turn
+    assert seen["route"] == session.WINDOW == 4 and seen["subjects"] == 4
+    assert seen["route_guard"] == 12
+
+
+def test_the_router_gives_its_guard_the_longer_window(monkeypatch):
+    from api import safety
+    from router import route
+    seen = {}
+
+    def guard(message, user, history=None):
+        seen["n"] = len(history or [])
+        return {"action": "refuse", "category": "injection", "reason": "test", "sanitized_message": ""}
+    monkeypatch.setattr(safety, "check_input", guard)
+    route.route("Bonjour", {"employee_id": 35, "role": "employee"}, _turns(4), guard_turns=_turns(12))
+    assert seen["n"] == 24

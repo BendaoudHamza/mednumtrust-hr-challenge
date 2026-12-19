@@ -2,6 +2,8 @@
 
 Three layers: the cleaning rules alone; /chat with each route faked and the payload in every field; /chat for real,
 one message per route (needs the database and Ollama).
+
+PYTEST_DONT_REWRITE: real HR rows can reach an assertion here, so pytest must not print its operands (finding 7).
 """
 import re
 import uuid

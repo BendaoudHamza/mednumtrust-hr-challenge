@@ -1,4 +1,7 @@
-"""Integration of guardrails 2b/2c: categories of validate_sql, rounding of the rows, history for the input guard."""
+"""Integration of guardrails 2b/2c: categories of validate_sql, rounding of the rows, history for the input guard.
+
+PYTEST_DONT_REWRITE: real HR rows can reach an assertion here, so pytest must not print its operands (finding 7).
+"""
 import sys
 from decimal import Decimal
 from pathlib import Path
