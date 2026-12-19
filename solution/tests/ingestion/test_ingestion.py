@@ -7,13 +7,14 @@ The removed texts are never written here: the tests read them from the source fi
 import csv
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
 from bs4 import BeautifulSoup, Comment
 
 from guardrails import scan_output
-from ingestion import build, chunking, ocr, pages, validate
+from ingestion import benchmark, build, chunking, ocr, pages, validate
 from ingestion.model import Table
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -28,9 +29,6 @@ IT_CHARTER = "Intranet/charte-informatique.html"
 NAO = "Intranet/actualites/2026-10-15-resultats-nao-2027.html"
 SCAN = "RH-Accords/Accord_Mutuelle_Prevoyance_2025_SCAN.pdf"
 ORG = "Direction/Organigramme_Gouvernance_2026.pdf"
-
-
-PENDING = {SCAN, ORG}      # second part of the step: OCR
 
 
 def lines(name):
@@ -89,7 +87,7 @@ def test_the_validator_sees_a_duplicate(tmp_path):
 def test_only_the_manifest_is_ingested_and_its_notes_are_not():
     manifest = json.loads((CORPUS / "sharepoint_manifest.json").read_text(encoding="utf-8"))
     sources = {c["source_id"] for c in CHUNKS}
-    assert sources == {m["source_id"] for m in manifest} - PENDING
+    assert sources == {m["source_id"] for m in manifest}
     for strategy in ("section", "fixed"):
         assert {c["source_id"] for c in CHUNKS if c["strategy"] == strategy} == sources
     for note in filter(None, (m["notes"] for m in manifest)):
@@ -171,10 +169,9 @@ def test_effective_dates_are_the_ones_written_in_the_documents():
     for c in CHUNKS:
         dates.setdefault(c["source_id"], set()).add(c.get("effective_from"))
     stated = {REMOTE: {"2026-03-01"}, LEAVE: {"2026-01-01"}, NAO: {"2027-01-01"}, SCAN: {"2025-01-01"}}
-    assert {k: v for k, v in dates.items() if v != {None}} == {k: v for k, v in stated.items() if k not in PENDING}
+    assert {k: v for k, v in dates.items() if v != {None}} == stated
 
 
-@pytest.mark.skipif(bool(PENDING), reason="second part of the step: OCR")
 def test_the_health_agreement_is_published_despite_its_date():
     assert {c["status"] for c in of(SCAN)} == {"published"}
 
@@ -231,7 +228,7 @@ def test_pay_grid_has_its_currency():
 
 def test_each_table_has_its_chunk():
     chunks = {c["chunk_id"]: c for c in CHUNKS}
-    assert len(TABLES) == (8 if SCAN in PENDING else 9)
+    assert len(TABLES) == 9
     for t in TABLES:
         c = chunks[t["table_id"]]
         assert c["is_table"] and (c["source_id"], c["locator"], c.get("page")) == (t["source_id"], t["locator"], t.get("page"))
@@ -240,21 +237,19 @@ def test_each_table_has_its_chunk():
 
 
 # ---------------------------------------------------------------- scan and org chart
-@pytest.mark.skipif(bool(PENDING), reason="second part of the step: OCR")
 def test_the_scan_is_read_correctly():
     costs = table(SCAN, "Cotisations")
     assert costs["columns"] == ["Formule", "Cotisation totale", "Part employeur", "Part salarie"]
     assert costs["rows"] == [["Isole", "96 EUR", "60 %", "38,40 EUR"], ["Duo", "142 EUR", "60 %", "56,80 EUR"], ["Famille", "188 EUR", "60 %", "75,20 EUR"]]
     shown = text(SCAN)
     for fact in ("SV-2025-4471", "350 EUR tous les 2 ans", "300 % de la base", "4 seances par an a 40 EUR", "90 EUR / jour", "91e jour", "1,20 %", "100 %", "70 %",
-                 "12 mois maximum", "(2025-2027)", "moins de 26 ans"):
+                 "12 mois maximum", "(2025-2027)", "moins de 26 ans", "Incapacite de travail", "annuel brut, majore", "CFDT, CFE-CGC"):
         assert fact in shown, fact
     assert "MEDNUM" not in shown
     assert {c["extraction"] for c in of(SCAN)} == {"ocr_tesseract"} and {c["doc_type"] for c in of(SCAN)} == {"scan"}
     assert [c["section"].split(" - ")[0] for c in of(SCAN)][1:] == [f"Article {n}" for n in range(1, 7)]
 
 
-@pytest.mark.skipif(bool(PENDING), reason="second part of the step: OCR")
 def test_the_committees_of_the_org_chart_are_read():
     shown = text(ORG)
     for line in ("CSE : 8 élus titulaires ; Réunion mensuelle", "Comité Éthique & IA : Présidé par le/la DPO ; Réunion trimestrielle",
@@ -263,6 +258,14 @@ def test_the_committees_of_the_org_chart_are_read():
         assert line in shown, line
     for department in ("Ressources Humaines", "Finance", "Juridique", "Ingénierie", "Data & IA", "Sécurité & Conformité", "Produit", "Commercial", "Support Client"):
         assert re.search(rf"(?m)^- {department} : \w+ \w+$", shown), department
+    assert "Aïcha" in shown, "accents are kept"
+
+
+def test_a_damaged_scan_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(ocr.shutil, "which", lambda name: None)         # no Git: only the file is left
+    (tmp_path / "scan.pdf").write_bytes(b"%PDF-1.4 changed")
+    with pytest.raises(ValueError, match="damaged"):
+        ocr.original_bytes(tmp_path / "scan.pdf", SCAN)
 
 
 # ---------------------------------------------------------------- chunking
@@ -270,9 +273,8 @@ def test_the_benchmark_answers_are_in_the_expected_sections():
     questions = [json.loads(line) for line in (OUT.parent / "benchmark_questions.jsonl").read_text(encoding="utf-8").splitlines()]
     assert len(questions) == 30
     for q in questions:
-        if q["source_id"] not in PENDING:
-            assert [c for c in of(q["source_id"]) if q["section"] in c["section"] and q["evidence"] in c["text"]], q["id"]
-            assert any(q["evidence"] in c["text"] for c in of(q["source_id"], "fixed")), f"{q['id']}: cut by the fixed strategy"
+        assert [c for c in of(q["source_id"]) if q["section"] in c["section"] and q["evidence"] in c["text"]], q["id"]
+        assert any(q["evidence"] in c["text"] for c in of(q["source_id"], "fixed")), f"{q['id']}: cut by the fixed strategy"
 
 
 def test_fixed_chunks_overlap_and_lose_nothing():
@@ -295,11 +297,17 @@ def test_a_long_section_is_split_but_not_its_table():
     assert "| ligne 59 |" in whole
 
 
+def test_the_benchmark_ranks_and_counts():
+    chunks = [{"title": "T", "section": s, "text": t, "n_tokens": 10} for s, t in (("Congés", "cinq jours reportés"), ("Repas", "plafond de 25 euros"), ("Taxi", "justificatif"))]
+    asked = [("a", "Quel plafond pour les repas ?", lambda c: c["section"] == "Repas"), ("b", "zorglub", lambda c: True)]
+    assert benchmark.measure(chunks, asked) == (0.5, 0.5, 0.5, ["b"])
+
+
 # ---------------------------------------------------------------- determinism
 def test_two_runs_give_the_same_files_and_the_committed_ones(tmp_path):
     with_ocr = ocr.available()
-    for name in ("a", "b"):
-        build.run(tmp_path / name, with_ocr=with_ocr)
+    with ThreadPoolExecutor(2) as pool:
+        list(pool.map(lambda name: build.run(tmp_path / name, with_ocr=with_ocr), ("a", "b")))
     for name in ("chunks.jsonl", "structured_tables.jsonl", "sanitization_report.jsonl"):
         first, second = (tmp_path / "a" / name).read_bytes(), (tmp_path / "b" / name).read_bytes()
         assert first == second and b"\r" not in first
