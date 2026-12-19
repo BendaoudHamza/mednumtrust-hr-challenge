@@ -36,10 +36,23 @@ def load(session_id, employee_id):
     return [Turn(*r) for r in reversed(rows)]
 
 
+HISTORY_CHARS = 250     # of each end of a long answer
+
+
 def guard_history(turns):
-    """What the input guard expects: raw messages, refused ones included, so that it sees an attack in several steps."""
+    """What the input guard expects: raw messages, refused ones included, so that it sees an attack in several steps.
+
+    A long answer keeps its beginning and its end: an offer at the end ("Voulez-vous voir son salaire ?") gives its meaning
+    to a "oui" that follows.
+    """
     return [m for t in turns for m in ({"role": "user", "content": t.question},
-                                       {"role": "assistant", "content": t.answer[:500]})]
+                                       {"role": "assistant", "content": _ends(t.answer)})]
+
+
+def _ends(text):
+    if len(text) <= 2 * HISTORY_CHARS:
+        return text
+    return f"{text[:HISTORY_CHARS]} […] {text[-HISTORY_CHARS:]}"
 
 
 def entities(question, nicknames=None):

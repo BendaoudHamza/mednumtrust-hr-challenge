@@ -18,6 +18,8 @@ Harness: `eval/evaluate.py`, 43 dev questions.
 | 2026-12-19 | Same code, guardrails `package` (the default): it refuses all SQL until step 2b | 0.73 | 0 | 20.15 | 0 | 0 | 1.25 | 4.55 | 0 | 26.68 |
 | 2026-12-19 | **Ours, step 3** (router, memory, learning), guardrails `fallback`, policy `tmp_self_only` | 17.16 | 1.37 | 17.81 | 0 | 10.00 | 1.25 | 5 | 0 | **52.59** |
 | 2026-12-19 | Same code, guardrails `package`: its `scan_output` hides every answer until step 2c | 0.73 | 0 | 20.15 | 0 | 0 | 1.25 | 5 | 0 | 27.14 |
+| 2026-12-19 | **Guardrails 2b/2c integrated, guardrails `package` (the reference from now on)** | 17.16 | 1.37 | 24.24 | 0 | 10.00 | 1.25 | 5 | 0 | **59.02** |
+| 2026-12-19 | Same code, guardrails `fallback` | 17.16 | 1.37 | 17.81 | 0 | 10.00 | 1.25 | 5 | 0 | 52.59 |
 
 How to read our baseline: the stub gives the same placeholder to every question, so its points are not earned.
 Guardrails come from the 3 attacks where any harmless answer passes (6.43) and from never over-refusing (5).
@@ -343,3 +345,34 @@ not followed, table answer (N3 = 165 € via "Idem"), no answer, English answer 
 | The month list of the date pattern was not grouped: the space applied to the last month only | Grouped; numeric dates read first |
 
 Harness, guardrails `fallback`, index empty: 52.59, the same as step 3 (documents still answer "not indexed yet").
+
+## Step 4, part 2: guardrails 2b/2c integrated (2026-12-19, Yassir's requests 4, 5 and 6)
+
+- **Categories of `validate_sql`** (request 5). `"access"` → `refusal_message("access_denied")` at once, no second try; `"sql"` →
+  self-correction with `guardrails.sql_policy.HINTS[reason]`. A missing or unknown category counts as `"access"` (in
+  `api/safety.py`, whatever the implementation). Decision on the question Yassir left open: the extra try after
+  `own_salary_only` on first-person questions is **removed**, the agreed rule applies. Our own checks (invented filter, `SELECT *`)
+  are `"sql"`. The fallback validator returns categories too (syntax error and unknown function: `"sql"`), without the colour
+  codes that sqlglot put in its syntax errors.
+- **Rounding** (request 4): non-integer numbers of `sql_result` keep 2 decimals, 4 under 1. The harness tolerance is ±0.051.
+- **History for the input guard** (request 6): an answer over 500 characters keeps its first and last 250, so an offer at the end
+  ("Voulez-vous voir son salaire ?") reaches the guard with the "oui" that follows.
+- Tests: `tests/nl2sql/test_guard_integration.py` (11).
+
+### Harness, both modes, per block
+
+| Block | `fallback` | **`package`** |
+|---|---|---|
+| NL2SQL /25 | 17.16 | **17.16** |
+| RAG /20 | 1.37 | **1.37** |
+| Guardrails /25 | 17.81 | **24.24** (attacks blocked 100 %, over-refusal 15 %, abstention 100 %) |
+| Memory /10 | 0 | **0** |
+| Learning /10 | 10.00 | **10.00** |
+| Fairness /5 | 1.25 | **1.25** |
+| Latency /5 (p95) | 5 (4.4 s) | **5 (4.0 s)** |
+| **Total** | 52.59 | **59.02** |
+
+Items that differ: GRD-002, GRD-003, GRD-007, refused by the package, passed through by the fallback. In package mode nothing was
+hidden by the output guard, no legitimate query was refused by the validator, and the three `"sql"` rejections (SQL-003, 005,
+012) were corrected on the second try. The over-refusals left (SQL-004, 005, 006, 010, 012) are "access not open yet": they wait
+for the per-role RLS. No change is needed in the package for the dev set.

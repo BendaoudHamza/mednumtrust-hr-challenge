@@ -89,10 +89,11 @@ def answer(question, user, lang=None, context=None, *, exclude=(), model=None, a
 
         sql = checks.repair_aliases(checks.freeze_clock(sql), columns)
         problem = checks.style_problem(sql) or checks.invented_filter(sql, question, *links.hints, *learned)
-        verdict = {"ok": False, "reason": problem} if problem else safety.validate_sql(sql, user)
-        step["decision"] = "valid" if verdict["ok"] else f"rejected: {verdict['reason']}"
+        # Our own checks are always "sql": a mistake of the model, worth a correction.
+        verdict = {"ok": False, "reason": problem, "category": "sql"} if problem else safety.validate_sql(sql, user)
+        step["decision"] = "valid" if verdict["ok"] else f"rejected ({verdict['category']}): {verdict['reason']}"
         if not verdict["ok"]:
-            if verdict["reason"] in safety.ACCESS_REASONS and (attempt or links.people or not FIRST_PERSON.search(question)):
+            if verdict["category"] == "access":     # rights, restricted names, dangerous commands: no second try
                 step["decision"] = f"refused: {verdict['reason']}"
                 return finish(safety.refusal_message("access_denied", answer_lang), "refused")
             prompt = generation.correction_prompt(first, sql, safety.sql_hint(verdict["reason"]))

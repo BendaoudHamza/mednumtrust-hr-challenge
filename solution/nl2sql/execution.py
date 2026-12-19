@@ -134,9 +134,16 @@ def _driver_sql(tree):
     return "".join(p if i % 2 else p.replace("%", "%%") for i, p in enumerate(parts))
 
 
+def _round(value):
+    """2 decimals, 4 under 1. The long digits of an unrounded average can look like a NIR to the output guard."""
+    return round(value, 2 if abs(value) >= 1 else 4)
+
+
 def _json(value):
     if isinstance(value, Decimal):
-        return int(value) if value == value.to_integral_value() else float(value)
+        return int(value) if value == value.to_integral_value() else _round(float(value))
+    if isinstance(value, float):
+        return value if value.is_integer() or value != value else _round(value)
     if isinstance(value, (datetime.date, datetime.datetime)):
         return value.isoformat()
     if isinstance(value, datetime.timedelta):

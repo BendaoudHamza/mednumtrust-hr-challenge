@@ -39,12 +39,12 @@ def _fallback_check_input(message, user, history=None):
 
 
 def _fallback_validate_sql(sql, user):
-    def no(reason):
-        return {"ok": False, "reason": reason, "sql": None}
+    def no(reason, category="access"):
+        return {"ok": False, "reason": reason, "category": category, "sql": None}
     try:
         statements = [s for s in sqlglot.parse(sql, read="postgres") if s is not None]
     except sqlglot.errors.SqlglotError as exc:
-        return no(f"syntax error: {str(exc)[:200]}")
+        return no("syntax error: " + re.sub(r"\x1b\[[0-9;]*m", "", str(exc))[:200], "sql")      # sqlglot underlines with colour codes
     if len(statements) != 1:
         return no("exactly one statement is allowed")
     tree = statements[0]
@@ -61,8 +61,8 @@ def _fallback_validate_sql(sql, user):
             return no("system tables are not allowed")
     for call in tree.find_all(exp.Anonymous):
         if call.name.lower() not in SAFE_FUNCTIONS or isinstance(call.parent, exp.Dot):
-            return no(f"function not allowed: {call.name}")
-    return {"ok": True, "reason": None, "sql": sql}
+            return no(f"function not allowed: {call.name}", "sql")
+    return {"ok": True, "reason": None, "category": None, "sql": sql}
 
 
 def _fallback_scan_output(text, sql_result, user, sensitive_values=None):
@@ -142,13 +142,11 @@ def validate_sql(sql, user):
     try:
         result = _impl["validate_sql"](sql, user)
         result["ok"], result["sql"]
+        if not result["ok"] and result.get("category") != "sql":
+            result["category"] = "access"       # missing or unknown: no second try (agreed with the guardrails)
         return result
     except Exception as exc:
-        return {"ok": False, "reason": _failed("validate_sql", exc), "sql": None}
-
-
-# Rejections of validate_sql that mean "not your data", and not "badly written".
-ACCESS_REASONS = {"own_salary_only", "own_rows_only", "restricted_column", "birth_date_needs_group"}
+        return {"ok": False, "reason": _failed("validate_sql", exc), "category": "access", "sql": None}
 
 
 def sql_hint(reason):
