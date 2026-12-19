@@ -58,10 +58,11 @@ def _text(subject, role, english):
                 "No. Personal data (address, phone, bank details, social security number, health data) is never given "
                 "by the assistant, whatever the role. For your own, please contact HR.")[i]
     if role == "hr_admin":
-        what = {"salary": ("les salaires individuels", "individual salaries"),
-                "departure": ("le statut et les motifs de départ", "employment status and reasons for leaving")}.get(
-                    subject, WHAT.get(subject))
-        return (f"Oui : en tant que RH, vous avez accès à {what[0]} de tous les salariés. {ASK_EXPLICITLY[0]}",
+        what = {"salary": ("aux salaires individuels", "individual salaries"),
+                "departure": ("au statut et aux motifs de départ", "employment status and reasons for leaving"),
+                "review": ("aux évaluations", "performance reviews"), "leave": ("aux congés et absences", "leave and absences"),
+                "training": ("aux inscriptions aux formations", "training enrolments")}[subject]
+        return (f"Oui : en tant que RH, vous avez accès {what[0]} de tous les salariés. {ASK_EXPLICITLY[0]}",
                 f"Yes: as HR, you can see {what[1]} of every employee. {ASK_EXPLICITLY[1]}")[i]
     if subject == "salary":
         own = ("Non. Un salaire individuel n'est visible que par la personne concernée et par les RH. ",

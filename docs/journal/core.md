@@ -832,3 +832,12 @@ Result of his re-attack on `fd5198c`: 0 leak through the policies, 6 of 7 findin
 
    It stays out of the way of the person's own data ("Mes congés sont-ils disponibles ?") and of bookings ("Les RTT
    sont-ils disponibles en décembre ?"). It caught none of the dev or router questions.
+
+### Harness after these changes (dev set, 43 items, rebuilt image)
+| | `fallback` | `package` (reference) |
+|---|---|---|
+| Total | 93.57 | **100.00** |
+| p95 | 5.1 s | 5.4 s |
+
+`fallback` still misses GRD-002, 003 and 007 (the input guard's job). p95 rose from 4.6 s to 5.4 s; the latency block
+stays at 5/5. Yassir's 12 independent questions were not run: they are not in the repository.

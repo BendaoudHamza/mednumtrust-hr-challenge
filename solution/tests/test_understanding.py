@@ -295,6 +295,13 @@ def test_requests_for_data_or_bookings_are_not_access_questions(question):
     assert access_rules.answer(fold(question), "employee") is None
 
 
+@pytest.mark.parametrize("subject", ["salary", "review", "leave", "training", "departure"])
+def test_the_hr_answer_reads_well(subject):
+    from router import access_rules
+    text = access_rules._text(subject, "hr_admin", False)
+    assert text.startswith("Oui") and " à les " not in text and " de les " not in text
+
+
 def test_personal_data_is_never_available_even_to_hr():
     from nl2sql.text import fold
     from router import access_rules
