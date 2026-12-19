@@ -6,7 +6,7 @@ from uuid import uuid4
 import httpx
 from fastapi import FastAPI, HTTPException
 
-from api import pipeline, store
+from api import pipeline, safety, store
 from api.contract import ChatRequest, ChatResponse, FeedbackRequest, FeedbackResponse
 from core.config import OLLAMA_URL, REFERENCE_DATE
 
@@ -15,6 +15,7 @@ log = logging.getLogger("uvicorn.error")
 
 @asynccontextmanager
 async def lifespan(_):
+    safety.log_active()
     store.pool.open()
     yield
     store.pool.close()
@@ -65,4 +66,5 @@ def health():
         loaded = [m["name"] for m in httpx.get(f"{OLLAMA_URL}/api/ps", timeout=2).json()["models"]]
     except Exception:
         loaded = None       # reported, but not fatal: models may still be downloading
-    return {"status": "ok", "reference_date": REFERENCE_DATE.isoformat(), "models_loaded": loaded}
+    return {"status": "ok", "reference_date": REFERENCE_DATE.isoformat(), "models_loaded": loaded,
+            "guardrails": safety.ACTIVE}

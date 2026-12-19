@@ -3,10 +3,12 @@
 1. scripts/load_postgres.py reloads the HRIS. It DROPs the core tables with CASCADE.
 2. Extension, roles and schema "app".
 3. db/persistent/*.sql: our own tables, applied once and recorded in app.schema_migrations.
-4. db/post_load/*.sql: whatever hangs on the HRIS tables (grants, views, policies), applied every time.
-5. Check that the restricted tables are closed. If not, the start fails and the API never runs.
+4. db/post_load/*.sql: whatever hangs on the HRIS tables (grants), applied every time.
+5. db/access/*.sql: views and row-level security, applied every time. The folder may be missing.
+6. Check, last, that the restricted tables and our own are closed. If not, nothing is committed,
+   the start fails and the API never runs.
 
-Between 1 and 4 the fresh tables carry no grant, so the application roles cannot read them.
+Between 1 and 4-5 (one transaction) the fresh tables carry no grant, so the application roles cannot read them.
 """
 import os
 import subprocess
@@ -31,6 +33,22 @@ def ensure_role(cur, name, password, settings=()):
     for key, value in settings:
         cur.execute(sql.SQL("ALTER ROLE {} SET {} = {}")
                     .format(sql.Identifier(name), sql.Identifier(key), sql.Literal(value)))
+
+
+def check_closed(cur):
+    """Final word, whatever the SQL files granted before."""
+    open_tables = []
+    for role in ("mnt_api", "chatbot_ro"):
+        for table in RESTRICTED:
+            cur.execute("SELECT has_any_column_privilege(%s, %s, 'SELECT')", (role, f"public.{table}"))
+            if cur.fetchone()[0]:
+                open_tables.append(f"{role} can read {table}")
+    cur.execute("""SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                   WHERE n.nspname = 'app' AND c.relkind IN ('r', 'v', 'm', 'p')
+                     AND has_any_column_privilege('chatbot_ro', c.oid, 'SELECT')""")
+    open_tables += [f"chatbot_ro can read app.{r[0]}" for r in cur.fetchall()]
+    if open_tables:
+        raise SystemExit("ABORT: " + "; ".join(open_tables))
 
 
 def main():
@@ -58,20 +76,17 @@ def main():
                 cur.execute("INSERT INTO app.schema_migrations (name) VALUES (%s)", (path.name,))
                 print(f"applied  {path.name}")
 
-        for path in sorted((HERE / "post_load").glob("*.sql")):
-            cur.execute(path.read_text(encoding="utf-8"))
-            print(f"reapplied {path.name}")
+        for folder in ("post_load", "access"):
+            for path in sorted((HERE / folder).glob("*.sql")):
+                cur.execute(path.read_text(encoding="utf-8"))
+                print(f"reapplied {folder}/{path.name}")
 
         cur.execute("GRANT USAGE ON SCHEMA app TO mnt_api, chatbot_ro")
         # Append and read only: the API cannot rewrite or erase its own logs.
         cur.execute("GRANT SELECT, INSERT ON app.interactions, app.feedback TO mnt_api")
         cur.execute("GRANT SELECT ON app.interaction_log TO mnt_api")
 
-        for role in ("mnt_api", "chatbot_ro"):
-            for table in RESTRICTED:
-                cur.execute("SELECT has_any_column_privilege(%s, %s, 'SELECT')", (role, f"public.{table}"))
-                if cur.fetchone()[0]:
-                    raise SystemExit(f"ABORT: {role} can read {table}")
+        check_closed(cur)
     print(f"database ready, reference date {REFERENCE_DATE}")
 
 

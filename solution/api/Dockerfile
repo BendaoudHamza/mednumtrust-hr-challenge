@@ -9,12 +9,14 @@ WORKDIR /srv
 COPY api/requirements.txt api/requirements.txt
 RUN pip install --no-cache-dir -r api/requirements.txt
 
-COPY core core
-COPY db db
-COPY models models
-COPY api api
+# Other packages (guardrails, ingestion, router, ...) can ship their own requirements.txt.
+RUN --mount=type=bind,source=.,target=/ctx --mount=type=cache,target=/root/.cache/pip \
+    for f in /ctx/*/requirements.txt; do [ "$f" = /ctx/api/requirements.txt ] || [ ! -f "$f" ] || pip install -r "$f" || exit 1; done
 
-ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+# Everything at once: folders owned by teammates are picked up when they exist, without editing this file.
+COPY . .
+
+ENV PYTHONPATH=/srv PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 RUN useradd --system --uid 10001 mnt
 USER mnt
 EXPOSE 8000

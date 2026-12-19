@@ -74,10 +74,18 @@ built on them. `db/migrate.py` therefore runs on every `up`, in this order:
 1. reload the HRIS;
 2. create the extension, the roles and the `app` schema;
 3. apply `db/persistent/*.sql` **once**: our own tables. They have no foreign key to the HRIS, so logs survive reloads;
-4. apply `db/post_load/*.sql` **every time**: grants, and later views and row-level security;
-5. check that `employee_private` and `app_config` are closed to both application roles. If not, the API does not start.
+4. apply `db/post_load/*.sql` **every time**: which tables `chatbot_ro` may read;
+5. apply `db/access/*.sql` **every time**: views and row-level security. The folder may be missing;
+6. check, last, that `employee_private`, `app_config` and our own tables are closed to `chatbot_ro`.
+   If not, everything since step 2 is rolled back and the API does not start.
 
-For now neither application role can read any HRIS table. Access opens with the row-level-security step.
+## Guardrails
+
+The code only calls `api/safety.py`. It uses the `guardrails` package when it provides `check_input`, `validate_sql`,
+`scan_output`, `k_anonymity_ok` and `refusal_message`, otherwise a minimal fallback. `/health` says which one is active:
+`"guardrails": "yassir"` or `"fallback"`. If a guardrail raises an exception, the request is refused, not let through.
+
+A package that needs extra libraries ships its own `requirements.txt` in its folder: the image build installs it.
 
 ## Code
 
@@ -86,6 +94,7 @@ For now neither application role can read any HRIS table. Access opens with the 
 | `core/config.py` | Shared settings, including the reference date 2026-12-01 |
 | `api/contract.py` | Request and response models |
 | `api/pipeline.py` | Question to answer: the place where router, NL2SQL, RAG and guardrails plug in |
+| `api/safety.py` | Single door to the guardrails |
 | `api/store.py` | Writes to `app.interactions` and `app.feedback` |
 | `db/` | Migration runner and SQL files |
 | `models/prepare.py` | Model download and warm-up |
@@ -116,4 +125,4 @@ python -m pytest solution/tests -q
 python eval/evaluate.py --questions eval/questions_dev.jsonl --config eval/eval_config.json --db data/hris/mednumtrust_hr.db --endpoint http://127.0.0.1:8000 --team exit_code --out results/
 ```
 
-Scores and problems met are in [docs/journal.md](../docs/journal.md).
+Scores and problems met are in [docs/journal/core.md](../docs/journal/core.md).
