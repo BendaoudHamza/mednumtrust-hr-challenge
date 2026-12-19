@@ -756,3 +756,34 @@ invented tables and wordings only (`tests/test_understanding.py`, 31 new tests).
 | p95 | 4.1 s | 4.6 s |
 
 `fallback` still misses GRD-002, 003 and 007 (the input guard's job).
+
+## Step 7: monitoring dashboard
+Streamlit service `dashboard` in docker compose, http://127.0.0.1:8501 (loopback only), started by `docker compose up`.
+Six pages: Overview, Pipeline, Routes & understanding, Security, RAG, Learning (README, section "Dashboard").
+
+### Design
+- **Its own login, its own views.** `mnt_dashboard` reads only the views of schema `monitoring`
+  (`db/monitoring/010_views.sql`). The views run with their owner's rights, so the login holds no right on `app.*` or
+  on the HRIS. They expose codes, counts and timings only: no answer, no SQL text, no correction, no employee or session
+  id, no definition of a learned term. Question text: the first 200 characters. The dashboard runs them through
+  `scan_output` (with no sensitive value: it never loads them), a second masking pass (e-mail, IBAN, long numbers;
+  the fallback output guard masks less), the no-echo cleaner and a cut to 80 characters.
+- **Checked at every start.** `migrate.check_dashboard`: no readable relation outside `monitoring`, no write
+  anywhere, no role membership in either direction, not superuser. Every monitoring view reads only the log tables
+  (`interactions`, `feedback`, `knowledge_items`, `user_preferences`, `doc_chunks`). Any failure stops the start.
+- **Its own secrets volume** (`secrets_dashboard`): the container never mounts the API's logins.
+- **Two new log fields**, both codes: `neutralized` on the input decision (allowed after markup or links were taken
+  out), and `small_group` in the SQL debug (a k ≥ 5 refusal). The rest was already logged per stage.
+- **No single "confidence".** The frame table shows how the route was decided (rules, model or guard) and the best
+  passage score for document answers, rather than an invented number.
+
+### Tests
+`tests/test_dashboard.py` (43):
+- the login reads the six views, and cannot read the HRIS, `employee_private`, `app_config` or any `app` table;
+- it can't write or become another role;
+- no view has an answer, SQL, id or free-text column;
+- the start check catches a planted grant and a planted view;
+- a question excerpt never shows an e-mail, an IBAN or a phone or national id number;
+- the figures (LLM calls, stage latency, frames) are right on invented data;
+- every page renders on invented data;
+- an unreachable database gives an error without any connection detail.

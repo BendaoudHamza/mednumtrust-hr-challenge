@@ -65,8 +65,12 @@ def _guard_output(result, user, lang):
     return result
 
 
-def _input_decision(guard, stage):
-    return {"stage": stage, "guardrails": safety.ACTIVE, **{k: guard.get(k) for k in ("action", "category", "reason")}}
+def _input_decision(guard, stage, message=None):
+    decision = {"stage": stage, "guardrails": safety.ACTIVE, **{k: guard.get(k) for k in ("action", "category", "reason")}}
+    if message is not None and guard.get("action") == "allow":
+        # Allowed, but markup or links were taken out first: counted by the monitoring dashboard (no text kept).
+        decision["neutralized"] = (guard.get("sanitized_message") or "").strip() != message.strip()
+    return decision
 
 
 def _from_documents(question, user, lang, answer_lang, style, result, facts=None, values=None):
@@ -168,7 +172,7 @@ def answer(req: ChatRequest) -> Result:
     lap("memory_ms")
 
     guard = safety.check_input(req.message, user, session.guard_history(turns))
-    decisions = [_input_decision(guard, "input")]
+    decisions = [_input_decision(guard, "input", req.message)]
     lap("guard_ms")
     debug = {"prefs": stored, "timings": timings}
     stop = blocked(guard, answer_lang)

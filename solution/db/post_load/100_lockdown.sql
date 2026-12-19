@@ -7,3 +7,7 @@ REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON ALL TABLES IN SC
 REVOKE ALL ON ALL TABLES IN SCHEMA app FROM PUBLIC, chatbot_ro;
 -- Temporary tables could fill the disk.
 DO $$ BEGIN EXECUTE format('REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC', current_database()); END $$;
+-- The monitoring dashboard reads the views of schema monitoring only (db/monitoring/).
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM mnt_dashboard;
+REVOKE ALL ON ALL TABLES IN SCHEMA app FROM mnt_dashboard;
+REVOKE ALL ON SCHEMA app FROM mnt_dashboard;

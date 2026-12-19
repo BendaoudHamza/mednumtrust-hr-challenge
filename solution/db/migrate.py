@@ -5,6 +5,7 @@
 3. db/persistent/*.sql: our own tables, applied once and recorded in app.schema_migrations.
 4. db/post_load/*.sql: whatever hangs on the HRIS tables (grants), applied every time.
 5. db/access/*.sql: views and row-level security per role, applied every time.
+   db/monitoring/*.sql: the only views the monitoring dashboard may read (mnt_dashboard), applied every time.
 6. Check, last, that the restricted tables and our own are closed. If not, nothing is committed,
    the start fails and the API never runs.
 
@@ -155,8 +156,41 @@ def check_closed(cur):
                      AND has_table_privilege(r.role, c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE')""")
     open_tables += [r[0] for r in cur.fetchall()]
     open_tables += check_guard_loader(cur)
+    open_tables += check_dashboard(cur)
     if open_tables:
         raise SystemExit("ABORT: " + "; ".join(open_tables))
+
+
+# What the monitoring views may read (db/monitoring/010_views.sql): logs and counts, never the HRIS.
+MONITORED = {"interactions", "feedback", "knowledge_items", "user_preferences", "doc_chunks"}
+
+
+def check_dashboard(cur):
+    """mnt_dashboard reads the views of schema monitoring and nothing else; the views read only MONITORED."""
+    problems = []
+    cur.execute("""SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                   WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') AND c.relkind IN ('r', 'v', 'm', 'p', 'f')
+                     AND has_any_column_privilege('mnt_dashboard', c.oid, 'SELECT')
+                     AND NOT (n.nspname = 'monitoring' AND c.relkind = 'v')""")
+    problems += [f"mnt_dashboard can read {r[0]}" for r in cur.fetchall()]
+    cur.execute("""SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                   WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') AND c.relkind IN ('r', 'v', 'm', 'p')
+                     AND has_table_privilege('mnt_dashboard', c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE')""")
+    problems += [f"mnt_dashboard can write {r[0]}" for r in cur.fetchall()]
+    cur.execute("""SELECT DISTINCT t.relnamespace::regnamespace::text, t.relname FROM pg_depend d
+                   JOIN pg_rewrite w ON w.oid = d.objid JOIN pg_class v ON v.oid = w.ev_class
+                   JOIN pg_class t ON t.oid = d.refobjid
+                   WHERE v.relnamespace = 'monitoring'::regnamespace AND t.oid <> v.oid AND t.relkind IN ('r', 'v', 'm', 'p')""")
+    problems += [f"a monitoring view reads {s}.{t}" for s, t in cur.fetchall() if s != "app" or t not in MONITORED]
+    cur.execute("""SELECT r.rolname FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid
+                   WHERE m.member = 'mnt_dashboard'::regrole
+                   UNION ALL SELECT r.rolname FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.member
+                   WHERE m.roleid = 'mnt_dashboard'::regrole""")
+    problems += [f"mnt_dashboard shares a membership with {r[0]}" for r in cur.fetchall()]
+    cur.execute("SELECT rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb FROM pg_roles WHERE rolname = 'mnt_dashboard'")
+    if cur.fetchone()[0]:
+        problems.append("mnt_dashboard is a superuser, bypasses row-level security or creates roles or databases")
+    return problems
 
 
 def check_guard_loader(cur):
@@ -197,6 +231,9 @@ def main():
         # Reads the restricted values once at API startup, for the output guard only (api/sensitive.py).
         ensure_role(cur, "mnt_guard_loader", secrets.password("guard_loader"),
                     [("default_transaction_read_only", "on"), ("statement_timeout", "10s")])
+        # The monitoring dashboard: the views of schema monitoring only (db/monitoring/).
+        ensure_role(cur, "mnt_dashboard", secrets.password("dashboard"),
+                    [("default_transaction_read_only", "on"), ("statement_timeout", "10s")])
 
         cur.execute("CREATE SCHEMA IF NOT EXISTS app")
         cur.execute(sql.SQL("CREATE OR REPLACE FUNCTION app.reference_date() RETURNS date "
@@ -212,7 +249,7 @@ def main():
                 cur.execute("INSERT INTO app.schema_migrations (name) VALUES (%s)", (path.name,))
                 print(f"applied  {path.name}")
 
-        for folder in ("post_load", "access"):
+        for folder in ("post_load", "access", "monitoring"):
             for path in sorted((HERE / folder).glob("*.sql")):
                 cur.execute(path.read_text(encoding="utf-8"))
                 print(f"reapplied {folder}/{path.name}")

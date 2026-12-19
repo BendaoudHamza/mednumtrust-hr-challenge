@@ -2,8 +2,9 @@
 
 In Docker: the one-shot service "secrets" (python -m core.secrets) writes one file per password, once: the value of the
 matching variable of .env when it is set, otherwise a random one. Existing files are kept, so the passwords stay the same
-from one start to the next. Two volumes: SECRETS_DIR/admin (the postgres password: db, migrate, kb, docs) and
-SECRETS_DIR/app (the API's logins): the API never mounts the admin one.
+from one start to the next. Three volumes: SECRETS_DIR/admin (the postgres password: db, migrate, kb, docs) and
+SECRETS_DIR/app (the API's logins): the API never mounts the admin one. SECRETS_DIR/dashboard: the monitoring
+dashboard's login only.
 
 On the host (tests, benchmarks): the full URLs come from the environment (ADMIN_DATABASE_URL, API_DATABASE_URL...).
 There is no default: a missing value is an error, never a guessed password.
@@ -21,11 +22,15 @@ PASSWORDS = {
     "guard_loader": ("GUARD_LOADER_PASSWORD", "mnt_guard_loader"),
     "query_staff": ("QUERY_STAFF_PASSWORD", "mnt_query_staff"),
     "query_hr": ("QUERY_HR_PASSWORD", "mnt_query_hr"),
+    "dashboard": ("DASHBOARD_DB_PASSWORD", "mnt_dashboard"),
 }
-GROUPS = {"postgres": "admin", "api": "app", "guard_loader": "app", "query_staff": "app", "query_hr": "app"}
+# One volume per group. The dashboard has its own: it never mounts the API's logins.
+GROUPS = {"postgres": "admin", "api": "app", "guard_loader": "app", "query_staff": "app", "query_hr": "app",
+          "dashboard": "dashboard"}
 # The variable that holds a full URL on the host, for each login.
 URL_VARIABLES = {"postgres": "ADMIN_DATABASE_URL", "api": "API_DATABASE_URL", "guard_loader": "GUARD_LOADER_DATABASE_URL",
-                 "query_staff": "QUERY_STAFF_DATABASE_URL", "query_hr": "QUERY_HR_DATABASE_URL"}
+                 "query_staff": "QUERY_STAFF_DATABASE_URL", "query_hr": "QUERY_HR_DATABASE_URL",
+                 "dashboard": "DASHBOARD_DATABASE_URL"}
 
 
 class Missing(RuntimeError):

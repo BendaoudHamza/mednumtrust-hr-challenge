@@ -1,0 +1,6 @@
+# Own image (dashboard/Dockerfile): Streamlit needs a newer Starlette than the API's FastAPI accepts.
+# Not named requirements.txt, so that api/Dockerfile does not install it into the API image.
+streamlit==1.68.0
+psycopg[binary]==3.2.3
+pydantic==2.10.4
+sqlglot==30.41.0

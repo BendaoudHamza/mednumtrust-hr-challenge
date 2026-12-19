@@ -16,7 +16,7 @@ services:
   secrets:
     <<: *api-image
     command: ["python", "-m", "core.secrets"]
-    user: root          # writes into the two volumes; the files are then read-only for everybody
+    user: root          # writes into the three volumes; the files are then read-only for everybody
     environment:
       SECRETS_DIR: /run/mnt-secrets
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
@@ -24,9 +24,11 @@ services:
       GUARD_LOADER_PASSWORD: ${GUARD_LOADER_PASSWORD:-}
       QUERY_STAFF_PASSWORD: ${QUERY_STAFF_PASSWORD:-}
       QUERY_HR_PASSWORD: ${QUERY_HR_PASSWORD:-}
+      DASHBOARD_DB_PASSWORD: ${DASHBOARD_DB_PASSWORD:-}
     volumes:
       - secrets_admin:/run/mnt-secrets/admin
       - secrets_app:/run/mnt-secrets/app
+      - secrets_dashboard:/run/mnt-secrets/dashboard
     restart: "no"
 
   db:
@@ -55,10 +57,11 @@ services:
     <<: *api-image
     command: ["python", "-m", "db.migrate"]
     environment:
-      SECRETS_DIR: /run/mnt-secrets      # admin: to connect; app: to set the passwords of the API's logins
+      SECRETS_DIR: /run/mnt-secrets      # admin: to connect; app, dashboard: to set the passwords of the other logins
     volumes:
       - secrets_admin:/run/mnt-secrets/admin:ro
       - secrets_app:/run/mnt-secrets/app:ro
+      - secrets_dashboard:/run/mnt-secrets/dashboard:ro
       - ../scripts/load_postgres.py:/repo/scripts/load_postgres.py:ro
       - ../data/hris:/repo/data/hris:ro
     depends_on:
@@ -168,9 +171,36 @@ services:
       start_period: 5s
     restart: unless-stopped
 
+  # Monitoring dashboard (step 7): http://127.0.0.1:8501. Login mnt_dashboard, which reads the views of schema
+  # "monitoring" only (db/monitoring/): no HRIS table, no answer, no id. It mounts its own password and nothing else.
+  dashboard:
+    image: mnt-rh-dashboard:local
+    build:
+      context: .
+      dockerfile: dashboard/Dockerfile
+    environment:
+      SECRETS_DIR: /run/mnt-secrets
+      # Same guardrails as the API for scan_output on the question excerpts (never with sensitive values).
+      GUARDRAILS_REQUIRED: ${GUARDRAILS_REQUIRED:-true}
+      GUARDRAILS_IMPL: ${GUARDRAILS_IMPL:-package}
+    volumes:
+      - secrets_dashboard:/run/mnt-secrets/dashboard:ro
+    # Loopback only.
+    ports: ["127.0.0.1:${DASHBOARD_PORT:-8501}:8501"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+
 volumes:
   secrets_admin:
   secrets_app:
+  secrets_dashboard:
   pgdata:
   ollama:
   hf:

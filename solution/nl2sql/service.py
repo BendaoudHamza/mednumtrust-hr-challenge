@@ -151,6 +151,8 @@ def answer(question, user, lang=None, context=None, *, exclude=(), model=None, a
         nothing = not outcome.rows or all(v is None for r in outcome.rows for v in r)
         # The aggregate views give no row (or no value) for a group under 5: say so instead of "no result".
         small = nothing and any(k in sql.lower() for k in ("birth_date", "v_my_team_salary", "v_age_by_"))
+        if small:
+            debug["small_group"] = True         # a k >= 5 refusal: counted by the monitoring dashboard
         text = words["small_group"] if small else \
             phrasing.build(outcome, sentence, question, answer_lang, style)
         return finish(text, "ok" if outcome.rows else "empty",

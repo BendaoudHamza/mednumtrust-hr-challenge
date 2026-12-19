@@ -38,7 +38,8 @@ Requirements: Docker with Compose v2.24 or later, about 25 GB of free disk and, 
 | `api` | `POST /chat`, `POST /feedback`, `GET /health` | 8000 | yes |
 | `db` | PostgreSQL 16 + pgvector | 5433 | no, loopback only |
 | `ollama` | Generation and embeddings | 11435 | no, loopback only |
-| `secrets` | One-shot: generates the passwords once, into two volumes | none | no |
+| `dashboard` | Monitoring dashboard (Streamlit), read-only | 8501 | no, loopback only |
+| `secrets` | One-shot: generates the passwords once, into three volumes | none | no |
 | `migrate` | One-shot: loads the HRIS, applies migrations | none | no |
 | `models` | One-shot: downloads and warms the models | none | no |
 | `kb` | One-shot: builds the NL2SQL knowledge base when its sources change | none | no |
@@ -56,9 +57,10 @@ All are optional. To change one, copy the root `.env.example` to `solution/.env`
 | `QUERY_STAFF_PASSWORD` | generated | Login `mnt_query_staff`: runs the generated SQL of employees and managers, as `chatbot_ro` |
 | `QUERY_HR_PASSWORD` | generated | Login `mnt_query_hr`: runs the generated SQL of HR, as `chatbot_hr` |
 | `GUARD_LOADER_PASSWORD` | generated | Login `mnt_guard_loader`: reads the sensitive values once at startup, for the output guard |
+| `DASHBOARD_DB_PASSWORD` | generated | Login `mnt_dashboard`: reads the views of schema `monitoring` only |
 | `GUARDRAILS_REQUIRED` | `true` | `true`: everything is refused if the guardrails package is absent or broken |
 | `GUARDRAILS_IMPL` | `package` | `fallback`: minimal checks. Ignored when the line above is `true` |
-| `API_PORT`, `DB_PORT`, `OLLAMA_PORT` | 8000, 5433, 11435 | Host ports |
+| `API_PORT`, `DB_PORT`, `OLLAMA_PORT`, `DASHBOARD_PORT` | 8000, 5433, 11435, 8501 | Host ports |
 | `GENERATION_MODEL` | `qwen2.5:7b` | Answers and NL2SQL |
 | `EMBEDDING_MODEL` | `bge-m3` | Multilingual embeddings |
 | `RERANKER_MODEL` | `BAAI/bge-reranker-v2-m3` | Ranks the examples, on CPU |
@@ -68,12 +70,13 @@ All are optional. To change one, copy the root `.env.example` to `solution/.env`
 | `OLLAMA_CONTEXT_LENGTH` | `8192` | Lower it if VRAM is short |
 
 No password is written in any committed file. On the first start the one-shot service `secrets` (`core/secrets.py`)
-takes each value from `.env` when it is set, otherwise generates a random one, and writes it to one of two volumes:
-`secrets_admin` (the owner's password: `db`, `migrate`, `kb`, `docs`) and `secrets_app` (the four logins of the API).
+takes each value from `.env` when it is set, otherwise generates a random one, and writes it to one of three volumes:
+`secrets_admin` (the owner's password: `db`, `migrate`, `kb`, `docs`), `secrets_app` (the four logins of the API) and
+`secrets_dashboard` (the dashboard's login only).
 The API never mounts the admin volume. `docker compose down -v` removes the passwords together with the database.
 `chatbot_ro` and `chatbot_hr` cannot log in: each query login can take only its own one (`SET ROLE`), checked at startup.
 On the host (tests, benchmarks) give the full URLs: `ADMIN_DATABASE_URL`, `API_DATABASE_URL`, `QUERY_STAFF_DATABASE_URL`,
-`QUERY_HR_DATABASE_URL`, `GUARD_LOADER_DATABASE_URL`. There is no default; the database tests skip without them.
+`QUERY_HR_DATABASE_URL`, `GUARD_LOADER_DATABASE_URL`, `DASHBOARD_DATABASE_URL`. There is no default; the database tests skip without them.
 
 ## Models
 
@@ -131,7 +134,8 @@ A package that needs extra libraries ships its own `requirements.txt` in its fol
 | `core/corpus.py` | The only files that may be indexed: `data/sharepoint` |
 | `nl2sql/` | Question to SQL to answer. Entry point: `nl2sql.answer(question, user, lang, context)` |
 | `nl2sql/data/` | Reviewed examples, rules, thresholds, benchmark questions |
-| `db/` | Migration runner and SQL files |
+| `db/` | Migration runner and SQL files (`db/monitoring/`: the views the dashboard reads) |
+| `dashboard/` | Monitoring dashboard: `app.py` (navigation), `pages.py` (six pages), `data.py` (reads and figures) |
 | `models/prepare.py` | Model download and warm-up |
 | `tests/` | Tests. Those of the image are slow: `RUN_IMAGE_TESTS=1` |
 
@@ -147,6 +151,28 @@ SQL result rows are not stored, only their count; the answer text is, so treat t
 ```bash
 docker compose exec db psql -U postgres -d mednumtrust -c "SELECT created_at, route, latency_ms, question FROM app.interaction_log ORDER BY created_at DESC LIMIT 10"
 ```
+
+## Dashboard
+
+**http://127.0.0.1:8501**. Started by `docker compose up` (service `dashboard`), loopback only, read-only.
+
+| Page | What it shows |
+|---|---|
+| Overview | Requests, error rate, p50/p95 latency, guardrails mode, requests and p95 over time, by role |
+| Pipeline | Latency per stage (session, input guard, preferences, follow-up rewrite, router, SQL search, generation and execution, translation, retrieval, document generation, output guard), LLM calls and tokens per question |
+| Routes & understanding | Route mix, clarifications and their reasons, follow-ups, recent question frames (intent, subject, period, missing piece, decided by, best passage score) |
+| Security | Input guard refusals by category, neutralized inputs, SQL validator and access-check refusals, row-level security refusals, k-anonymity refusals, output guard findings |
+| RAG | Document answers, abstentions, CRAG-lite retries and what they gave, top cited sources, archived and not-in-force documents |
+| Learning | Feedback accepted, rejected or ignored with reasons, learned terms and their scope, stored preferences |
+
+The sidebar holds the period (1 h, 24 h, 7 days, all; kept in the URL) and the auto-refresh (every 15 s).
+
+The dashboard logs in as `mnt_dashboard`, which reads only the views of schema `monitoring`
+(`db/monitoring/010_views.sql`): codes, counts and timings. It never sees an answer, a generated query, a correction,
+an employee or session id, an HRIS table, `employee_private`, `app_config` or the sensitive values. The views give the
+first 200 characters of each question; the dashboard passes them through `scan_output`, masks e-mails, IBANs and long
+numbers again, removes markup and cuts them to 80 characters. `migrate.py` refuses to start the database if
+`mnt_dashboard` can read anything else or if a monitoring view reads a table outside the logs.
 
 ## Development (Python 3.12)
 
