@@ -631,3 +631,32 @@ output can move even at temperature 0 (Ollama reuses its prompt cache).
 
 Fix by rule: a message with no defining word at all ("est", "signifie", "désigne", "means", ":", "="...) is never a
 definition, and the model is not asked. 88/88 learning tests pass, legitimate corrections included.
+
+## Yassir's RLS review: findings 1-7 and the aggregate views for NL2SQL (2026-12-19)
+
+| # | Finding | What changed |
+|---|---|---|
+| 1 (High) | An employee got one person's age from two averages that differ by that person | `birth_date` revoked from `chatbot_ro` and removed from `execution.DIRECTORY` together; it is an HR column in the executor too. Employees and managers use the age views; an age query on `birth_date` gets one corrected retry pointing to them |
+| 2 (Medium) | `SET ROLE chatbot_hr` worked from inside the staff transaction (one login for both) | Two logins, one pool each: `mnt_query_staff` (may take only `chatbot_ro`) and `mnt_query_hr` (only `chatbot_hr`), both `WITH INHERIT FALSE, SET TRUE`. `mnt_api` takes neither. The pool comes from the authenticated role. The API refuses to start if a login can take the other role (`database.check_logins`) |
+| 3 (Medium) | `chatbot_ro` could log in with a default password | `chatbot_ro` and `chatbot_hr` are `NOLOGIN, PASSWORD NULL`. No password in any committed file: the one-shot `secrets` service writes them (from `.env`, else random) into two volumes; the API never mounts the admin one. Tests take the URLs from the environment, no default |
+| 4 (Low) | The final check did not cover views and functions | `migrate.py` fails if a view or a `SECURITY DEFINER` function is outside its allowlist, or if one outside it reaches `employee_private` or `app_config` |
+| 5 (Low) | `pg_logical_emit_message` was callable read-only | Revoked from PUBLIC, with `pg_notify`, `pg_cancel_backend`, `pg_terminate_backend` and the advisory locks; checked by the final check and by tests |
+| 6 (Low) | A lone hidden group plus one shown group could isolate it | The age views hide the smallest groups until the hidden ones are at least 2 and hold at least 5 people. Today: departments of 4 and 5 hidden, sites all shown |
+| 7 (Low) | `test_sensitive.py` could print a real value on failure | Comparisons go through `absent()`, which reports a sha256 prefix only; URLs (port included) come from the environment |
+| 8 | The views were unknown to the SQL model | `nl2sql/data/views.json` describes them in the table documents, a schema note says when to use them, 4 reviewed examples (team salary, age by department, by site, by city) |
+
+### Problems met
+- **"Mon équipe" became "my own salary".** For an employee, the team salary is refused; the retry meant for "mon historique"
+  written without the self filter then narrowed the question to the employee's own salary, and answered 46 500 € as a
+  "team average". That retry now skips questions about a team.
+- **The NL2SQL knowledge base must be rebuilt** for the views to be found (`python -m nl2sql.build_kb`, or the `kb` service).
+- **Local database:** its volume was initialised with the old password, so the local `.env` keeps `POSTGRES_PASSWORD`;
+  the `secrets` service never overwrites the admin password of an existing database.
+
+### Tests
+- `tests/test_rls.py`: the difference-of-averages attack (5 queries × 2 roles, refused by the database and by the executor),
+  HR still gets the averages, logins cannot take the other role, `mnt_api` takes none, chatbot roles cannot log in,
+  startup check, side-effect functions (7 × 2 roles), hidden age groups total 5 or more.
+- `tests/nl2sql/test_views.py`: a manager with 5 or more reports gets the team average, a smaller team gets "moins de 5
+  personnes", an employee is refused, an employee's age question goes to `v_age_by_department`.
+- Whole suite: 2,697 passed, 3 skipped.

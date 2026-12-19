@@ -1,6 +1,7 @@
 """Row-level security per role (db/access/010_row_level_security.sql), table by table, from Yassir's spec.
 
-Run as the API runs the generated SQL: mnt_api sets the identity, then takes chatbot_ro or chatbot_hr.
+Run as the API runs the generated SQL: the query login of the role (mnt_query_staff or mnt_query_hr) sets the identity,
+then takes its chatbot role (chatbot_ro or chatbot_hr).
 The hierarchy used below is read from the data, not written down: the tests follow a reload of the HRIS.
 """
 import os
@@ -16,7 +17,7 @@ from core.database import pool, reader  # noqa: E402
 from live_data import ADMIN  # noqa: E402
 
 try:
-    with pool("query").connection():
+    with pool("query_staff").connection(), pool("query_hr").connection():
         pass
     admin = psycopg.connect(ADMIN, autocommit=True)
 except Exception:
@@ -104,7 +105,7 @@ def test_applications_are_closed_outside_hr(role):
         count("applications", DEEP, role)
 
 
-@pytest.mark.parametrize("column", ["status", "termination_reason"])
+@pytest.mark.parametrize("column", ["status", "termination_reason", "birth_date"])
 @pytest.mark.parametrize("role", ["employee", "manager"])
 def test_hr_columns_of_employees(column, role):
     with pytest.raises(DENIED):
@@ -123,7 +124,8 @@ def test_restricted_tables_for_every_role(table, role):
 @contextmanager
 def raw(db_role, settings):
     """The settings written as they are, even malformed: what an attacker would try."""
-    with pool("query").connection() as con, con.transaction(force_rollback=True):
+    login = "query_hr" if db_role == "chatbot_hr" else "query_staff"
+    with pool(login).connection() as con, con.transaction(force_rollback=True):
         for key, value in settings.items():
             con.execute("SELECT set_config(%s, %s, true)", (key, value))
         con.execute(f"SET LOCAL ROLE {db_role}")
@@ -151,14 +153,14 @@ def test_a_role_setting_that_does_not_match_the_database_role_gives_nothing(db_r
 
 
 def test_identity_does_not_survive_the_transaction_on_a_pooled_connection():
-    with pool("query").connection() as con:
+    with pool("query_hr").connection() as con:
         with con.transaction():
             con.execute("SELECT set_config('app.employee_id', %s, true), set_config('app.role', 'hr_admin', true)",
                         (str(HR),))
             con.execute("SET LOCAL ROLE chatbot_hr")
             assert con.execute("SELECT count(*) FROM salaries").fetchone()[0] == total("salaries")
         # COMMIT done: same connection, settings read '' and the login role is back.
-        assert con.execute("SELECT current_user, current_setting('app.role', true)").fetchone() == ("mnt_api", "")
+        assert con.execute("SELECT current_user, current_setting('app.role', true)").fetchone() == ("mnt_query_hr", "")
         with con.transaction(force_rollback=True):
             con.execute("SET LOCAL ROLE chatbot_hr")
             assert con.execute("SELECT count(*) FROM salaries").fetchone() == (0,)
@@ -266,8 +268,10 @@ def test_age_views_hide_small_groups_and_one_more(view, key):
     assert all(r[1] >= 5 for r in rows if r[2] is not None)
     small = [r for r in rows if r[1] < 5]
     assert all(r in hidden for r in small)
-    # Never exactly one hidden group: it would come out by subtracting the others from the total of another view.
+    # Never exactly one hidden group, and never fewer than 5 people hidden in all: subtracting the shown groups from a
+    # total gives only the average of 5 people or more (finding 6).
     assert len(hidden) != 1
+    assert not hidden or sum(r[1] for r in hidden) >= 5
     if len(small) == 1:
         smallest_shown_size = min(r[1] for r in rows if r[1] >= 5)
         assert any(r[1] == smallest_shown_size for r in hidden)
@@ -281,7 +285,7 @@ def test_age_views_cannot_be_combined_to_isolate_a_hidden_group():
     if any(a is None for _, a in sites):
         pytest.skip("a site is hidden too")
     hidden = [h for h, a in departments if a is None]
-    assert len(hidden) == 0 or len(hidden) >= 2
+    assert len(hidden) == 0 or (len(hidden) >= 2 and sum(hidden) >= 5)
 
 
 def test_age_views_need_a_valid_role():
@@ -302,13 +306,32 @@ def test_no_policy_left_from_the_temporary_version():
     assert set(ALL) <= forced
 
 
-def test_birth_date_aggregates_for_every_role_never_one_person():
+AGE = "ROUND(AVG((DATE '2026-12-01' - birth_date) / 365.25), 1)"
+# Two averages on groups that differ by one person: n*a1 - (n-1)*a2 is that person's age (finding 1).
+DIFFERENCE_ATTACK = [
+    f"SELECT {AGE}, COUNT(*) FROM employees WHERE termination_date IS NULL",
+    f"SELECT {AGE}, COUNT(*) FROM employees WHERE termination_date IS NULL AND employee_id <> {EMPLOYEE}",
+    f"SELECT {AGE} FROM employees WHERE department_id = (SELECT department_id FROM employees WHERE employee_id = {EMPLOYEE})",
+    "SELECT COUNT(*) FILTER (WHERE birth_date < DATE '1980-01-01') FROM employees",
+    "SELECT COUNT(*) FROM employees WHERE birth_date BETWEEN DATE '1980-01-01' AND DATE '1980-01-31'",
+]
+
+
+@pytest.mark.parametrize("role", ["employee", "manager"])
+@pytest.mark.parametrize("sql", DIFFERENCE_ATTACK)
+def test_birth_dates_closed_outside_hr_so_no_difference_of_averages(sql, role):
     from nl2sql import execution
-    sql = "SELECT ROUND(AVG((DATE '2026-12-01' - birth_date) / 365.25), 1) FROM employees WHERE termination_date IS NULL"
-    for user in ({"employee_id": EMPLOYEE, "role": "employee"}, {"employee_id": DEEP, "role": "manager"}):
-        assert execution.run(sql, user).rows[0][0] > 18
-        with pytest.raises(execution.AccessDenied):
-            execution.run(f"SELECT birth_date FROM employees WHERE employee_id = {EMPLOYEE}", user)
+    who = EMPLOYEE if role == "employee" else DEEP
+    with reader(who, role) as con, pytest.raises(DENIED):          # the database itself
+        con.execute(sql)
+    with pytest.raises(execution.AccessDenied):                     # and the executor, before it
+        execution.run(sql, {"employee_id": who, "role": role})
+
+
+def test_birth_date_aggregates_still_open_to_hr():
+    from nl2sql import execution
+    first, second = (execution.run(s, {"employee_id": HR, "role": "hr_admin"}).rows[0] for s in DIFFERENCE_ATTACK[:2])
+    assert first[0] > 18 and first[1] == second[1] + 1
 
 
 # ------------------------------------------------------------------------------------------- chatbot_hr
@@ -366,6 +389,57 @@ def test_only_the_api_login_can_take_a_chatbot_role():
     members = q("""SELECT g.rolname, r.rolname, m.inherit_option FROM pg_auth_members m
                    JOIN pg_roles g ON g.oid = m.roleid JOIN pg_roles r ON r.oid = m.member
                    WHERE g.rolname IN ('chatbot_ro', 'chatbot_hr')""")
-    assert {(g, r) for g, r, _ in members} == {("chatbot_ro", "mnt_api"), ("chatbot_hr", "mnt_api")}
+    assert {(g, r) for g, r, _ in members} == {("chatbot_ro", "mnt_query_staff"), ("chatbot_hr", "mnt_query_hr")}
     assert not any(inherit for *_, inherit in members)
     assert q("SELECT rolcanlogin, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'chatbot_hr'") == [(False, False, False)]
+
+
+# ------------------------------------------------------------------------------------------- logins (findings 2, 3)
+@pytest.mark.parametrize("login,other", [("query_staff", "chatbot_hr"), ("query_hr", "chatbot_ro")])
+def test_a_query_login_cannot_become_the_other_chatbot_role(login, other):
+    with pool(login).connection() as con, con.transaction(force_rollback=True), pytest.raises(DENIED):
+        con.execute(f"SET LOCAL ROLE {other}")
+
+
+@pytest.mark.parametrize("role", ["employee", "manager"])
+def test_from_chatbot_ro_set_role_chatbot_hr_is_refused(role):
+    """What Yassir did: SET ROLE from inside the staff transaction. Postgres checks the login, which is not a member."""
+    with reader(DEEP, role) as con, pytest.raises(DENIED):
+        con.execute("SET LOCAL ROLE chatbot_hr")
+
+
+@pytest.mark.parametrize("chatbot", ["chatbot_ro", "chatbot_hr"])
+def test_the_app_login_cannot_take_a_chatbot_role(chatbot):
+    from core.database import pool as pools
+    with pools("app").connection() as con, pytest.raises(DENIED):
+        con.execute(f"SET LOCAL ROLE {chatbot}")
+
+
+def test_chatbot_roles_cannot_log_in_and_have_no_password():
+    assert q("""SELECT rolname, rolcanlogin, rolpassword IS NULL FROM pg_authid
+                WHERE rolname IN ('chatbot_ro', 'chatbot_hr') ORDER BY 1""") == [("chatbot_hr", False, True),
+                                                                                 ("chatbot_ro", False, True)]
+
+
+def test_the_startup_check_of_the_logins_passes():
+    from core import database
+    assert database.check_logins() == []
+
+
+def test_the_pool_comes_from_the_authenticated_role():
+    from core import database
+    assert database.query_pool("hr_admin") == "query_hr"
+    assert {database.query_pool(r) for r in ("employee", "manager")} == {"query_staff"}
+
+
+# ------------------------------------------------------------------------------------------- side effects (finding 5)
+SIDE_EFFECTS = ["SELECT pg_logical_emit_message(false, 'mnt', 'x')", "SELECT pg_notify('mnt', 'x')",
+                "SELECT pg_advisory_lock(1)", "SELECT pg_try_advisory_lock(1, 2)", "SELECT pg_advisory_xact_lock(1)",
+                "SELECT pg_cancel_backend(pg_backend_pid())", "SELECT pg_terminate_backend(1, 0)"]
+
+
+@pytest.mark.parametrize("role", ["employee", "hr_admin"])
+@pytest.mark.parametrize("sql", SIDE_EFFECTS)
+def test_functions_with_side_effects_are_closed(sql, role):
+    with reader(EMPLOYEE if role == "employee" else HR, role) as con, pytest.raises(DENIED):
+        con.execute(sql)

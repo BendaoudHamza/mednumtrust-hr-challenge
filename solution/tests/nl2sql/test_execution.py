@@ -47,6 +47,7 @@ def test_hr_never_gets_a_figure_computed_on_their_own_row_only():
     ("SELECT COUNT(*) FROM employees WHERE status = 'on_leave'", True),
     ("SELECT e.first_name FROM employees e WHERE e.status = 'active'", True),
     ("SELECT termination_reason FROM employees", True),
+    ("SELECT AVG(EXTRACT(YEAR FROM AGE(birth_date))) FROM employees", True),
     ("SELECT COUNT(*) FROM applications", True),
     ("SELECT COUNT(*) FROM leave_requests l JOIN employees e ON e.employee_id = l.employee_id "
      f"WHERE l.status = 'pending' AND e.employee_id = {ME}", False),

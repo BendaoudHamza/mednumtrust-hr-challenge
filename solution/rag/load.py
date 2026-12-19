@@ -18,7 +18,7 @@ from pathlib import Path
 import psycopg
 from psycopg.types.json import Jsonb
 
-from core import corpus, ollama
+from core import corpus, ollama, secrets
 
 log = logging.getLogger("rag.load")
 DEFAULT_DIR = Path(os.getenv("INGESTION_OUT_DIR", Path(__file__).resolve().parents[1] / "ingestion" / "out"))
@@ -100,7 +100,7 @@ def load(folder=DEFAULT_DIR, con=None, check=corpus.check, embed=ollama.embed, c
         raise BadInput(f"no {CHUNKS} in {folder}")
     validate(chunks, tables, check)
     own = con is None
-    con = con or psycopg.connect(os.environ["ADMIN_DATABASE_URL"])
+    con = con or psycopg.connect(secrets.url("postgres"))
     try:
         with con.transaction():
             for source in clean:

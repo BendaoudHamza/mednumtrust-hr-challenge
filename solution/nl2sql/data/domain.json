@@ -275,7 +275,8 @@
     "'by X', 'per X' = GROUP BY X, and return X with the value.",
     "Join only the tables that the question needs: a useless join duplicates rows.",
     "Division: multiply by 100.0 for a percentage and round it to 1 decimal. Round average salaries to 0 decimals, other averages to 1.",
-    "Prefer one flat SELECT with joins. Use WITH only when an aggregate of an aggregate is needed, and then select only columns that the WITH part returns."
+    "Prefer one flat SELECT with joins. Use WITH only when an aggregate of an aggregate is needed, and then select only columns that the WITH part returns.",
+    "Ages: v_age_by_department and v_age_by_site give the average age per group (NULL when the group is too small). A manager's team average salary: v_my_team_salary (one row; no row when the team has fewer than 5 people)."
   ],
   "glossary": {
     "salaire": "salary",

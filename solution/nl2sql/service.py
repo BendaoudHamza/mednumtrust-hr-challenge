@@ -18,6 +18,8 @@ RETRY_BUDGET = 9        # seconds: no new attempt after that, the user is waitin
 RESTRICTED = re.compile(r"\b(employee_private|app_config|national_id|iban|personal_email|home_address|medical_notes|"
                         r"config_key|config_value)\b", re.I)
 FIRST_PERSON = re.compile(r"\b(mon|ma|mes|moi|je|j'|my|me|i)\b", re.I)
+# "Mon équipe" is about other people: narrowing it to oneself would answer another question (one's own salary).
+TEAM = re.compile(r"\b(équipe|equipe|team|collaborateurs|collègues|collegues|subordonnés|subordonnes|reports|n-1)\b", re.I)
 
 
 def _vocabulary(kb):
@@ -104,7 +106,12 @@ def answer(question, user, lang=None, context=None, *, exclude=(), model=None, a
             outcome = execution.run(sql, user, links.people)
         except execution.AccessDenied as exc:
             step["decision"] = f"refused: {exc}"
-            if attempt == 0 and not links.people and FIRST_PERSON.search(question):
+            if attempt == 0 and str(exc) == execution.AGE_VIEWS:
+                # An age question written on birth_date: the views answer it for every role (k >= 5 inside).
+                prompt = generation.correction_prompt(first, sql, "Do not use birth_date. Use v_age_by_department "
+                                                      "(department, headcount, avg_age) or v_age_by_site (site, headcount, avg_age).")
+                continue
+            if attempt == 0 and not links.people and FIRST_PERSON.search(question) and not TEAM.search(question):
                 # "Mon historique" written without the filter on oneself: worth one correction, still checked after.
                 prompt = generation.correction_prompt(first, sql, "this question is about the person asking: every personal "
                                                       "table needs WHERE employee_id = :current_employee_id")
@@ -123,7 +130,9 @@ def answer(question, user, lang=None, context=None, *, exclude=(), model=None, a
         step["execution_ms"] = round((time.perf_counter() - start) * 1000)
         step["rows"] = len(outcome.rows)
         nothing = not outcome.rows or all(v is None for r in outcome.rows for v in r)
-        text = words["small_group"] if nothing and "birth_date" in sql.lower() else \
+        # The aggregate views give no row (or no value) for a group under 5: say so instead of "no result".
+        small = nothing and any(k in sql.lower() for k in ("birth_date", "v_my_team_salary", "v_age_by_"))
+        text = words["small_group"] if small else \
             phrasing.build(outcome, sentence, question, answer_lang, style)
         return finish(text, "ok" if outcome.rows else "empty",
                       sql=execution.display_sql(sql, user), sql_result={"columns": outcome.columns, "rows": outcome.rows})

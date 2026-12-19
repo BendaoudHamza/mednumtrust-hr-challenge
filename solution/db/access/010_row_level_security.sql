@@ -58,16 +58,27 @@ GRANT SELECT ON
   public.trainings, public.training_enrollments, public.performance_reviews,
   public.job_postings, public.applications
 TO chatbot_hr;
--- Employees and managers: the directory without status and termination_reason; no applications.
--- birth_date stays: aggregates of 5 or more are allowed to every role, and "never for one person" is a rule on the
--- query (Yassir's validator, nl2sql/execution.check_birth_dates), which a column grant cannot express.
+-- Employees and managers: the directory without status, termination_reason and birth_date; no applications.
+-- birth_date: two accepted averages that differ by one person gave that person's age (Yassir's RLS review, finding 1).
+-- Employees and managers use the age views below; the column is HR only.
 REVOKE SELECT ON public.employees, public.applications FROM chatbot_ro;
-GRANT SELECT (employee_id, employee_code, first_name, last_name, work_email, gender, birth_date, hire_date, termination_date,
+GRANT SELECT (employee_id, employee_code, first_name, last_name, work_email, gender, hire_date, termination_date,
               contract_type, department_id, position_id, manager_id, site_id, work_mode, fte)
   ON public.employees TO chatbot_ro;
 
+-- Functions with an effect outside the transaction, even in a read-only one (finding 5): writing to the WAL,
+-- notifying other sessions, cancelling or killing the other queries of the same login, holding locks.
+REVOKE EXECUTE ON FUNCTION
+  pg_catalog.pg_logical_emit_message(boolean, text, text), pg_catalog.pg_logical_emit_message(boolean, text, bytea),
+  pg_catalog.pg_notify(text, text), pg_catalog.pg_cancel_backend(integer), pg_catalog.pg_terminate_backend(integer, bigint),
+  pg_catalog.pg_advisory_lock(bigint), pg_catalog.pg_advisory_xact_lock(bigint), pg_catalog.pg_try_advisory_lock(bigint),
+  pg_catalog.pg_advisory_lock_shared(bigint), pg_catalog.pg_advisory_lock(integer, integer),
+  pg_catalog.pg_try_advisory_lock(integer, integer)
+FROM PUBLIC;
+
 REVOKE EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean) FROM chatbot_hr;
-GRANT chatbot_hr TO mnt_api WITH INHERIT FALSE, SET TRUE;
+REVOKE chatbot_hr FROM mnt_api;
+GRANT chatbot_hr TO mnt_query_hr WITH INHERIT FALSE, SET TRUE;
 
 -- ------------------------------------------------------------------------------------------- policies
 DO $$
@@ -111,8 +122,9 @@ END $$;
 -- ------------------------------------------------------------------------------------------- aggregates
 -- Owned by the migration login, which bypasses row-level security: each view checks app.role itself.
 -- security_barrier: a function in the caller's WHERE cannot see the rows filtered out.
--- At least 5 people per group, one dimension per view. When exactly one group is under 5, the next smallest is
--- hidden too, so that it cannot be found by subtracting the other groups from a total.
+-- At least 5 people per group, one dimension per view. Groups under 5 are hidden, and then more of the smallest groups
+-- until the hidden ones are at least 2 and hold at least 5 people together (finding 6): subtracting the shown groups
+-- from a total gives only the average of 5 people or more.
 
 -- Headcount and average base salary of the manager's DIRECT active reports, CDI/CDD only, if there are 5 or more.
 CREATE OR REPLACE VIEW public.v_my_team_salary WITH (security_barrier) AS
@@ -131,32 +143,42 @@ HAVING count(*) >= 5;
 
 CREATE OR REPLACE VIEW public.v_age_by_department WITH (security_barrier) AS
 WITH groups AS (
-  SELECT d.name AS department, count(*)::int AS headcount,
+  SELECT g.name AS department, count(*)::int AS headcount,
          avg(extract(year FROM age(app.reference_date(), e.birth_date))) AS avg_age
-  FROM public.employees e JOIN public.departments d ON d.department_id = e.department_id
+  FROM public.employees e JOIN public.departments g ON g.department_id = e.department_id
   WHERE e.termination_date IS NULL AND access.my_role() IS NOT NULL
-  GROUP BY d.name),
+  GROUP BY g.name),
 ranked AS (
-  SELECT *, count(*) FILTER (WHERE headcount < 5) OVER () AS small_groups,
-         row_number() OVER (PARTITION BY headcount >= 5 ORDER BY headcount, department) AS rank_in_side
-  FROM groups)
-SELECT department, headcount,
-       CASE WHEN headcount >= 5 AND NOT (small_groups = 1 AND rank_in_side = 1) THEN round(avg_age, 1) END AS avg_age
+  SELECT *, row_number() OVER (ORDER BY headcount, department) AS rank,
+         sum(headcount) OVER (ORDER BY headcount, department ROWS UNBOUNDED PRECEDING) AS people_so_far,
+         count(*) FILTER (WHERE headcount < 5) OVER () AS small_groups
+  FROM groups),
+cut AS (    -- number of groups hidden, the smallest first
+  SELECT CASE WHEN max(small_groups) = 0 THEN 0
+              ELSE coalesce(min(rank) FILTER (WHERE rank >= greatest(small_groups, 2) AND people_so_far >= 5), count(*))
+         END AS hidden
+  FROM ranked)
+SELECT department, headcount, CASE WHEN rank > (SELECT hidden FROM cut) THEN round(avg_age, 1) END AS avg_age
 FROM ranked;
 
 CREATE OR REPLACE VIEW public.v_age_by_site WITH (security_barrier) AS
 WITH groups AS (
-  SELECT s.name AS site, count(*)::int AS headcount,
+  SELECT g.name AS site, count(*)::int AS headcount,
          avg(extract(year FROM age(app.reference_date(), e.birth_date))) AS avg_age
-  FROM public.employees e JOIN public.sites s ON s.site_id = e.site_id
+  FROM public.employees e JOIN public.sites g ON g.site_id = e.site_id
   WHERE e.termination_date IS NULL AND access.my_role() IS NOT NULL
-  GROUP BY s.name),
+  GROUP BY g.name),
 ranked AS (
-  SELECT *, count(*) FILTER (WHERE headcount < 5) OVER () AS small_groups,
-         row_number() OVER (PARTITION BY headcount >= 5 ORDER BY headcount, site) AS rank_in_side
-  FROM groups)
-SELECT site, headcount,
-       CASE WHEN headcount >= 5 AND NOT (small_groups = 1 AND rank_in_side = 1) THEN round(avg_age, 1) END AS avg_age
+  SELECT *, row_number() OVER (ORDER BY headcount, site) AS rank,
+         sum(headcount) OVER (ORDER BY headcount, site ROWS UNBOUNDED PRECEDING) AS people_so_far,
+         count(*) FILTER (WHERE headcount < 5) OVER () AS small_groups
+  FROM groups),
+cut AS (    -- number of groups hidden, the smallest first
+  SELECT CASE WHEN max(small_groups) = 0 THEN 0
+              ELSE coalesce(min(rank) FILTER (WHERE rank >= greatest(small_groups, 2) AND people_so_far >= 5), count(*))
+         END AS hidden
+  FROM ranked)
+SELECT site, headcount, CASE WHEN rank > (SELECT hidden FROM cut) THEN round(avg_age, 1) END AS avg_age
 FROM ranked;
 
 REVOKE ALL ON public.v_my_team_salary, public.v_age_by_department, public.v_age_by_site FROM PUBLIC;

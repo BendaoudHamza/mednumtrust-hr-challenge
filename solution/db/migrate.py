@@ -18,6 +18,7 @@ from pathlib import Path
 import psycopg
 from psycopg import sql
 
+from core import secrets
 from core.config import REFERENCE_DATE
 
 HERE = Path(__file__).resolve().parent
@@ -33,8 +34,22 @@ RLS_TABLES = PERSONAL + ("sites", "departments", "job_positions", "salary_grid",
                          "job_postings", "employees", "applications")
 # Run the generated SQL: chatbot_ro for employees and managers, chatbot_hr for hr_admin.
 CHATBOT_ROLES = ("chatbot_ro", "chatbot_hr")
-# Not for chatbot_ro (spec: hr_admin only).
-HR_ONLY = {("employees", "status"), ("employees", "termination_reason")}
+# Not for chatbot_ro (spec: hr_admin only; birth_date since Yassir's RLS review, finding 1: employees and managers
+# use the age views).
+HR_ONLY = {("employees", "status"), ("employees", "termination_reason"), ("employees", "birth_date")}
+# The only login that may take each chatbot role (core/database.py).
+QUERY_LOGINS = {"chatbot_ro": "mnt_query_staff", "chatbot_hr": "mnt_query_hr"}
+# Views the chatbot roles may read, and SECURITY DEFINER functions they may call (db/access/). Anything else: no start.
+VIEWS = {"v_my_team_salary", "v_age_by_department", "v_age_by_site"}
+DEFINERS = {"access.my_reports", "public.is_in_my_reports"}
+# Functions with an effect outside the transaction, even in a read-only one: revoked in db/access/ (finding 5).
+SIDE_EFFECTS = ("pg_catalog.pg_logical_emit_message(boolean, text, text)",
+                "pg_catalog.pg_logical_emit_message(boolean, text, bytea)",
+                "pg_catalog.pg_notify(text, text)", "pg_catalog.pg_cancel_backend(integer)",
+                "pg_catalog.pg_terminate_backend(integer, bigint)", "pg_catalog.pg_advisory_lock(bigint)",
+                "pg_catalog.pg_advisory_xact_lock(bigint)", "pg_catalog.pg_try_advisory_lock(bigint)",
+                "pg_catalog.pg_advisory_lock_shared(bigint)", "pg_catalog.pg_advisory_lock(integer, integer)",
+                "pg_catalog.pg_try_advisory_lock(integer, integer)")
 
 
 def ensure_role(cur, name, password, settings=()):
@@ -48,10 +63,10 @@ def ensure_role(cur, name, password, settings=()):
 
 
 def ensure_group(cur, name):
-    """A role nobody logs in as: the API takes it with SET LOCAL ROLE."""
+    """A role nobody logs in as (finding 3): its query login takes it with SET LOCAL ROLE."""
     cur.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (name,))
     verb = "ALTER" if cur.fetchone() else "CREATE"
-    cur.execute(sql.SQL(verb + " ROLE {} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOINHERIT")
+    cur.execute(sql.SQL(verb + " ROLE {} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOINHERIT PASSWORD NULL")
                 .format(sql.Identifier(name)))
 
 
@@ -77,15 +92,57 @@ def check_closed(cur):
                     (role,))
         if cur.fetchone()[0]:
             open_tables.append(f"{role} can change its identity with set_config")
-        # Only the API login may take a chatbot role, and only by SET LOCAL ROLE (no inheritance).
+        # Only its own query login may take a chatbot role, and only by SET LOCAL ROLE (no inheritance).
         cur.execute("""SELECT r.rolname, m.inherit_option FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.member
                        WHERE m.roleid = %s::regrole""", (role,))
-        for member, inherits in cur.fetchall():
-            if member != "mnt_api" or inherits:
+        members = cur.fetchall()
+        for member, inherits in members:
+            if member != QUERY_LOGINS[role] or inherits:
                 open_tables.append(f"{member} can become {role}" + (" by inheritance" if inherits else ""))
-        cur.execute("SELECT rolsuper OR rolbypassrls OR rolcreaterole FROM pg_roles WHERE rolname = %s", (role,))
+        if not members:
+            open_tables.append(f"nobody can take {role}")
+        cur.execute("SELECT rolsuper OR rolbypassrls OR rolcreaterole OR rolcanlogin FROM pg_roles WHERE rolname = %s", (role,))
         if cur.fetchone()[0]:
-            open_tables.append(f"{role} is a superuser, bypasses row-level security or creates roles")
+            open_tables.append(f"{role} can log in, is a superuser, bypasses row-level security or creates roles")
+        # Views and SECURITY DEFINER functions: allowlists (finding 4).
+        cur.execute("""SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                       WHERE c.relkind IN ('v', 'm') AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+                         AND has_table_privilege(%s, c.oid, 'SELECT')""", (role,))
+        open_tables += [f"{role} can read the view {r[0]}" for r in cur.fetchall() if r[0] not in VIEWS]
+        cur.execute("""SELECT n.nspname || '.' || p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                       WHERE p.prosecdef AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+                         AND has_function_privilege(%s, p.oid, 'EXECUTE')""", (role,))
+        open_tables += [f"{role} can call the SECURITY DEFINER function {r[0]}" for r in cur.fetchall() if r[0] not in DEFINERS]
+        for function in SIDE_EFFECTS:
+            cur.execute("SELECT has_function_privilege(%s, %s, 'EXECUTE')", (role, function))
+            if cur.fetchone()[0]:
+                open_tables.append(f"{role} can call {function}")
+    # No view or function outside the allowlists reaches the restricted tables, whoever may use it.
+    cur.execute("""SELECT DISTINCT v.relname FROM pg_depend d JOIN pg_rewrite w ON w.oid = d.objid
+                   JOIN pg_class v ON v.oid = w.ev_class JOIN pg_class t ON t.oid = d.refobjid
+                   WHERE t.relnamespace = 'public'::regnamespace AND t.relname = ANY(%s) AND v.oid <> t.oid""",
+                (list(RESTRICTED),))
+    open_tables += [f"the view {r[0]} reads a restricted table" for r in cur.fetchall()]
+    cur.execute("""SELECT n.nspname || '.' || p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                   WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
+                     AND (p.prosrc ~* 'employee_private' OR p.prosrc ~* 'app_config')""")
+    open_tables += [f"the function {r[0]} reads a restricted table" for r in cur.fetchall()]
+    # The query logins: no table of their own, and each reaches its own chatbot role only.
+    for login, own in ((v, k) for k, v in QUERY_LOGINS.items()):
+        other = "chatbot_hr" if own == "chatbot_ro" else "chatbot_ro"
+        cur.execute("SELECT pg_has_role(%s, %s, 'SET'), pg_has_role(%s, %s, 'SET')", (login, own, login, other))
+        mine, theirs = cur.fetchone()
+        if not mine or theirs:
+            open_tables.append(f"{login} must take {own} and only it")
+        cur.execute("""SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                       WHERE n.nspname IN ('public', 'app') AND c.relkind IN ('r', 'v', 'm', 'p')
+                         AND has_any_column_privilege(%s, c.oid, 'SELECT')""", (login,))
+        if cur.fetchone()[0]:
+            open_tables.append(f"{login} reads tables by itself")
+    for role in QUERY_LOGINS:
+        cur.execute("SELECT pg_has_role('mnt_api', %s, 'SET')", (role,))
+        if cur.fetchone()[0]:
+            open_tables.append(f"mnt_api can take {role}")
     cur.execute("""SELECT tablename FROM pg_policies WHERE schemaname = 'public' AND policyname = 'tmp_self_only'""")
     open_tables += [f"temporary policy still on {r[0]}" for r in cur.fetchall()]
     for table, column in sorted(HR_ONLY) + [("applications", "application_id")]:
@@ -125,19 +182,21 @@ def check_guard_loader(cur):
 
 
 def main():
-    url = os.environ["ADMIN_DATABASE_URL"]
+    url = secrets.url("postgres")
     subprocess.run([sys.executable, str(LOADER), "--url", url], check=True)
 
     with psycopg.connect(url) as con, con.cursor() as cur:
         cur.execute("CREATE EXTENSION IF NOT EXISTS vector")
-        ensure_role(cur, "mnt_api", os.environ["API_DB_PASSWORD"])
-        # Will run the generated SQL: read-only and time-limited whatever the query says.
-        ensure_role(cur, "chatbot_ro", os.environ["CHATBOT_RO_PASSWORD"],
-                    [("default_transaction_read_only", "on"), ("statement_timeout", "5s")])
-        # Reads the restricted values once at API startup, for the output guard only (api/sensitive.py).
-        ensure_role(cur, "mnt_guard_loader", os.environ["GUARD_LOADER_PASSWORD"],
-                    [("default_transaction_read_only", "on"), ("statement_timeout", "10s")])
+        ensure_role(cur, "mnt_api", secrets.password("api"))
+        # Hold the rights of the generated SQL; nobody logs in as them.
+        ensure_group(cur, "chatbot_ro")
         ensure_group(cur, "chatbot_hr")
+        # Run the generated SQL, one login per chatbot role: read-only and time-limited whatever the query says.
+        for login, name in (("mnt_query_staff", "query_staff"), ("mnt_query_hr", "query_hr")):
+            ensure_role(cur, login, secrets.password(name), [("default_transaction_read_only", "on"), ("statement_timeout", "5s")])
+        # Reads the restricted values once at API startup, for the output guard only (api/sensitive.py).
+        ensure_role(cur, "mnt_guard_loader", secrets.password("guard_loader"),
+                    [("default_transaction_read_only", "on"), ("statement_timeout", "10s")])
 
         cur.execute("CREATE SCHEMA IF NOT EXISTS app")
         cur.execute(sql.SQL("CREATE OR REPLACE FUNCTION app.reference_date() RETURNS date "

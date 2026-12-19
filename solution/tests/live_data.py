@@ -4,10 +4,10 @@ from contextlib import contextmanager
 
 import psycopg
 
-from core import database
+from core import secrets
 
-ADMIN = os.getenv("ADMIN_DATABASE_URL", "postgresql://postgres:postgres@127.0.0.1:5433/mednumtrust")
-API = os.getenv("API_DATABASE_URL", database.DEFAULT_URL)
+# No default: host, port and password come from the environment (core/secrets.py). Unset: the database tests skip.
+ADMIN = os.getenv("ADMIN_DATABASE_URL", "")
 # Written by the running application. Built tables (kb_*, doc_chunks) are rebuilt by their own commands, never by a test.
 LIVE = ("app.interactions", "app.feedback", "app.knowledge_items", "app.user_preferences", "app.doc_chunks")
 
@@ -15,8 +15,9 @@ LIVE = ("app.interactions", "app.feedback", "app.knowledge_items", "app.user_pre
 def fingerprint():
     """{table: (rows, md5 of all rows)} for the live tables that exist, or None without a database."""
     try:
+        assert ADMIN
         con = psycopg.connect(ADMIN, connect_timeout=3)
-    except psycopg.OperationalError:
+    except (AssertionError, psycopg.OperationalError):
         return None
     with con:
         out = {}
@@ -34,13 +35,13 @@ class RolledBack:
     The connection is opened on first use, so tests without a database pay nothing.
     """
 
-    def __init__(self, url=API):
+    def __init__(self, url=None):
         self.con, self.url = None, url
 
     @contextmanager
     def connection(self, timeout=None):
         if self.con is None:
-            self.con = psycopg.connect(self.url, connect_timeout=3)     # the API role by default: same rights as in production
+            self.con = psycopg.connect(self.url or secrets.url("api"), connect_timeout=3)     # the API role by default: same rights as in production
         self.con.execute("SAVEPOINT block")         # the first statement also opens the transaction of the test
         try:
             yield self.con

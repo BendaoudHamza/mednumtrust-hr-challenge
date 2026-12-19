@@ -1,0 +1,83 @@
+{
+  "v_my_team_salary": {
+    "summary": "Salary statistics of the team of the manager who asks: one row, only if the team has 5 people or more.",
+    "purpose": "Headcount and average base salary of the active CDI/CDD direct reports of the person asking. For managers (and HR); employees cannot use it. No row when the team has fewer than 5 people.",
+    "columns": [
+      {
+        "name": "headcount",
+        "type": "INTEGER",
+        "meaning": "number of active CDI/CDD direct reports with a current salary"
+      },
+      {
+        "name": "avg_base_salary",
+        "type": "INTEGER",
+        "meaning": "average current annual gross base salary of those reports, rounded to the euro"
+      }
+    ],
+    "entities": [
+      "team average salary",
+      "salary of my team",
+      "team salary statistics"
+    ],
+    "strong_entities": [
+      "team average salary"
+    ]
+  },
+  "v_age_by_department": {
+    "summary": "Average age of active employees per department; the age is hidden for groups too small to be anonymous.",
+    "purpose": "Headcount and average age (years, one decimal) of the active employees of each department. avg_age is NULL for hidden groups (under 5 people). Use it for any age question by department, instead of birth_date.",
+    "columns": [
+      {
+        "name": "department",
+        "type": "TEXT",
+        "meaning": "department name (departments.name)"
+      },
+      {
+        "name": "headcount",
+        "type": "INTEGER",
+        "meaning": "active employees in the department"
+      },
+      {
+        "name": "avg_age",
+        "type": "NUMERIC",
+        "meaning": "average age in years, NULL when the group is hidden"
+      }
+    ],
+    "entities": [
+      "average age by department",
+      "age of employees",
+      "age pyramid"
+    ],
+    "strong_entities": [
+      "average age by department"
+    ]
+  },
+  "v_age_by_site": {
+    "summary": "Average age of active employees per site; the age is hidden for groups too small to be anonymous.",
+    "purpose": "Headcount and average age (years, one decimal) of the active employees of each site. avg_age is NULL for hidden groups (under 5 people). Use it for any age question by site or city, instead of birth_date.",
+    "columns": [
+      {
+        "name": "site",
+        "type": "TEXT",
+        "meaning": "site name, e.g. 'Agence Lyon' (sites.name): filter a city with site LIKE '%Lyon%'"
+      },
+      {
+        "name": "headcount",
+        "type": "INTEGER",
+        "meaning": "active employees on the site"
+      },
+      {
+        "name": "avg_age",
+        "type": "NUMERIC",
+        "meaning": "average age in years, NULL when the group is hidden"
+      }
+    ],
+    "entities": [
+      "average age by site",
+      "age of employees per city"
+    ],
+    "strong_entities": [
+      "average age by site"
+    ]
+  }
+}

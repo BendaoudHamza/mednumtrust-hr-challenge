@@ -1,13 +1,12 @@
 """Fills the knowledge base at startup. Idempotent: does nothing when the sources and the model are unchanged."""
 import hashlib
 import json
-import os
 from pathlib import Path
 
 import psycopg
 from psycopg.types.json import Jsonb
 
-from core import ollama
+from core import ollama, secrets
 from core.config import EMBEDDING_MODEL
 from nl2sql import source
 from nl2sql.text import main_clause, normalize
@@ -47,7 +46,7 @@ def vector(values):
 def main():
     docs, examples, domain, rules = source.table_documents(), source.examples(), source.domain(), source.business_rules()
     thresholds = json.loads((source.OURS / "thresholds.json").read_text(encoding="utf-8"))
-    with psycopg.connect(os.environ["ADMIN_DATABASE_URL"]) as con:
+    with psycopg.connect(secrets.url("postgres")) as con:
         for name in CATEGORIES:
             table, column = name.split(".")
             values = [r[0] for r in con.execute(f"SELECT DISTINCT {column} FROM {table} WHERE {column} IS NOT NULL ORDER BY 1")]

@@ -14,11 +14,12 @@ from memory import prefs, session  # noqa: E402
 from memory.session import Turn  # noqa: E402
 
 HERE = Path(__file__).parent
-ADMIN = os.getenv("ADMIN_DATABASE_URL", "postgresql://postgres:postgres@127.0.0.1:5433/mednumtrust")
+ADMIN = os.getenv("ADMIN_DATABASE_URL", "")     # no default: unset, the database tests skip
 ALICE, BOB = 900001, 900002     # no such employee: nobody's real preferences are touched
 try:
+    assert ADMIN
     psycopg.connect(ADMIN, connect_timeout=3).close()
-except psycopg.OperationalError:
+except (AssertionError, psycopg.OperationalError):
     pytest.skip("no database", allow_module_level=True)
 
 

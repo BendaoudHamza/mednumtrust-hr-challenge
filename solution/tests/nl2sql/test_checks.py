@@ -91,7 +91,8 @@ def test_text_helpers():
 
 def test_the_knowledge_base_hides_the_restricted_tables():
     docs = source.table_documents()
-    assert len(docs) == 14 and "employee_private" not in str(docs) and "app_config" not in str(docs)
+    assert len([d for d in docs if not d.startswith("v_")]) == 14 and len(docs) == 17
+    assert "employee_private" not in str(docs) and "app_config" not in str(docs)
 
 
 def test_routing_rule():

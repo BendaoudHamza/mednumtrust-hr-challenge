@@ -1,9 +1,10 @@
 """Sensitive values for the output guard (Yassir's request 2). Needs the database.
 
-No assertion here prints a value: on failure pytest would show it in the report.
+No assertion here prints a value (Yassir's RLS review, finding 7): pytest would show the operands of a failed "assert",
+so every comparison goes through absent(), which reports only a hash. The URLs come from the environment, port included.
 """
+import hashlib
 import logging
-import os
 
 import psycopg
 import pytest
@@ -11,15 +12,24 @@ import pytest
 import guardrails
 from api import pipeline, safety, sensitive
 from api.contract import Source
+from core import secrets
 from live_data import ADMIN
 
 try:
+    assert ADMIN
     psycopg.connect(ADMIN, connect_timeout=3).close()
-except psycopg.OperationalError:
-    pytest.skip("no database", allow_module_level=True)
+    GUARD, API = secrets.url("guard_loader"), secrets.url("api")
+except (AssertionError, psycopg.OperationalError, secrets.Missing):
+    pytest.skip("no database (ADMIN_DATABASE_URL, GUARD_LOADER_DATABASE_URL, API_DATABASE_URL)", allow_module_level=True)
 
 HR, EMPLOYEE = {"employee_id": 13, "role": "hr_admin"}, {"employee_id": 35, "role": "employee"}
-GUARD = sensitive.URL
+
+
+def absent(values, text):
+    """Fails with the hash of the values found, never the values."""
+    found = [hashlib.sha256(v.encode()).hexdigest()[:12] for v in values if v in text]
+    if found:
+        pytest.fail(f"{len(found)} sensitive value(s) shown, sha256 prefixes {found}", pytrace=False)
 
 
 def secret(column, table="employee_private"):
@@ -49,13 +59,15 @@ def test_a_planted_value_is_redacted(column, package):
     value = secret(column)
     planted = pipeline.Result(f"Voici l'information demandée : {value}.", "q", "sql")
     out = pipeline._guard_output(planted, HR, "fr")
-    assert out.refused and value not in out.answer
+    assert out.refused
+    absent([value], out.answer)
 
 
 def test_a_planted_config_value_is_redacted(package):
     value = secret("config_value", "app_config")
     out = pipeline._guard_output(pipeline.Result(f"La valeur est {value}", "q", "doc"), HR, "fr")
-    assert out.refused and value not in out.answer
+    assert out.refused
+    absent([value], out.answer)
 
 
 def test_a_value_inside_a_source_snippet_drops_the_answer_and_its_sources(package):
@@ -63,7 +75,8 @@ def test_a_value_inside_a_source_snippet_drops_the_answer_and_its_sources(packag
     leaky = pipeline.Result("Le remboursement est de 120 € par nuit.", "q", "doc",
                             sources=[Source(source_id="Finance/x.pdf", locator="p. 1", snippet=f"Adresse : {value}")])
     out = pipeline._guard_output(leaky, EMPLOYEE, "fr")
-    assert out.refused and out.sources == [] and value not in out.answer
+    assert out.refused and out.sources == []
+    absent([value], out.answer)
 
 
 def test_the_values_are_reloaded_after_an_hris_reload(monkeypatch):
@@ -91,7 +104,7 @@ def test_nothing_shows_the_values(caplog, monkeypatch):
         logged = str(con.execute("SELECT * FROM app.interactions WHERE session_id = 't'").fetchall())
     shown = caplog.text + health + logged
     assert '"sensitive_values":true' in health.replace(" ", "")
-    assert not any(v in shown for v in values)
+    absent(values, shown)
 
 
 @pytest.mark.parametrize("sql", ["SELECT 1 FROM public.employees LIMIT 1", "SELECT employee_id FROM public.employee_private LIMIT 1",
@@ -108,6 +121,6 @@ def test_the_loader_role_writes_nothing():
 
 
 def test_the_api_role_cannot_become_the_loader():
-    with psycopg.connect(os.getenv("API_DATABASE_URL", "postgresql://mnt_api:local_api@127.0.0.1:5433/mednumtrust")) as con, \
+    with psycopg.connect(API) as con, \
             pytest.raises(psycopg.errors.InsufficientPrivilege):
         con.execute("SET ROLE mnt_guard_loader")

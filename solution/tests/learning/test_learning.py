@@ -21,11 +21,12 @@ from learning.extract import extract, key  # noqa: E402
 from learning.screen import screen  # noqa: E402
 
 HERE = Path(__file__).parent
-ADMIN = os.getenv("ADMIN_DATABASE_URL", "postgresql://postgres:postgres@127.0.0.1:5433/mednumtrust")
+ADMIN = os.getenv("ADMIN_DATABASE_URL", "")     # no default: unset, the database tests skip
 HR, OTHER_HR = {"employee_id": 13, "role": "hr_admin"}, {"employee_id": 11, "role": "hr_admin"}
 EMPLOYEE, COLLEAGUE = {"employee_id": 35, "role": "employee"}, {"employee_id": 43, "role": "employee"}
 USERS = {"hr_admin": HR, "employee": EMPLOYEE, "manager": {"employee_id": 25, "role": "manager"}}
 try:
+    assert ADMIN
     psycopg.connect(ADMIN, connect_timeout=3).close()
     ollama.embed(["test"])
 except Exception:

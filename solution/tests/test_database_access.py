@@ -50,9 +50,9 @@ def test_the_identity_and_role_are_set_and_do_not_survive():
         row = con.execute("SELECT current_user, current_setting('app.employee_id'), current_setting('app.role'), "
                           "current_setting('statement_timeout'), current_setting('transaction_read_only')").fetchone()
         assert row == ("chatbot_ro", "35", "employee", "3s", "on")
-    with pool("query").connection() as con:
+    with pool("query_staff").connection() as con:
         assert con.execute("SELECT current_user, coalesce(current_setting('app.employee_id', true), '')").fetchone() \
-            == ("mnt_api", "")
+            == ("mnt_query_staff", "")
 
 
 def test_the_api_role_reads_no_hr_table_by_itself():
@@ -69,6 +69,6 @@ def test_restricted_tables(table):
 @pytest.mark.parametrize("table", PERSONAL)
 def test_row_level_security(table):
     assert {r[0] for r in fetch(f"SELECT DISTINCT employee_id FROM {table}")} <= {35}
-    with pool("query").connection() as con, con.transaction(force_rollback=True):
+    with pool("query_staff").connection() as con, con.transaction(force_rollback=True):
         con.execute("SET LOCAL ROLE chatbot_ro")        # no identity: nothing
         assert con.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,)

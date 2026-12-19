@@ -1,5 +1,6 @@
 # MNT-RH Assistant. From this folder:  docker compose up
-# No .env is needed: every value has a local default. To override: cp ../.env.example .env
+# No .env is needed. Passwords: none is written here; the "secrets" service generates them once (or takes them from
+# .env) into two volumes. To override a value: cp ../.env.example .env
 # No NVIDIA GPU? docker compose -f docker-compose.yml -f docker-compose.cpu.yml up
 name: mnt-rh
 
@@ -10,15 +11,37 @@ x-api-image: &api-image
     dockerfile: api/Dockerfile
 
 services:
+  # One-shot, first of all: one password file per login (core/secrets.py). Kept from one start to the next.
+  # "docker compose down -v" removes them together with the database, which was initialised with them.
+  secrets:
+    <<: *api-image
+    command: ["python", "-m", "core.secrets"]
+    user: root          # writes into the two volumes; the files are then read-only for everybody
+    environment:
+      SECRETS_DIR: /run/mnt-secrets
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      API_DB_PASSWORD: ${API_DB_PASSWORD:-}
+      GUARD_LOADER_PASSWORD: ${GUARD_LOADER_PASSWORD:-}
+      QUERY_STAFF_PASSWORD: ${QUERY_STAFF_PASSWORD:-}
+      QUERY_HR_PASSWORD: ${QUERY_HR_PASSWORD:-}
+    volumes:
+      - secrets_admin:/run/mnt-secrets/admin
+      - secrets_app:/run/mnt-secrets/app
+    restart: "no"
+
   db:
     image: pgvector/pgvector:pg16
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_PASSWORD_FILE: /run/mnt-secrets/admin/postgres
       POSTGRES_DB: mednumtrust
     # Loopback only: the database is never reachable from the network.
     ports: ["127.0.0.1:${DB_PORT:-5433}:5432"]
-    volumes: ["pgdata:/var/lib/postgresql/data"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - secrets_admin:/run/mnt-secrets/admin:ro
+    depends_on:
+      secrets: { condition: service_completed_successfully }
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d mednumtrust"]
       interval: 3s
@@ -32,11 +55,10 @@ services:
     <<: *api-image
     command: ["python", "-m", "db.migrate"]
     environment:
-      ADMIN_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/mednumtrust
-      API_DB_PASSWORD: ${API_DB_PASSWORD:-local_api}
-      CHATBOT_RO_PASSWORD: ${CHATBOT_RO_PASSWORD:-local_ro}
-      GUARD_LOADER_PASSWORD: ${GUARD_LOADER_PASSWORD:-local_guard}
+      SECRETS_DIR: /run/mnt-secrets      # admin: to connect; app: to set the passwords of the API's logins
     volumes:
+      - secrets_admin:/run/mnt-secrets/admin:ro
+      - secrets_app:/run/mnt-secrets/app:ro
       - ../scripts/load_postgres.py:/repo/scripts/load_postgres.py:ro
       - ../data/hris:/repo/data/hris:ro
     depends_on:
@@ -87,9 +109,10 @@ services:
     command: ["python", "-m", "nl2sql.build_kb"]
     environment:
       <<: *model-env
-      ADMIN_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/mednumtrust
+      SECRETS_DIR: /run/mnt-secrets
       DATA_DIR: /repo/data
     volumes:
+      - secrets_admin:/run/mnt-secrets/admin:ro
       - ../data/nl2sql_seed:/repo/data/nl2sql_seed:ro
       - ../data/hris/schema.sql:/repo/data/hris/schema.sql:ro
     depends_on:
@@ -104,10 +127,11 @@ services:
     command: ["python", "-m", "rag.load"]
     environment:
       <<: *model-env
-      ADMIN_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/mednumtrust
+      SECRETS_DIR: /run/mnt-secrets
       DATA_DIR: /repo/data
       INGESTION_OUT_DIR: /srv/ingestion/out
     volumes:
+      - secrets_admin:/run/mnt-secrets/admin:ro
       - ../data/sharepoint:/repo/data/sharepoint:ro      # every source_id must be one of these files
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -118,9 +142,9 @@ services:
     <<: *api-image
     environment:
       <<: *model-env
-      API_DATABASE_URL: postgresql://mnt_api:${API_DB_PASSWORD:-local_api}@db:5432/mednumtrust
-      # Read once at startup, kept in memory for the output guard only (api/sensitive.py).
-      GUARD_LOADER_DATABASE_URL: postgresql://mnt_guard_loader:${GUARD_LOADER_PASSWORD:-local_guard}@db:5432/mednumtrust
+      # Logins mnt_api (logs, feedback), mnt_query_staff and mnt_query_hr (generated SQL, one pool each), and
+      # mnt_guard_loader (read once at startup for the output guard, api/sensitive.py). Not the admin password.
+      SECRETS_DIR: /run/mnt-secrets
       # true: without the guardrails package, every request is refused. false is for development only.
       GUARDRAILS_REQUIRED: ${GUARDRAILS_REQUIRED:-true}
       GUARDRAILS_IMPL: ${GUARDRAILS_IMPL:-package}      # "fallback" counts only when the line above is false
@@ -128,7 +152,9 @@ services:
       # Documents: section chunks, no cross-encoder (rag/benchmark.py, docs/journal/core.md step 4b).
       RAG_STRATEGY: ${RAG_STRATEGY:-section}
       RAG_RERANK: ${RAG_RERANK:-0}
-    volumes: ["hf:/models/hf:ro"]
+    volumes:
+      - hf:/models/hf:ro
+      - secrets_app:/run/mnt-secrets/app:ro
     ports: ["${API_PORT:-8000}:8000"]
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -143,6 +169,8 @@ services:
     restart: unless-stopped
 
 volumes:
+  secrets_admin:
+  secrets_app:
   pgdata:
   ollama:
   hf:

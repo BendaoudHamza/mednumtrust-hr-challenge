@@ -76,4 +76,10 @@ def table_documents():
             "strong_entities": entities.get(name, {}).get("strong_entities", []),
         }
     assert len(docs) == 14, f"expected 14 tables, found {len(docs)}"
+    # The aggregate views of db/access (at least 5 people per group), described by us: the dictionary predates them.
+    for name, view in json.loads((OURS / "views.json").read_text(encoding="utf-8")).items():
+        columns = [{"pk": False, "ref": None, **c} for c in view["columns"]]
+        docs[name] = {"name": name, "summary": view["summary"], "purpose": view["purpose"], "keys": [], "joins": [],
+                      "connected_tables": [], "columns": columns, "rules": [], "entities": view["entities"],
+                      "strong_entities": view["strong_entities"]}
     return docs

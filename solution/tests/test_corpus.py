@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from core import corpus  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
-ADMIN = os.getenv("ADMIN_DATABASE_URL", "postgresql://postgres:postgres@127.0.0.1:5433/mednumtrust")
+ADMIN = os.getenv("ADMIN_DATABASE_URL", "")     # no default: unset, the database tests skip
 PATH_COLUMNS = ("source_id", "source_path", "source", "path", "file_path", "file")
 
 
@@ -39,8 +39,9 @@ def test_every_indexed_source_is_in_the_corpus():
     not matter, what it points to does.
     """
     try:
+        assert ADMIN
         con = psycopg.connect(ADMIN, connect_timeout=3)
-    except psycopg.OperationalError:
+    except (AssertionError, psycopg.OperationalError):
         pytest.skip("no database")
     with con:
         # Tables with vectors, and any table that names a source document (doc_tables has no vector).

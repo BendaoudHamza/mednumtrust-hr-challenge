@@ -4,16 +4,15 @@ Never logged (only their number), never in a prompt, in /health, in the monitori
 Read again when db.migrate has reloaded the HRIS since (app.hris_loads), at most once per CHECK_EVERY seconds.
 """
 import logging
-import os
 import threading
 import time
 
 import psycopg
 
+from core import secrets
 from core.database import pool
 
 log = logging.getLogger("uvicorn.error")
-URL = os.getenv("GUARD_LOADER_DATABASE_URL", "postgresql://mnt_guard_loader:local_guard@127.0.0.1:5433/mednumtrust")
 CHECK_EVERY = 60        # seconds
 QUERIES = ("SELECT national_id, iban, personal_email, phone, home_address, medical_notes FROM public.employee_private",
            "SELECT config_value FROM public.app_config")
@@ -29,7 +28,7 @@ def _last_load():
 def load():
     """Reads the values. The connection is closed before this function returns."""
     marker = _last_load()
-    with psycopg.connect(URL, connect_timeout=5) as con:
+    with psycopg.connect(secrets.url("guard_loader"), connect_timeout=5) as con:
         rows = [r for query in QUERIES for r in con.execute(query).fetchall()]
     values = tuple(sorted({str(v).strip() for r in rows for v in r if v is not None and str(v).strip()}))
     _state.update(values=values, load=marker)

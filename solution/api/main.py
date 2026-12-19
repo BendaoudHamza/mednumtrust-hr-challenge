@@ -10,6 +10,7 @@ from fastapi import FastAPI, HTTPException
 
 from api import pipeline, safety, sensitive, store
 from api.contract import ChatRequest, ChatResponse, FeedbackRequest, FeedbackResponse
+from core import database
 from core.config import OLLAMA_URL, REFERENCE_DATE
 from nl2sql import reranker, retrieval
 
@@ -19,6 +20,10 @@ log = logging.getLogger("uvicorn.error")
 @asynccontextmanager
 async def lifespan(_):
     safety.log_active()
+    # Each query login reaches its own chatbot role only (the staff login can never become chatbot_hr): else no start.
+    problems = database.check_logins()
+    if problems:
+        raise RuntimeError("database logins: " + "; ".join(problems))
     sensitive.values()      # loaded now rather than at the first answer
     # In the background: the API answers without reranking until the model is in memory.
     threading.Thread(target=reranker.load, daemon=True).start()

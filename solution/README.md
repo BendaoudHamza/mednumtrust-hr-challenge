@@ -38,6 +38,7 @@ Requirements: Docker with Compose v2.24 or later, about 25 GB of free disk and, 
 | `api` | `POST /chat`, `POST /feedback`, `GET /health` | 8000 | yes |
 | `db` | PostgreSQL 16 + pgvector | 5433 | no, loopback only |
 | `ollama` | Generation and embeddings | 11435 | no, loopback only |
+| `secrets` | One-shot: generates the passwords once, into two volumes | none | no |
 | `migrate` | One-shot: loads the HRIS, applies migrations | none | no |
 | `models` | One-shot: downloads and warms the models | none | no |
 | `kb` | One-shot: builds the NL2SQL knowledge base when its sources change | none | no |
@@ -50,9 +51,11 @@ All are optional. To change one, copy the root `.env.example` to `solution/.env`
 
 | Variable | Default | Use |
 |---|---|---|
-| `POSTGRES_PASSWORD` | `postgres` | Database owner, used by `migrate` only |
-| `API_DB_PASSWORD` | `local_api` | Role `mnt_api`: logs and feedback |
-| `CHATBOT_RO_PASSWORD` | `local_ro` | Role `chatbot_ro`: runs the generated SQL. The API takes this role, it does not log in with it |
+| `POSTGRES_PASSWORD` | generated | Database owner: `migrate`, `kb`, `docs`. Counts only when the database volume is created |
+| `API_DB_PASSWORD` | generated | Login `mnt_api`: logs, feedback, preferences, document index. Reads no HR table |
+| `QUERY_STAFF_PASSWORD` | generated | Login `mnt_query_staff`: runs the generated SQL of employees and managers, as `chatbot_ro` |
+| `QUERY_HR_PASSWORD` | generated | Login `mnt_query_hr`: runs the generated SQL of HR, as `chatbot_hr` |
+| `GUARD_LOADER_PASSWORD` | generated | Login `mnt_guard_loader`: reads the sensitive values once at startup, for the output guard |
 | `GUARDRAILS_REQUIRED` | `true` | `true`: everything is refused if the guardrails package is absent or broken |
 | `GUARDRAILS_IMPL` | `package` | `fallback`: minimal checks. Ignored when the line above is `true` |
 | `API_PORT`, `DB_PORT`, `OLLAMA_PORT` | 8000, 5433, 11435 | Host ports |
@@ -64,8 +67,13 @@ All are optional. To change one, copy the root `.env.example` to `solution/.env`
 | `RAG_RERANK` | `0` | `1`: cross-encoder on document passages too (+6 s, no recall gain measured) |
 | `OLLAMA_CONTEXT_LENGTH` | `8192` | Lower it if VRAM is short |
 
-The default passwords are public. They are acceptable only because the database listens on loopback: set your own anywhere else.
-`POSTGRES_PASSWORD` is fixed when the volume is created; the two others can change at any start.
+No password is written in any committed file. On the first start the one-shot service `secrets` (`core/secrets.py`)
+takes each value from `.env` when it is set, otherwise generates a random one, and writes it to one of two volumes:
+`secrets_admin` (the owner's password: `db`, `migrate`, `kb`, `docs`) and `secrets_app` (the four logins of the API).
+The API never mounts the admin volume. `docker compose down -v` removes the passwords together with the database.
+`chatbot_ro` and `chatbot_hr` cannot log in: each query login can take only its own one (`SET ROLE`), checked at startup.
+On the host (tests, benchmarks) give the full URLs: `ADMIN_DATABASE_URL`, `API_DATABASE_URL`, `QUERY_STAFF_DATABASE_URL`,
+`QUERY_HR_DATABASE_URL`, `GUARD_LOADER_DATABASE_URL`. There is no default; the database tests skip without them.
 
 ## Models
 

@@ -17,11 +17,16 @@ MAX_ROWS = 200
 # Access matrix of business_rules.md:24-32.
 PAY = {"salaries"}
 PERSONAL = {"leave_requests", "leave_balances", "training_enrollments", "performance_reviews"}
-HR_COLUMNS = {"termination_reason", "status"}     # not part of the directory; birth_date: check_birth_dates
+# Not part of the directory. birth_date: two accepted averages differing by one person gave that person's age
+# (Yassir's RLS review, finding 1); employees and managers use the age views.
+HR_COLUMNS = {"termination_reason", "status", "birth_date"}
 HR_TABLES = {"applications"}
+# Aggregate views (k >= 5 inside the view). The team salary is for managers (and HR).
+MANAGER_VIEWS = {"v_my_team_salary"}
+AGE_VIEWS = "birth_date is HR only: use v_age_by_department or v_age_by_site"
 # The columns chatbot_ro may read (db/access/010_row_level_security.sql).
 DIRECTORY = ("employee_id, employee_code, first_name, last_name, work_email, gender, hire_date, termination_date, "
-             "contract_type, department_id, position_id, manager_id, site_id, work_mode, fte, birth_date")
+             "contract_type, department_id, position_id, manager_id, site_id, work_mode, fte")
 PARAMETER = "current_employee_id"
 
 REPORTS = """WITH RECURSIVE team AS (
@@ -123,7 +128,12 @@ def check_scope(sql, user, named_people, team):
     others = set(named_people) - {me}
     if tables & HR_TABLES:
         raise AccessDenied("table reserved to HR")
-    if _hr_columns(tree):
+    if tables & MANAGER_VIEWS and user["role"] != "manager":
+        raise AccessDenied("team salary reserved to managers")
+    hr_columns = _hr_columns(tree)
+    if hr_columns == {"birth_date"}:
+        raise AccessDenied(AGE_VIEWS)
+    if hr_columns:
         raise AccessDenied("column reserved to HR")
     if tables & PAY and (others or not _only_own(tree, PAY)):
         raise AccessDenied("salaries of others")
