@@ -80,6 +80,7 @@ def hypothetical(question):
 
 def run(variant, items, search_text=None):
     os.environ["RAG_STRATEGY"] = variant["strategy"]
+    retrieve.SEARCH = variant.get("search", "hybrid")
     rows = []
     for it in items:
         start = time.perf_counter()
@@ -134,6 +135,9 @@ VARIANTS = {
     "fixed": {"strategy": "fixed", "rerank": False},
     "fixed+rerank": {"strategy": "fixed", "rerank": True},
     "section+hyde": {"strategy": "section", "rerank": False, "hyde": True},       # experiment only
+    # Ablation of the search (report measurements): one search alone, with and without the cross-encoder.
+    **{f"{strategy}:{search}{'+rerank' if rerank else ''}": {"strategy": strategy, "rerank": rerank, "search": search}
+       for strategy in ("section", "fixed") for search in ("dense", "full_text") for rerank in (False, True)},
 }
 
 

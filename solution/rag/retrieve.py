@@ -33,6 +33,8 @@ MIN_DENSE = float(os.getenv("RAG_MIN_DENSE", "0.40"))
 # (recall@5 = 1.0 with and without it): off for documents. Still used by the NL2SQL.
 RERANK = os.getenv("RAG_RERANK", "0") != "0"
 CORRECTIVE = os.getenv("RAG_CORRECTIVE", "1") != "0"
+# Which searches are fused: hybrid (the API), or one alone for the ablation of rag/benchmark.py.
+SEARCH = os.getenv("RAG_SEARCH", "hybrid")
 # Who reads what (db/persistent/081). Unknown role: the least.
 ACCESS = {"employee": ["all"], "manager": ["all", "managers"], "hr_admin": ["all", "managers", "hr"]}
 NEIGHBOUR_CHARS = 400
@@ -141,6 +143,8 @@ def _ranked(con, text, name, archived, access, rerank, timings, dense_text=None)
     dense, full_text = _search(con, text, vector, name, archived, access)
     fused = {}
     for ranking, kind in ((dense, "dense"), (full_text, "full_text")):
+        if SEARCH != "hybrid" and kind != SEARCH:
+            continue
         for rank, (chunk_id, score) in enumerate(ranking):
             entry = fused.setdefault(chunk_id, {"rrf": 0.0, "dense": 0.0})
             entry[kind] = round(float(score), 4)
