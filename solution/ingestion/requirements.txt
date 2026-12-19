@@ -1,0 +1,5 @@
+# Used offline to build solution/ingestion/out. PyMuPDF 2.x is refused on purpose: it installs onnxruntime, numpy and others.
+PyMuPDF==1.26.7
+beautifulsoup4==4.15.0
+pytesseract==0.3.13
+Pillow==13.0.0
