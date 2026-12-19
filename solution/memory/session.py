@@ -123,7 +123,7 @@ Rules:
 Examples:
 ["Combien de CDI à Paris ?"] + "Et en CDD ?" -> {"question": "Combien de CDD à Paris ?"}
 ["Quel est mon solde de RTT ?"] + "Et pour les CP ?" -> {"question": "Quel est mon solde de CP ?"}
-["Qui est mon manager ?"] + "Quel est son poste ?" -> {"question": "Quel est le poste de mon manager ?"}
+["Qui est mon N+1 ?"] + "Depuis quand est-il là ?" -> {"question": "Depuis quand mon N+1 est-il dans l'entreprise ?"}
 ["Qui dirige le site de Paris ?"] + "Et celui de Bordeaux ?" -> {"question": "Qui dirige le site de Bordeaux ?"}
 ["Salaire moyen par grade ?"] + "Par contrat ?" -> {"question": "Salaire moyen par contrat ?"}
 ["How many interns do we have?"] + "And in Tunis?" -> {"question": "How many interns do we have in Tunis?"}

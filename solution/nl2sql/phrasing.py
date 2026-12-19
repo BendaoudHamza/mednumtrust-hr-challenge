@@ -25,7 +25,7 @@ TEXT = {
 
 
 def number(value, lang):
-    """70215.0 -> '70 215'. Ordinary space only: the harness reads U+202F and U+00A0 as two numbers."""
+    """48250.0 -> '48 250'. Ordinary space only: the harness reads U+202F and U+00A0 as two numbers."""
     value = round(float(value), 2)
     whole, _, decimals = f"{abs(value):,.2f}".partition(".")
     text = whole.replace(",", " ")

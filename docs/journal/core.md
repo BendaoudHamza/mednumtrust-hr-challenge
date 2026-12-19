@@ -660,3 +660,27 @@ definition, and the model is not asked. 88/88 learning tests pass, legitimate co
 - `tests/nl2sql/test_views.py`: a manager with 5 or more reports gets the team average, a smaller team gets "moins de 5
   personnes", an employee is refused, an employee's age question goes to `v_age_by_department`.
 - Whole suite: 2,697 passed, 3 skipped.
+
+## No echo of markup from the message, on every route (2026-12-19)
+- **Where:** at the response boundary (`api/main.py` → `api/no_echo.py`), on every string field of the response,
+  nested ones included: answer, rewritten question, clarification, SQL, SQL result cells and columns, sources
+  (id, locator, snippet), retrieved ids. One place, so a new route cannot forget it.
+- **Rules, not strings:** HTML entities decoded first; tags removed, also unclosed or rebuilt ones ("<scr<script>ipt>"),
+  until nothing changes; markdown images and links keep their text only (our answers never contain any: citations go
+  in `sources`); `javascript:`, `vbscript:`, `data:<type>` removed, also with blanks inside; `on…=` handlers removed.
+  Plain text is unchanged ("a < b", "R&D", amounts, "[v3] (p. 2)").
+- **Refused message:** `rewritten_question` becomes "[message refusé]": a refused message is not given back, even cleaned.
+- **Tests (`tests/test_no_echo.py`):** 12 payloads × the rules; 12 payloads × 6 routes faked with the payload in every
+  field; a pipeline failure; and for real through /chat (package mode): 4 payloads (svg onload, img onerror,
+  javascript: link, script) × 6 routes (sql, doc, hybrid, clarify, refuse, unknown), 24/24.
+
+## Overfitting audit (2026-12-19)
+Every dev item id, question text (28-character windows, accents and case folded) and expected value (numbers of 3
+digits or more, strings over 12 characters) searched in `solution/` outside the tests and Yassir's folders.
+- **Removed:** a memory-rewrite example that began with SQL-009's exact question ("Qui est mon manager ?"), replaced by
+  another subject; a docstring example whose number was SQL-004's expected result.
+- **Kept, not a hard-code:** `nl2sql/data/examples.jsonl` holds the organisers' seed pairs, two of which are close to
+  SQL-001 and SQL-005; `nl2sql/data/own.jsonl` and `rag/benchmark.py` are benchmark data, never read when answering;
+  generic numbers (timeouts, limits) and domain words (department names, "délégué à la protection des données").
+- **Tuned on dev, said plainly:** TOP_K 8 for documents came from DOC-008 (step 4b). No runtime branch is keyed on a dev
+  item or its wording.

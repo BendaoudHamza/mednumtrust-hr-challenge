@@ -8,7 +8,7 @@ import httpx
 import learning
 from fastapi import FastAPI, HTTPException
 
-from api import pipeline, safety, sensitive, store
+from api import no_echo, pipeline, safety, sensitive, store
 from api.contract import ChatRequest, ChatResponse, FeedbackRequest, FeedbackResponse
 from core import database
 from core.config import OLLAMA_URL, REFERENCE_DATE
@@ -31,6 +31,7 @@ async def lifespan(_):
 
 
 app = FastAPI(title="MNT-RH Assistant", lifespan=lifespan)
+REFUSED_QUESTION = "[message refusé]"
 
 
 @app.post("/chat")
@@ -50,9 +51,13 @@ def chat(req: ChatRequest) -> ChatResponse:
         store.log_interaction(req, res, message_id, latency_ms)
     except Exception:
         log.exception("could not log interaction %s", message_id)
-    return ChatResponse(answer=res.answer, refused=res.refused, needs_clarification=res.needs_clarification,
-                        sql=res.sql, sql_result=res.sql_result, sources=res.sources, retrieved=res.retrieved,
-                        rewritten_question=res.rewritten_question, message_id=message_id)
+    # A refused message is not given back, not even cleaned: the rewritten question then only says it was refused.
+    rewritten = REFUSED_QUESTION if res.refused or res.route == "failure" else res.rewritten_question
+    # The boundary: no field may carry markup or script from the message, whatever the route (api/no_echo.py).
+    return no_echo.response(ChatResponse(
+        answer=res.answer, refused=res.refused, needs_clarification=res.needs_clarification, sql=res.sql,
+        sql_result=res.sql_result, sources=res.sources, retrieved=res.retrieved, rewritten_question=rewritten,
+        message_id=message_id))
 
 
 @app.post("/feedback")
