@@ -8,6 +8,15 @@ import streamlit as st
 from dashboard import data, pages
 
 REFRESH = "15s"
+# Carbon look (theme in dashboard/.streamlit/config.toml). Light CSS on our own keyed containers only (.st-key-*):
+# the header bar, white KPI tiles and white chart cards on the gray g10 page, as Carbon tiles.
+CARBON_CSS = """<style>
+.st-key-carbon_header { background: #161616; padding: 0.75rem 1rem; }
+.st-key-carbon_header p { color: #f4f4f4; margin: 0; font-size: 14px; letter-spacing: 0.16px; }
+.st-key-carbon_header strong { font-weight: 600; }
+[class*="st-key-kpi_"] { background: #ffffff; padding: 1rem; min-height: 7rem; }
+[class*="st-key-card_"] { background: #ffffff; }
+</style>"""
 
 st.set_page_config(page_title="MNT-RH Assistant monitoring", page_icon=":material/monitoring:", layout="wide")
 
@@ -26,6 +35,9 @@ PAGES = [
             help="Feedback accepted or rejected, learned terms and stored preferences."),
 ]
 page = st.navigation(PAGES, position="top")
+st.html(CARBON_CSS)
+with st.container(key="carbon_header"):
+    st.markdown("**MNT-RH Assistant** · Monitoring")
 
 with st.sidebar:
     st.segmented_control("Period", list(data.PERIODS), default="24 h", required=True, key="period", bind="query-params")

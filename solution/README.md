@@ -156,9 +156,11 @@ docker compose exec db psql -U postgres -d mednumtrust -c "SELECT created_at, ro
 
 **http://127.0.0.1:8501**. Started by `docker compose up` (service `dashboard`), loopback only, read-only.
 
+Look: Carbon Design System g10 (`dashboard/.streamlit/config.toml`). IBM Plex Sans and Mono are bundled in `dashboard/static/` (SIL Open Font License, `IBM-Plex-OFL-LICENSE.txt`) and served by the app itself, so the page needs no internet. Charts use Carbon's categorical palette, and a series keeps the same color on every page.
+
 | Page | What it shows |
 |---|---|
-| Overview | Requests, error rate, p50/p95 latency, guardrails mode, requests and p95 over time, by role |
+| Overview | Status tags (guardrails mode, error rate, p95 against the 8 s target), requests, error rate and p50/p95 latency with their change since the first half of the period, requests and p95 over time, by role |
 | Pipeline | Latency per stage (session, input guard, preferences, follow-up rewrite, router, SQL search, generation and execution, translation, retrieval, document generation, output guard), LLM calls and tokens per question |
 | Routes & understanding | Route mix, clarifications and their reasons, follow-ups, recent question frames (intent, subject, period, missing piece, decided by, best passage score) |
 | Security | Input guard refusals by category, neutralized inputs, SQL validator and access-check refusals, row-level security refusals, k-anonymity refusals, output guard findings |

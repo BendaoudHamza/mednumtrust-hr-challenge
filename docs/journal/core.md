@@ -863,3 +863,19 @@ in `eval/results/`. Run before Yassir's red team (01:00), with no other traffic 
   3. A title "M." is read as a first name (Y10).
   4. "Combien de formations ai-je terminées ?" gets a join to sick leave, which gives a wrong count for every persona.
   5. In English, "Family health insurance plan" is refused by the input guard as health data. The guard is Yassir's; reported to him.
+
+## Dashboard: Carbon theme (2026-12-19, 22:50–23:00)
+
+The change is visual only. Queries, the `mnt_dashboard` role, masking and the tests' security assertions are unchanged.
+- **Theme**: Carbon g10 tokens in `dashboard/.streamlit/config.toml`, next to the script so it applies wherever the app starts. Square corners.
+- **Fonts**: IBM Plex Sans 400/600 and Plex Mono 400 as woff2 files in `dashboard/static/`, with the OFL licence, served by Streamlit (`enableStaticServing`). The page fetches nothing from the internet.
+- **Charts**:
+  - Carbon's categorical palette, in Carbon's order.
+  - Each series or category gets its color from its name: a fixed map for the common names (Requests, p50, p95, routes, guardrails modes, roles), and a checksum for the others. So "p95" is the same teal on Overview and Pipeline.
+  - Axis labels in 12 px `#525252`.
+- **Status tags** (`st.badge`, Carbon support colors): guardrails mode, error rate (< 1 % / < 5 % / above), p95 against the 8 s target (≤ 6.4 s / ≤ 8 s / above). The words carry the status, not only the color.
+- **KPI tiles**: white Carbon tiles. On the Overview, a delta compared with the first half of the chosen period, computed from rows already loaded: no new query.
+- **CSS**: only on our own keyed containers (`.st-key-carbon_header`, `kpi_*`, `card_*`).
+- **Contrast (WCAG 2.1)**: text 16.5:1, secondary text 7.1:1, interactive blue 4.55:1 on the page and 5.0:1 under white text, tag texts 5.8–7.1:1, palette colors ≥ 3.3:1 against white for graphics.
+  - Carbon's success green `#24a148` is 3.4:1 on white, so it is not used for text: deltas use `#198038` (5.0:1).
+- **Checks**: 43 dashboard tests pass. The six pages render through the agent API with no exception or warning. The container is healthy, runs as uid 10002 and serves the fonts.
