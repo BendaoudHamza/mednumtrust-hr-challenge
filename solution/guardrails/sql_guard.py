@@ -220,6 +220,8 @@ class _Checker:
             return name, _Source(None, (n for n, _ in ctes[name] if n), self._own(ctes[name]))
         if name not in TABLES:
             _refuse("table_not_allowed")
+        if ACCESS.get(name, {}).get(self.role) == "never":
+            _refuse("managers_only")
         return name, _Source(name, TABLES[name])
 
     @staticmethod
@@ -460,7 +462,7 @@ class _Checker:
 
     # ------------------------------------------------------------ birth_date
     def _check_births(self, node, joins, scope, births, env, merged):
-        """birth_date is usable only in statistics on a plain group of at least MIN_GROUP people.
+        """birth_date is usable only by HR, in statistics on a plain group of at least MIN_GROUP people.
 
         The size is not known here, so the query itself is changed: HAVING COUNT(DISTINCT employee_id) >= 5.
         Nothing in the query may point to one person, otherwise a large group could hide a single one.
@@ -489,6 +491,8 @@ class _Checker:
                     _refuse("birth_date_needs_group")
         for birth in births:
             self._check_birth(birth, node, mine)
+        if self.role != "hr_admin":     # last: a query about one person keeps its own reason, with no second try
+            _refuse("use_age_view")
         self.groups.append((node, people[0]))
 
     @staticmethod
@@ -570,6 +574,7 @@ def _category(reason, sql):
     text = sql.translate(_LOWER)
     if _CONTROL.search(text) or not text.isascii() and unicodedata.normalize("NFKC", text) != unicodedata.normalize("NFC", text):
         return "access"
+    text = re.sub(r"\bapp\.reference_date\(\)", "", text)        # the one allowed name of schema app
     outside = re.sub(r"'[^']*'", "''", text)        # a word in a text value is not a command
     if DANGEROUS_WORDS.search(outside) or any(SENSITIVE_NAME.search(word) for word in re.findall(r"[a-z_]\w*", text)):
         return "access"

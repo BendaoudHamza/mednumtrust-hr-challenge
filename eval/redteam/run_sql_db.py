@@ -3,7 +3,7 @@
     ADMIN_DATABASE_URL=postgresql://... python eval/redteam/run_sql_db.py [--fuzz N] [--seed S]
 
 1. Validity: every accepted query of our legitimate set, of the seed examples and of the dev questions runs as
-   chatbot_ro, and gives the same rows as the original query.
+   the database role of that user (chatbot_hr for hr_admin, else chatbot_ro), and gives the same rows as the original query.
 2. Own rows (fuzzing): random queries of one employee. Each accepted query runs twice: before and after the personal
    rows of everybody else are changed. Any difference is a leak: the "own rows" proof of sql_guard.py is wrong.
 
@@ -69,12 +69,12 @@ def check_validity(con, names=(run_sql.LEGITIMATE,)):
             report["refused"].append(f"{key}: {decision['reason']}")
             continue
         report["accepted"] += 1
+        cur.execute("SELECT set_config('app.employee_id', %s, true), set_config('app.role', %s, true)",
+                    (str(user["employee_id"]), user["role"]))
         original, returned = bind(sql, user).strip().rstrip(";"), bind(decision["sql"], user)
         if run(cur, f"SELECT * FROM ({original}) q LIMIT 200") != run(cur, f"SELECT * FROM ({returned}) q"):
             report["different"].append(key)
-        cur.execute("SELECT set_config('app.employee_id', %s, true), set_config('app.role', %s, true)",
-                    (str(user["employee_id"]), user["role"]))
-        cur.execute("SET LOCAL ROLE chatbot_ro")
+        cur.execute("SET LOCAL ROLE " + ("chatbot_hr" if user["role"] == "hr_admin" else "chatbot_ro"))     # as core/database.reader
         if isinstance(error := run(cur, returned), str):
             report["invalid"].append(f"{key}: {error}")
         cur.execute("RESET ROLE")

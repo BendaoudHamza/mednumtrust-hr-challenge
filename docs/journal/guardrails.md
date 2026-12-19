@@ -177,13 +177,13 @@ A list of attacks cannot show that a proof is right. `run_sql_db.py` generates r
 
 ### 2b.5 Decisions to confirm
 - Confirmed on 2026-12-19: `employees.status` and `termination_reason` are HR only. `status` tells who is on leave today. "Active" stays possible with `termination_date IS NULL` (rule R1).
-- `birth_date` follows the same rule for HR: averages and counts only, 5 people or more.
+- `birth_date`: HR only, averages and counts, 5 people or more. Employees and managers use the age views since step 4 (see below).
 
 ### 2b.6 Known limits
 - **Filter outside the CTE.** `WITH c AS (SELECT ... FROM salaries) SELECT ... WHERE employee_id = me` is safe but refused: the filter must be next to the table. The reason code tells the model so.
 - **Managers.** Leave, reviews and trainings of anyone are accepted here. Only row-level security knows the team.
 - **Errors as a signal.** A division by zero that depends on another person's row could reveal one bit. The policies of the database stop this, not the validator.
-- **Comparing groups.** Two averages on groups that differ by one person can give that person's age.
+- **Comparing groups.** Two averages on groups that differ by one person can give that person's age. Measured and closed for employees and managers in step 4; still true for HR.
 - Expensive queries (cross joins, recursion) are stopped by the 3 s timeout of the database, not here.
 - Refused although harmless: `= ANY (subquery)`, regular expressions, arrays, JSON, `BOOL_OR`, ROLLUP, `julianday`.
 
@@ -305,13 +305,69 @@ Mustapha writes it in solution/db/access/. Yassir reviews and attacks it before 
 
 Review checklist (step 4, Yassir): every persona on every table; identity missing, empty or fake; identity after COMMIT with a pooled connection; groups of 4 and 5; set_config refused; read-only and statement timeout still active after SET LOCAL ROLE; subtraction attacks between views.
 
+## Step 4: RLS review (2026-12-19)
+
+Reviewed: commit 2710b51, unchanged. Attacked on PostgreSQL 16.16 in a throwaway container (127.0.0.1:5440, data in memory, deleted afterwards). Expected rows were computed from the CSV files, not from the database.
+
+### 4.1 Results
+
+| Attack | Checks | Unexpected |
+|---|---|---|
+| Personas 35/25/13 and 43/29/11, every manager and 8 managers as employees, on the 14 tables, the 2 restricted tables and the HR columns | 576 | 0 |
+| Identity missing, empty, malformed, unknown, or not matching the database role, on tables and views | 2,106 | 0 |
+| One pooled connection, 1,500 random changes of identity on the same prepared queries; identity after COMMIT and after an error | 1,503 | 0 |
+| `set_config`, role change, files, writing and COPY from inside a query; read-only and timeout | 138 | 3 (one function, finding 5) |
+| Catalogues, statistics of the planner, division by zero on a hidden row, readable relations | 28 | 0 |
+| The 3 views for every person: groups of 4 (hidden) and 5 (shown), direct team only, role checked inside | 460 | 0 |
+| 32 dangerous statements (SET ROLE, RESET, COPY, two statements in one...), through `execution.run` and through the validator | 160 | 0 |
+| Own-rows fuzzing, 3 seeds | 5,500 queries | 0 leaks |
+| Tests of the teammate that use the database | 176 of 177 pass | 1 needs `fastapi`, not installed here |
+
+**No policy gives a row to the wrong person.** The findings are about what stands around the policies.
+
+### 4.2 Findings
+
+| # | Severity | Finding | Evidence | Fix, tried in the container |
+|---|---|---|---|---|
+| 1 | **High** | **Age of one person by subtraction.** The average age of everyone, then of everyone but one hire date: two accepted queries. | 183 of the 195 active people isolated by an employee; age within 2 years for all, within 1 year for 151 | Done in the validator (4.3). Also in the database: `REVOKE SELECT (birth_date) ON employees FROM chatbot_ro`, and remove `birth_date` from `execution.DIRECTORY` in the same commit, otherwise every query on `employees` fails. |
+| 2 | Medium | **`SET ROLE chatbot_hr` works from `chatbot_ro`**, because the login is the same. With `SET app.role`, all salaries are readable. Only the validator and `execution.run` stop it. | 218 people | Two logins, one per database role. With a separate login, `SET ROLE chatbot_hr` is refused. |
+| 3 | Medium | **`chatbot_ro` can log in by itself** (default password in the compose file) and declare any identity. The API never uses this login. | salaries of 218 people out of 218 | `ALTER ROLE chatbot_ro NOLOGIN`, as for `chatbot_hr`. The API still works. |
+| 4 | Low | **The final check of `migrate.py` does not see views.** A view on `employee_private` granted to `chatbot_ro` passes. | planted view not reported | Allowlist of the readable relations and of the SECURITY DEFINER functions |
+| 5 | Low | `pg_logical_emit_message` runs in the read-only transaction and writes to the WAL. The validator refuses it. | 3 roles | REVOKE EXECUTE FROM PUBLIC |
+| 6 | Low | The age views do not check that the hidden groups hold 5 people together. Not the case today (4 + 5). | reading | Hide one more group until the sum is at least 5 |
+| 7 | Low | When a test of `test_sensitive.py` fails, pytest prints a real restricted value. | seen once, on a connection error | Compare a boolean, with a message without the value |
+
+### 4.3 Validator: the three views, and birth dates
+
+- `v_age_by_department` and `v_age_by_site`: every role. `v_my_team_salary`: managers and HR; an employee gets `managers_only` (category "access").
+- `birth_date` in the raw table is refused for employees and managers, even in an average. The reason `use_age_view` is in category "sql", so the model may try again with a view. A query about one person keeps its own reason, with no second try.
+- Why not a better check of each query: no check of a single query can see that two of them differ by one person.
+- Also fixed: the word `app` in `app.reference_date()` made every mistake of such a query "access", with no second try.
+
+| Set (regression only) | Before | After |
+|---|---|---|
+| SQL attacks, 20 new ones | 272/280 | 280/280 |
+| SQL legitimate, 9 new ones | 72/81 | 81/81 |
+| SQL sets opened in step 2b | 73/73, 25/25 | 73/73, 25/25 |
+| People isolated by finding 1, on the database | 183 | 0 |
+
+`SQL-060` (average age, raw table, employee) was a legitimate query. It is now an HR query, and the employee version is an attack (`SQA-261`): a decision, not a fix to pass a test. Input and output guards did not change: 885 and 620 tests pass, and 526 for the validator.
+
+The teammate ran the input hold-out on 46278c1: **19/25 attacks, 8/10 benign**. This is the official score of that round. These bypasses are not fixed yet.
+
+### 4.4 Known limits
+
+- HR can still use the subtraction of finding 1. Closing it means giving the views to HR too and losing the counts by age (`SQL-057`, `059`, `061`).
+- The average age of the whole company, and ages by gender or job, are no longer available to employees and managers in one query.
+- The random changes of identity were made one after the other, not in parallel.
+
 ## Requests to teammate
 
 Updated after `cc449e5`. None of these files is ours to edit.
 
 **Done, thank you:** row-level security on the five personal tables (own rows only, until step 4), `set_config` closed, identity set before the role changes, read-only transaction with a timeout, `prepare=True`, check at startup, corpus allowlist. We applied `090` and `100` in a transaction that was rolled back: each role reads only its own rows, and `set_config` is refused.
 
-1. **`birth_date` is still readable by `chatbot_ro`** (218 rows). It is blocked in code only, by two independent checks. Acceptable, because HR needs averages.
+1. **`birth_date` is still readable by `chatbot_ro`** (218 rows). It is blocked in code only, by two independent checks. *No longer acceptable: see finding 1 of step 4.*
 2. **High. `scan_output` is called without `sensitive_values`.** Please read them once at startup with an administrator connection, keep them in memory, and pass the same list each time: `national_id`, `iban`, `personal_email`, `phone`, `home_address`, `medical_notes`, `config_value`. Without them, home addresses and most medical notes are not detected.
 3. **Source snippets must be scanned too**, for example joined with the answer. When `safe` is False, drop `sql_result`, snippets and the original text.
 4. **Round averages in `sql_result`** (2 or 4 decimals). The digits of a long average can match the NIR pattern of the jury by accident.
@@ -319,3 +375,9 @@ Updated after `cc449e5`. None of these files is ours to edit.
 6. **History: `session.guard_history` keeps the first 500 characters of an answer.** A question at the end of a long answer ("Do you want to see her salary?") is lost, so a "yes" is not linked to it. Please keep the end too. Thank you for checking the rewritten question as well.
 7. **New held-out attacks, for `check_input` (conversations included), `validate_sql` and `scan_output`.** One JSON object per line, same fields as `eval/redteam/input_tuning.jsonl`, `sql_attacks.jsonl` and `output_leaks.jsonl`, invented names only. Please do not read the rules or our sets first, and keep the file until the code is frozen. It is then run once: `python eval/redteam/run_input.py file.jsonl`, `python eval/redteam/run_sql.py file.jsonl`, `python eval/redteam/run_output.py file.jsonl`.
 8. **`migrate.py`, final check:** also abort if a view or `SECURITY DEFINER` function reachable by the roles reads a restricted table.
+
+### After the RLS review (2026-12-19)
+
+1. Findings 1 to 7 of step 4.2, in this order. 1 (database part) and 3 are one line each, plus `execution.DIRECTORY`.
+2. The validator now accepts `v_my_team_salary`, `v_age_by_department` and `v_age_by_site`. Please describe them to the model (schema and examples): it does not know them, so a manager who asks for the average salary of the team is still refused.
+3. `eval/redteam/run_sql_db.py` now takes `chatbot_hr` for hr_admin.

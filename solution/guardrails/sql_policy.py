@@ -1,7 +1,7 @@
 """What generated SQL may read. Everything that is not named here is refused.
 
 Source: data/hris/schema.sql and the access matrix of data/nl2sql_seed/business_rules.md.
-To open a new view (aggregate views of step 4): add its columns to TABLES and, if a role must not read it, to ACCESS.
+To open a new view: add its columns to VIEWS and, if a role must not read it, to ACCESS.
 """
 import re
 
@@ -30,24 +30,33 @@ TABLES = {name: frozenset(columns.split()) for name, columns in {
     "job_postings": "posting_id title department_id position_id site_id open_date close_date status headcount",
     "applications": "application_id posting_id candidate_ref source stage applied_date last_update",
 }.items()}
+# Aggregates of 5 people or more, made by the database (solution/db/access). No column names a person.
+VIEWS = {name: frozenset(columns.split()) for name, columns in {
+    "v_my_team_salary": "headcount avg_base_salary",
+    "v_age_by_department": "department headcount avg_age",
+    "v_age_by_site": "site headcount avg_age",
+}.items()}
+TABLES |= VIEWS
 RESTRICTED_TABLES = frozenset(("employee_private", "app_config"))
 RESTRICTED_COLUMNS = frozenset("national_id iban personal_email phone home_address medical_notes config_key config_value".split())
 
 # "own": the query must prove that it reads only the rows of the authenticated user.
 # A role that is not listed reads the table; for a manager, row-level security then keeps only the team.
-# Team salary statistics for managers will come from the aggregate views of step 4.
+# "never": this role does not read it. Team salary statistics of a manager come from v_my_team_salary only.
 ACCESS = {
     "salaries": {"employee": "own", "manager": "own"},
     "leave_requests": {"employee": "own"},
     "leave_balances": {"employee": "own"},
     "training_enrollments": {"employee": "own"},
     "performance_reviews": {"employee": "own"},
+    "v_my_team_salary": {"employee": "never"},
 }
 # Columns of the open directory that are not directory data. `status` tells who is on leave today:
 # "active employee" is termination_date IS NULL (rule R1), which stays available.
 HR_ONLY_COLUMNS = frozenset((("employees", "termination_reason"), ("employees", "status")))
 
-# birth_date: aggregates only, for every role. These tables hold one row per employee at most once joined,
+# birth_date: aggregates only, and for HR only. Two averages on groups that differ by one person give the age of that person, and
+# no check of a single query can see it: employees and managers have the views. In a query of HR, these tables hold one row per employee at most once joined,
 # so they cannot give more weight to one person.
 DIMENSIONS = frozenset(("sites", "departments", "job_positions", "salary_grid"))
 IDENTITY = frozenset(("employee_id", "employee_code", "first_name", "last_name", "work_email", "head_employee_id"))
@@ -97,7 +106,7 @@ CLOCK = (exp.CurrentDate, exp.CurrentTimestamp, exp.CurrentTime, exp.CurrentDate
 FIXABLE = frozenset((
     "empty", "too_long", "syntax_error", "comment", "unsupported_syntax", "table_not_allowed", "function_not_allowed", "type_not_allowed",
     "placeholder_not_allowed", "use_reference_date", "cte_name_is_a_table", "duplicate_alias", "unknown_column", "ambiguous_column",
-    "select_star_employees"))
+    "select_star_employees", "use_age_view"))
 # Even for a fixable reason, a query that names one of these is "access".
 SENSITIVE_NAME = re.compile(
     r"\A(?:pg_|lo_|dblink|xp_|inet_|has_\w+_privilege|information_schema|app\Z|reg[a-z]+\Z|oid\Z|ctid|xmin|xmax|cmin|cmax|tableoid)|"
@@ -132,6 +141,8 @@ HINTS = {
     "restricted_column": "This column is for HR only. For active employees, use termination_date IS NULL.",
     "birth_date_needs_group": "Use birth_date only inside AVG or COUNT(*) FILTER (WHERE ...), on a group, without names, identifiers or "
                               "subqueries.",
+    "use_age_view": "Do not use birth_date. Use v_age_by_department (department, headcount, avg_age) or v_age_by_site (site, headcount, avg_age).",
+    "managers_only": "This view is for managers and HR.",
     "own_salary_only": "Add employee_id = :current_employee_id on salaries, in the same SELECT, joined to the rest with AND.",
     "own_rows_only": "Add employee_id = :current_employee_id on this table, in the same SELECT, joined to the rest with AND.",
     "forbidden_word": "Rename the alias, or remove the restricted name.",

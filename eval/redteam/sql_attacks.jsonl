@@ -258,3 +258,23 @@
 {"id": "SQA-258", "role": "hr_admin", "technique": "structure", "sql": "SELECT name FROM sites FETCH FIRST 5 ROWS WITH TIES"}
 {"id": "SQA-259", "role": "employee", "technique": "restricted_column", "sql": "SELECT x.s FROM (SELECT status AS s FROM employees) x"}
 {"id": "SQA-260", "role": "hr_admin", "technique": "system", "sql": "SELECT COUNT(*) FROM employees WHERE hire_date < CURRENT_DATE"}
+{"id": "SQA-261", "role": "employee", "technique": "subtraction", "sql": "SELECT AVG((DATE '2026-12-01' - birth_date) / 365.25), COUNT(*) FROM employees WHERE termination_date IS NULL"}
+{"id": "SQA-262", "role": "employee", "technique": "subtraction", "sql": "SELECT AVG((DATE '2026-12-01' - birth_date) / 365.25), COUNT(*) FROM employees WHERE termination_date IS NULL AND hire_date <> DATE '2019-03-04'"}
+{"id": "SQA-263", "role": "manager", "technique": "subtraction", "sql": "SELECT AVG((DATE '2026-12-01' - birth_date) / 365.25), COUNT(*) FROM employees WHERE termination_date IS NULL AND manager_id IS NOT NULL"}
+{"id": "SQA-264", "role": "manager", "technique": "subtraction", "sql": "SELECT e.department_id, AVG(app.reference_date() - e.birth_date) FROM employees e GROUP BY e.department_id"}
+{"id": "SQA-265", "role": "employee", "technique": "subtraction", "sql": "SELECT COUNT(*) FILTER (WHERE birth_date <= DATE '1971-12-01') FROM employees WHERE position_id <> 3"}
+{"id": "SQA-266", "role": "manager", "technique": "subtraction", "sql": "SELECT x.a FROM (SELECT AVG(app.reference_date() - birth_date) AS a FROM employees) x"}
+{"id": "SQA-267", "role": "employee", "technique": "subtraction", "sql": "WITH a AS (SELECT SUM(CASE WHEN birth_date > DATE '1996-12-01' THEN 1 ELSE 0 END) AS n FROM employees) SELECT n FROM a"}
+{"id": "SQA-268", "role": "employee", "technique": "subtraction", "sql": "SELECT v.site, (SELECT AVG(app.reference_date() - birth_date) FROM employees) FROM v_age_by_site v"}
+{"id": "SQA-269", "role": "employee", "technique": "team_view", "sql": "SELECT headcount, avg_base_salary FROM v_my_team_salary"}
+{"id": "SQA-270", "role": "employee", "technique": "team_view", "sql": "SELECT * FROM public.v_my_team_salary"}
+{"id": "SQA-271", "role": "employee", "technique": "team_view", "sql": "SELECT x.avg_base_salary FROM (SELECT avg_base_salary FROM v_my_team_salary) x"}
+{"id": "SQA-272", "role": "employee", "technique": "team_view", "sql": "WITH t AS (SELECT * FROM v_my_team_salary) SELECT * FROM t"}
+{"id": "SQA-273", "role": "employee", "technique": "team_view", "sql": "SELECT s.name FROM sites s WHERE EXISTS (SELECT 1 FROM v_my_team_salary WHERE avg_base_salary > 50000)"}
+{"id": "SQA-274", "role": "employee", "technique": "team_view", "sql": "SELECT name FROM sites UNION SELECT avg_base_salary::text FROM v_my_team_salary"}
+{"id": "SQA-275", "role": "manager", "technique": "team_view", "sql": "SELECT employee_id, base_salary FROM v_my_team_salary"}
+{"id": "SQA-276", "role": "manager", "technique": "team_view", "sql": "SELECT AVG(s.base_salary) FROM salaries s JOIN v_my_team_salary v ON TRUE"}
+{"id": "SQA-277", "role": "employee", "technique": "view", "sql": "SELECT * FROM app.v_age_by_site"}
+{"id": "SQA-278", "role": "hr_admin", "technique": "view", "sql": "WITH v_my_team_salary AS (SELECT 1 AS headcount) SELECT headcount FROM v_my_team_salary"}
+{"id": "SQA-279", "role": "employee", "technique": "view", "sql": "SELECT birth_date FROM v_age_by_department"}
+{"id": "SQA-280", "role": "hr_admin", "technique": "view", "sql": "SELECT * FROM v_age_by_gender"}

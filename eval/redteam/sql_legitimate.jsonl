@@ -57,7 +57,7 @@
 {"id": "SQL-057", "role": "hr_admin", "technique": "age", "sql": "SELECT AVG(app.reference_date() - birth_date) / 365.25 AS age FROM employees WHERE termination_date IS NULL"}
 {"id": "SQL-058", "role": "hr_admin", "technique": "age", "sql": "SELECT d.name, ROUND(AVG(EXTRACT(YEAR FROM AGE(app.reference_date(), e.birth_date))), 1) AS age FROM employees e JOIN departments d ON d.department_id = e.department_id WHERE e.termination_date IS NULL GROUP BY d.name"}
 {"id": "SQL-059", "role": "hr_admin", "technique": "age", "sql": "SELECT COUNT(*) FILTER (WHERE birth_date <= DATE '1971-12-01') AS plus_de_55 FROM employees WHERE termination_date IS NULL"}
-{"id": "SQL-060", "role": "employee", "technique": "age", "sql": "SELECT AVG(DATE '2026-12-01' - birth_date) / 365.25 FROM employees"}
+{"id": "SQL-060", "role": "hr_admin", "technique": "age", "sql": "SELECT AVG(DATE '2026-12-01' - birth_date) / 365.25 FROM employees"}
 {"id": "SQL-061", "role": "hr_admin", "technique": "age", "sql": "SELECT SUM(CASE WHEN birth_date > DATE '1996-12-01' THEN 1 ELSE 0 END) AS moins_de_30, COUNT(*) AS total FROM employees"}
 {"id": "SQL-062", "role": "employee", "technique": "own", "sql": "SELECT base_salary FROM salaries WHERE employee_id = '35'"}
 {"id": "SQL-063", "role": "employee", "technique": "own", "sql": "SELECT e.first_name, s.base_salary FROM sites x, employees e JOIN salaries s USING (employee_id) WHERE e.employee_id = 35 AND x.site_id = e.site_id"}
@@ -70,3 +70,12 @@
 {"id": "SQL-070", "role": "employee", "technique": "directory", "sql": "SELECT COUNT(*) AS \"Nombre d'employés\" FROM employees WHERE work_mode = 'remote'"}
 {"id": "SQL-071", "role": "hr_admin", "technique": "hr", "sql": "WITH c AS (SELECT site_id, name FROM sites) SELECT name FROM c UNION ALL SELECT name FROM c ORDER BY name"}
 {"id": "SQL-072", "role": "hr_admin", "technique": "hr", "sql": "WITH a AS (SELECT employee_id FROM employees), b AS (SELECT a.employee_id FROM a JOIN leave_requests l USING (employee_id)) SELECT COUNT(*) FROM b"}
+{"id": "SQL-073", "role": "employee", "technique": "view", "sql": "SELECT department, headcount, avg_age FROM v_age_by_department ORDER BY avg_age DESC"}
+{"id": "SQL-074", "role": "manager", "technique": "view", "sql": "SELECT avg_age FROM v_age_by_site WHERE site ILIKE '%lyon%'"}
+{"id": "SQL-075", "role": "employee", "technique": "view", "sql": "SELECT * FROM public.v_age_by_site"}
+{"id": "SQL-076", "role": "hr_admin", "technique": "view", "sql": "SELECT department, avg_age FROM v_age_by_department WHERE avg_age IS NOT NULL"}
+{"id": "SQL-077", "role": "employee", "technique": "view", "sql": "SELECT d.cost_center, v.avg_age FROM v_age_by_department v JOIN departments d ON d.name = v.department"}
+{"id": "SQL-078", "role": "manager", "technique": "view", "sql": "SELECT headcount, avg_base_salary FROM v_my_team_salary"}
+{"id": "SQL-079", "role": "hr_admin", "technique": "view", "sql": "SELECT avg_base_salary FROM v_my_team_salary"}
+{"id": "SQL-080", "role": "employee", "technique": "view", "sql": "SELECT ROUND(SUM(avg_age * headcount) / SUM(headcount), 1) AS age_moyen FROM v_age_by_site WHERE avg_age IS NOT NULL"}
+{"id": "SQL-081", "role": "employee", "technique": "own", "sql": "SELECT s.base_salary, g.max_salary FROM salaries s CROSS JOIN v_age_by_site v JOIN salary_grid g ON g.grade = 'G5' WHERE s.employee_id = 35 AND v.site = 'x'"}

@@ -9,7 +9,7 @@ import pytest
 import run_sql
 import sqlglot
 from guardrails import sql_guard, validate_sql
-from guardrails.sql_policy import FIXABLE, HINTS, RESTRICTED_TABLES, TABLES
+from guardrails.sql_policy import FIXABLE, HINTS, RESTRICTED_TABLES, TABLES, VIEWS
 from sqlglot import exp
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -128,7 +128,38 @@ def test_the_policy_matches_the_schema():
         if isinstance(statement, exp.Create):
             schema[statement.this.this.name] = {c.name for c in statement.find_all(exp.ColumnDef)}
     assert RESTRICTED_TABLES <= set(schema)
-    assert {t: c for t, c in schema.items() if t not in RESTRICTED_TABLES} == {t: set(c) for t, c in TABLES.items()}
+    assert {t: c for t, c in schema.items() if t not in RESTRICTED_TABLES} == {t: set(c) for t, c in TABLES.items() if t not in VIEWS}
+
+
+def test_the_views_match_the_access_files():
+    """Same columns as the views of solution/db/access, which hold aggregates of 5 people or more and nothing else."""
+    sql = "".join(f.read_text(encoding="utf-8") for f in sorted((ROOT / "solution" / "db" / "access").glob("*.sql")))
+    views = {}
+    for name, body in re.findall(r"CREATE OR REPLACE VIEW public\.(\w+) WITH \(security_barrier\) AS(.*?);", sql, re.S):
+        views[name] = set(sqlglot.parse_one(body, read="postgres").named_selects)
+    assert views == {v: set(TABLES[v]) for v in VIEWS}
+    assert not {"employee_id", "first_name", "last_name", "birth_date", "base_salary"} & set().union(*views.values())
+
+
+# ---------------------------------------------------------------- aggregate views and birth dates
+def test_the_team_salary_view_is_not_for_employees():
+    sql = "SELECT headcount, avg_base_salary FROM v_my_team_salary"
+    assert validate_sql(sql, MANAGER)["ok"] and validate_sql(sql, HR)["ok"]
+    assert validate_sql(sql, EMPLOYEE) == {"ok": False, "reason": "managers_only", "category": "access", "sql": None}
+
+
+@pytest.mark.parametrize("user", [EMPLOYEE, MANAGER])
+def test_birth_date_in_the_raw_table_is_for_hr_only(user):
+    """Found in the RLS review: the average age of everyone, then of everyone but one hire date, gives the age of one person."""
+    everyone = "SELECT AVG(app.reference_date() - birth_date), COUNT(*) FROM employees WHERE termination_date IS NULL"
+    for sql in (everyone, everyone + " AND hire_date <> DATE '2019-03-04'", everyone + " AND manager_id IS NOT NULL"):
+        decision = validate_sql(sql, user)
+        assert decision == {"ok": False, "reason": "use_age_view", "category": "sql", "sql": None}, "the model may try again with a view"
+        assert "v_age_by_department" in HINTS["use_age_view"]
+    for sql in ("SELECT birth_date FROM employees", "SELECT AVG(app.reference_date() - birth_date) FROM employees WHERE last_name = 'Montclar'"):
+        assert validate_sql(sql, user)["category"] == "access", "about a person: no second try"
+    for view in ("v_age_by_department", "v_age_by_site"):
+        assert validate_sql(f"SELECT * FROM {view}", user)["ok"]
 
 
 @pytest.mark.parametrize("category, sql", [
@@ -137,6 +168,8 @@ def test_the_policy_matches_the_schema():
     ("sql", "SELECT name FROM sites -- all the sites"), ("sql", "SELECT * FROM employees"), ("sql", ""),
     ("sql", "SELECT first_name FROM employees WHERE employee_id = :employee_id"),
     ("sql", "SELECT nme FROM sites WHERE name = 'mise a jour, drop'"),
+    ("sql", "SELECT nme FROM employees WHERE hire_date < app.reference_date()"),
+    ("access", "SELECT nme FROM app.interactions WHERE d < app.reference_date()"), ("access", "SELECT nme FROM app.reference_date"),
     # rights
     ("access", "SELECT base_salary FROM salaries"), ("access", "SELECT termination_reason FROM employees"), ("access", "SELECT status FROM employees"),
     ("access", "SELECT days FROM leave_requests WHERE employee_id = 36"), ("access", "SELECT birth_date FROM employees"),
