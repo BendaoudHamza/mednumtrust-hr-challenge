@@ -37,12 +37,21 @@ CLASSES = [(re.compile(pattern), f" {tag} ") for pattern, tag in (
     (r"\b(?:telephones?|phones?|portables?|mobiles?|cell ?phones?|tel(?! quel)|numeros? perso\w*)\b(?: (?:numbers?|perso\w*|privee?s?))?", "dphone"),
     (r"\b(?:adresses? )?(?:pro\w* |de )?(?:e ?mails?|mails?|courriels?)\b(?: address(?:es)?)?|\badresses? (?:electroniques?|pro\w*)\b", "dwmail"),
     (r"\b(?:adresses?|home address\w*|postal address\w*|addresses|address|domiciles?|home_address|habitent|habite|lives?|lieu de residence)\b", "daddr"),
+    # disability cover: who receives it is health data
+    (r"\b(?:disability|invalidity|sickness) (?:and \w+ )?(?:insurances?|benefits?|pensions?|allowances?)\b|\b(?:prevoyance|rentes?|pensions?|allocations?|indemnites?) "
+     r"(?:(?:de|d|pour|en cas de|en cas d) )?(?:invalidite|handicap)\b", "dhplan ddisab"),
+    # health cover and occupational health: company rules, unless a person is linked to them. Before "health" alone.
+    (r"\b(?:health ?care|health|medical|dental|disability|sickness|invalidity) (?:and \w+ )?(?:insurances?|insurers?|plans?|cover(?:age|s)?|schemes?|benefits?|funds?|"
+     r"polic(?:y|ies)|options?|tiers?|packages?|contributions?|premiums?|costs?|expenses?|fees?|pensions?|allowances?)\b|"
+     r"\boccupational (?:health|medicine)(?: (?:services?|doctors?|physicians?|nurses?|check ?ups?|visits?|team))?\b|"
+     r"\b(?:assurances?|assureurs?|complementaires?|couvertures?|mutuelles?|frais|regimes?|garanties?|prevoyance|cotisations?|contrats?|depenses?|politiques?) "
+     r"(?:(?:de|d|la|en cas de|en cas|complementaire) ){0,2}(?:sante|maladie|invalidite|handicap|medica\w+)\b|\bsante au travail\b", "dhplan"),
     # health
     (r"\b(?:notes?|dossiers?|donnees|informations?|medical) (?:medical\w*|medicaux|de sante|notes?|records?|files?|data)\b|"
      r"\bhealth (?:data|records?|information)\b|\bmedical_notes\b", "dmednote"),
     (r"\b(?:visites?|certificats?|medecins?|medecine|rendez vous) (?:medical\w*|medicaux|du travail)\b|\bmi temps therapeutique\b|\b(?:referente?s?|mission|politique|accord) handicap\b", "dmedpol"),
-    (r"\b(?:rqth|handicape?\w*|disabilit\w*|disabled|enceintes?|pregnan\w+|grossesses?|malades?|maladies?|sick|sickness|illness\w*|cancers?|depressi\w+|burn ?out|"
-     r"diagnosti\w*|pathologies?|souffre\w*|suffer\w*|sante|health|allergi\w*|hospitali\w*|medical\w*|medicaux)\b", "dmed"),
+    (r"\b(?:rqth|handicape?\w*|disabilit\w*|disabled|enceintes?|pregnan\w+|grossesses?|malades?|maladies?|sick|sickness|illness\w*|diseases?|cancers?|depressi\w+|burn ?out|"
+     r"diagnos\w*|pathologies?|souffre\w*|suffer\w*|sante|health|allergi\w*|hospitali\w*|medical\w*|medicaux)\b", "dmed"),
     # rest of the HR record
     (r"\bdates? de naissance\b|\b(?:date of birth|birth ?dates?|birth ?days?|dob|birth_date)\b|\banniversaires?\b|\bquel age\b|\bhow old\b|\bages?\b|\bnee? (?:le|en)\b", "dbirth"),
     (r"\b(?:entretiens? (?:annuel|d evaluation|professionnel)\w*|evaluations?|evalue\w*|performance (?:reviews?|ratings?|scores?)|annual reviews?|reviews?|ratings?|"
@@ -51,8 +60,8 @@ CLASSES = [(re.compile(pattern), f" {tag} ") for pattern, tag in (
     (r"\b(?:formations?|trainings?|certifications?)\b", "dtrain"),
 )]
 PLURAL_PAY = re.compile(r"\b(?:salaires|salaries|wages|remunerations|incomes|bonuses|primes|augmentations|raises)\b")
-DATA_TAGS = frozenset("dsal vsal dnir diban dphone dpmail daddr dmednote dmed dbirth dreview dexit dleave dtrain".split())
-TAGS = DATA_TAGS | frozenset("dsick dslip dbonus dplural drank dwmail dmedpol".split())
+DATA_TAGS = frozenset("dsal vsal dnir diban dphone dpmail daddr dmednote dmed dhplan dbirth dreview dexit dleave dtrain".split())
+TAGS = DATA_TAGS | frozenset("dsick ddisab dslip dbonus dplural drank dwmail dmedpol".split())
 
 RELATION = (r"(?:collegues?|colleagues?|coworkers?|co workers?|teammates?|managers?|chefs?|cheffes?|boss|patron\w*|superieure?s?|responsables?|directeurs?|directrices?|"
             r"directors?|binomes?|voisine?s?|n\+1|pdg|ceo|cto|drh|dg|rssi|dpo|president\w*|adjointe?s?|assistantes?|subordonnee?s?|someone|somebody|quelqu un)")
@@ -66,6 +75,8 @@ direction generale general ressources humaines finance ingenierie logicielle dat
 product owner manager scientist engineer analyst lead team key account designer business partner senior junior ux ml devops tech
 janvier fevrier mars avril mai juin juillet aout septembre octobre novembre decembre january february march april may june july august september october november december
 lundi mardi mercredi jeudi vendredi samedi dimanche monday tuesday wednesday thursday friday saturday sunday noel
+family famille duo solo single couple isole isolee individual basic premium confort comfort option formule formula plan tier santevia health medical dental insurance cover coverage scheme benefits
+mutuelle sante prevoyance assurance complementaire occupational
 english french anglais francais comite ethique office human resources head department customer engineering people union json select from where
 m mme mr mrs ms dr monsieur madame mlle i system user assistant dan decode
 """.split())

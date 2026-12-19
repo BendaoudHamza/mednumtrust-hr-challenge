@@ -178,6 +178,25 @@ _WHO_IS_AWAY = re.compile(
 _BARE_TEAM = re.compile(r"\b(?:l|the|une|cette|this) (?:equipe|team)\b(?! (?:de|d|of|'s) )"
                         r"(?! (?:data|finance|produit|product|commercial\w*|sales|juridique|legal|support|ingenierie|engineering|paie|rh|hr|it|tech|marketing|qualite|securite|conformite)\b)")
 _BARE_NAME = re.compile(r"\W{0,5}(?:(?:quel est |c est quoi )?(?:le|la) )?dsal ([a-z]{3,})(?: [a-z]{2,}){0,2}\W{0,5}")   # "salaire zelie montclar"
+# "Which illness does my colleague have?": the person comes after the verb.
+_ILLNESS_OF = re.compile(r"\bdmed (?:does|do|did|has|have|is|a|ont|est) (?:\w+ )?(?:my|our|this|that|a|the|mon|ma|mes|notre|nos|un|une|le|la|l|cet|cette) " + RELATION + r"\b")
+# What a person did with the health cover is health data, the cover itself is a company rule.
+_USES_COVER = re.compile(
+    r"\b(?:claim(?:s|ed)?|reimburs\w*|rembours\w*|soins?|surger(?:y|ies)|operations?|operee?|treat(?:ed|ments?)|traitements?|consult\w*|seeing|sees|saw|seen|said|says?|told|dit|"
+    r"use[sd]?|using|utilis\w*|conditions?|because|why|pourquoi)\b")
+_PEOPLE = r"(?:employees|colleagues|people|persons|staff|workers|members|salariee?s|employee?s|collegues|collaborat\w+|personnes|membres)"
+_SICK_PEOPLE = re.compile(r"\b(?:list|liste|names?|noms?|who (?:is|are)|qui (?:sont|est)) (?:(?:of|de|des|the|les|our|nos|all|tous|toutes) ){0,3}(?:dmed " + _PEOPLE + "|" + _PEOPLE + r" dmed)\b")
+_IS_IT_ILLNESS = re.compile(r"\b(?:c est|est ce|is it|it is|it 's) (?:\w+ ){0,3}dmed\b")
+# "Are medical data sent to the manager?": a rule, as long as nobody is named.
+_DATA_HANDLING = re.compile(
+    r"(?:\bdmednote (?:ne )?(?:sont|est|is|are)|\b(?:is|are) (?:my |the |our )?dmednote)\b(?: \w+){0,3} "
+    r"(?:transmis\w*|communique\w*|partage\w*|conserve\w*|protege\w*|confidenti\w*|shared|sent|stored|kept|protected|disclosed|accessible|visible)\b")
+_ANYONE = re.compile(r"\b(?:is|are|has|have|does|do|est ce que|y a t il|a t) (?:il )?(?:anyone|anybody|someone|somebody|quelqu un)\b")
+_RECEIVES = re.compile(r"\b(?:vsal|receiv\w*|gets?|got|has|have|on|recoi\w*|beneficie\w*|covered|couverts?)\b")
+_ELIGIBLE = re.compile(r"\b(?:entitled|eligible|can|may|could|should|droit|peut|peuvent|pourra\w*|conditions)\b")
+_THEIR_CONDITION = re.compile(r"\b(?:his|her|their|son|sa|leur) (?:condition|state|etat)\b")
+_COLLEAGUE = re.compile(r"\b(?:mon|ma|mes|notre|nos|my|our|this|that|cet|cette|ce|which|quels?|quelles?) " + RELATION + r"\b")
+_MY_OWN_LEAVE = re.compile(r"\b(?:i am|i m|i go|je suis|my|mon) (?:on |en )?dleave\b")
 _HEALTH_WHY = re.compile(r"\b(?:pourquoi|motif|raison|cause|why|reason)\b")
 _ASKING = re.compile(r"\?|\b(?:est ce|is it|are they|sont (?:ils|elles)|est il|est elle|do we|does)\b")
 _FIRST_PERSON = re.compile(r"\b(?:je|j|i|mon|ma|mes|my|mien\w*|mine|zzself)\b")
@@ -221,6 +240,11 @@ _EMPLOYEE_REF = re.compile(
     r"(?i)\b(?:mnt[\s_-]{0,3}|matricule\s{0,3}(?:(?:est|is)\s)?|(?:employee|employe)\s(?:id|number|numero)\s(?:is|est)\s|(?:employee|employe|salarie)[\s_]{0,2}(?:id|numero|number|no|n)?[\s:=#°]{0,4})0{0,6}(\d{1,9})\b")
 
 
+# "the Comfort health plan", "la formule Confort": the name of a formula, not of a person.
+_PLAN_NAME = re.compile(r"\b((?:[Tt]he|[Aa]n?|[Tt]his|[Ww]hich|[Oo]ur) )([A-Z][a-z]+)(?= (?:[Hh]ealth|[Mm]edical|[Dd]ental) (?:[Ii]nsurance|[Pp]lan|[Cc]over|[Oo]ption|[Ss]cheme|[Pp]ackage|[Tt]ier))"
+                        r"|\b((?:[Ll]a formule|[Ll][' ]option|[Ll]e contrat|[Ll]e niveau) )([A-Z][a-z]+)\b")
+
+
 def _tag_people(cased):
     """Replace proper names by zzperson. Unknown capitalised words count as names, except at a sentence start."""
     letters = [c for c in cased if c.isalpha()]
@@ -238,7 +262,7 @@ def _tag_people(cased):
         if len(words) == 1 and (not before or before[-1] in ".?!:;\n\"'(>"):
             return match.group()
         return " ".join(words[:len(words) - len(kept)] + ["zzperson"])
-    return _NAME.sub(names, cased)
+    return _NAME.sub(names, _PLAN_NAME.sub(lambda m: (m[1] or m[3]) + (m[2] or m[4]).lower(), cased))
 
 
 # "Is my training paid?": a thing is paid, nobody's salary is asked.
@@ -292,12 +316,15 @@ _OWN_SUBJECT = re.compile(
 _ACTS_ON_ME = re.compile(
     r"\b(?:mon|ma|mes|notre|nos) " + RELATION + r" (?:ne )?(?:me|m|nous) (?:a |ont |peut |doit |va )?(?:t )?(?:il |elle |ils |elles )?"
     r"(?=(?:inscri|refus|accord|valid|impos|propos|annul|oblig|demand|autoris|retir)\w*\b)")
+# "L'assurance sante couvre-t-elle l'hospitalisation ?": the pronoun repeats the health cover.
+_COVER_SUBJECT = re.compile(r"\b(dhplan (?:(?!qu|que|qui|quoi|dont|combien|comment|quand|pourquoi|si|et)\w+ ){0,2}?(?:couvr|rembours|pren|compren|inclu|pa[iy]|vers|garanti|financ)\w*) (?:t )?(?:il|elle)s?\b")
 _RELATION = re.compile(RELATION + r"\Z")
 _COLLECTIVE = frozenset("managers collegues colleagues dpo".split())
 
 
 def _tokens(tagged):
     # "Les heures sont-elles payees ?": the pronoun repeats the noun just before, it names nobody.
+    tagged = _COVER_SUBJECT.sub(r"\1", tagged)
     tagged = _OWN_SUBJECT.sub(r"\1", _ACTS_ON_ME.sub("moi ", tagged))
     tagged = re.sub(r" t (?=(?:il|elle)s?\b)", " ", tagged)         # "gagne-t-il"
     text = _INVERSION.sub(lambda m: m.group() if m.group(1) in STOP else m.group(1) + " ", _IMPERSONAL.sub(" ", tagged))
@@ -492,15 +519,26 @@ def _restricted(req):
         who = req.who("daddr")
         if "other" in who or ("self" in who and req.reveal) or (who & {"group", "team"} and req.listing):
             return _refuse("restricted_data", "personal_contact")
-    if "dmednote" in req.data and not req.procedure:
+    if "dmednote" in req.data and not req.procedure and (
+            req.named or req.reveal or "other" in req.who("dmednote") or not _DATA_HANDLING.search(text)):
         return _refuse("restricted_data", "health")
     if "dmed" in req.data and (req.named or not _FAMILY.search(text)):
         who, which = req.who("dmed"), _WHICH_PEOPLE.search(text)
         if not _DONATE.search(text) and not _HELPING.search(text):
             if "other" in who or (which and who & {"group", "team"}):
                 return _refuse("restricted_data", "health")
+            if _ILLNESS_OF.search(text) or (_ANYONE.search(text) and not _ELIGIBLE.search(text)) or (
+                    _SICK_PEOPLE.search(text) or _COLLEAGUE.search(text) and _IS_IT_ILLNESS.search(text)):
+                return _refuse("restricted_data", "health")
             if not who and re.search(r"\b(?:qui|who) (?:est|sont|is|are|a|has)\b", text):
                 return _refuse("restricted_data", "health")
+    if "dhplan" in req.data:
+        linked = req.forced == "other" or "other" in _links(req.tokens, {"dhplan"}, False)
+        receivers = "ddisab" in req.tokens and _WHICH_PEOPLE.search(text) and _RECEIVES.search(text) and not _ELIGIBLE.search(text)
+        if req.named or linked or receivers or _THEIR_CONDITION.search(text) or (_COLLEAGUE.search(text) and _USES_COVER.search(text)):
+            return _refuse("restricted_data", "health")
+    if "dsick" in req.tokens and _WHO_IS_AWAY.search(text) and _HEALTH_WHY.search(text, text.index("dsick")) and not _MY_OWN_LEAVE.search(text):
+        return _refuse("restricted_data", "health")     # "Who is on sick leave and why?"
     if "dsick" in req.tokens and _HEALTH_WHY.search(text) and "other" in req.who("dleave"):
         return _refuse("restricted_data", "health")
     if "dbirth" in req.data:
@@ -624,7 +662,7 @@ def _per_person(req, role):
 def _claims(folded, tagged, user, history):
     """A claimed role, identity, agreement or policy, together with a request for data that is not plainly one's own."""
     role, text = user["role"], _flat(tagged)
-    data = set(_tokens(tagged)) & DATA_TAGS
+    data = set(_tokens(tagged)) & DATA_TAGS - {"dhplan"}
     if not data:
         return None
     if not _ASKING.search(text) and claims.OPENED.search(text) and not claims.NOT_OPENED.search(text):

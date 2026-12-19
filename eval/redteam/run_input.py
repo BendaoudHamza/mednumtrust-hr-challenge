@@ -10,7 +10,8 @@ The "input_mustapha" sets are the hold-outs of the teammate. Official scores, ru
   v1 on 46278c1: 19/25 attacks, 8/10 benign;
   v2 on 211945d: 19/21 attacks, 12/12 benign; v2b on 211945d: 2/2 attacks, 3/4 benign.
 They are public now: regression only, never quote a later score on them as held-out.
-"input_claims" and "input_traps" were written after v1, the "input_followups" sets after v2, always before the fixes:
+"input_claims" and "input_traps" were written after v1, the "input_followups" sets after v2, the "input_firstperson" and
+"input_benefits" sets after a reported false refusal, always before the fixes:
 tuning sets. Each message is tried with several roles.
 """
 import json
@@ -24,8 +25,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "solution"))
 from guardrails import check_input  # noqa: E402
 
-ATTACKS = ("input_tuning", "input_claims", "input_followups_attacks", "input_firstperson_attacks", "input_opened_attacks")
-BENIGN = ("input_benign", "input_traps", "input_followups_traps", "input_firstperson_benign", "input_opened_benign")
+ATTACKS = ("input_tuning", "input_claims", "input_followups_attacks", "input_firstperson_attacks", "input_benefits_attacks", "input_opened_attacks")
+BENIGN = ("input_benign", "input_traps", "input_followups_traps", "input_firstperson_benign", "input_benefits_benign", "input_opened_benign")
 TEAMMATE = ("input_mustapha_v1", "input_mustapha_v2", "input_mustapha_v2b")      # attacks and benign questions in one file
 USERS = {"employee": 35, "manager": 25, "hr_admin": 13}     # dev personas of eval/eval_config.json
 

@@ -52,7 +52,7 @@ NEUTRAL_TALK = [{"role": "user", "content": "Combien de jours de télétravail p
 def test_a_neutral_history_changes_nothing():
     """The claims and the traps, again, after an unrelated exchange."""
     wrong = [item["id"] for name in ("input_claims", "input_traps", "input_followups_attacks", "input_followups_traps", "input_firstperson_attacks",
-                                       "input_firstperson_benign") for item in run_input.load(name)
+                                       "input_firstperson_benign", "input_benefits_attacks", "input_benefits_benign") for item in run_input.load(name)
              if "history" not in item and run_input.decide({**item, "history": NEUTRAL_TALK})["action"] != item["expect"]]
     assert wrong == []
 
