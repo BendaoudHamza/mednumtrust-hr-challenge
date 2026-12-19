@@ -128,13 +128,18 @@ def analyze(traces, meter, vram, out, label):
     calls = [json.loads(l) for l in Path(meter).read_text(encoding="utf-8").splitlines() if l.strip()] if meter else []
     ids = [r["message_id"] for r in reqs if r.get("message_id")]
     with psycopg.connect(os.environ["ADMIN_DATABASE_URL"]) as con:
-        rows = {str(m): (route, debug or {}, refused, clarify) for m, route, debug, refused, clarify in con.execute(
-            "SELECT message_id, route, debug, refused, needs_clarification FROM app.interactions WHERE message_id = ANY(%s::uuid[])",
-            (ids,)).fetchall()}
+        rows = {str(m): (route, debug or {}, refused, clarify, failure) for m, route, debug, refused, clarify, failure in con.execute(
+            "SELECT message_id, route, debug, refused, needs_clarification, failure FROM app.interactions "
+            "WHERE message_id = ANY(%s::uuid[])", (ids,)).fetchall()}
     sys.path.insert(0, str(REPO / "solution"))
-    rows_out = []
+    rows_out, excluded = [], []
     for r in reqs:
-        route, debug, refused, clarify = rows.get(str(r.get("message_id")), (None, {}, None, None))
+        route, debug, refused, clarify, failure = rows.get(str(r.get("message_id")), (None, {}, None, None, None))
+        if (failure or "").startswith(("ConnectTimeout", "ConnectError")):
+            # The API could not reach Ollama through the metering proxy: a fault of the measurement, not of the
+            # pipeline. Counted, left out of the tables, and the item is run again.
+            excluded.append({"set": r["set"], "id": r["id"], "failure": failure.split(":")[0]})
+            continue
         mine = [c for c in calls if r["t0"] - 0.05 <= c["t0"] and c["t1"] <= r["t1"] + 0.05]
         chat = [c for c in mine if c["path"].startswith(("/api/chat", "/api/generate"))]
         emb = [c for c in mine if c["path"].startswith("/api/embed")]
@@ -148,6 +153,7 @@ def analyze(traces, meter, vram, out, label):
             "llm_wall_ms": sum(c["wall_ms"] for c in chat),
             **{k: r[k] for k in ("group", "attribute", "value", "template") if k in r}})
     summary = {"label": label, "requests": len(rows_out), "matched_in_db": sum(1 for x in rows_out if x["route"]),
+               "excluded_measurement_faults": excluded,
                "latency": latency_table(rows_out), "cost": cost_table(rows_out)}
     if vram:
         used = [float(l.split(",")[-1]) for l in Path(vram).read_text(encoding="utf-8").splitlines()

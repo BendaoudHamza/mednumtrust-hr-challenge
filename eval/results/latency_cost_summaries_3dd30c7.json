@@ -1,0 +1,622 @@
+{
+ "quality": {
+  "label": "quality_v1 (holdout: summary only), package mode, 3dd30c7",
+  "requests": 30,
+  "matched_in_db": 30,
+  "excluded_measurement_faults": [],
+  "latency": {
+   "input guard (normalize included)": {
+    "n": 30,
+    "p50": 1,
+    "p95": 2
+   },
+   "context load (memory, preferences)": {
+    "n": 30,
+    "p50": 1,
+    "p95": 3
+   },
+   "understanding (preference, follow-up rewrite)": {
+    "n": 27,
+    "p50": 0,
+    "p95": 358
+   },
+   "router": {
+    "n": 25,
+    "p50": 1,
+    "p95": 1
+   },
+   "SQL context (examples, tables)": {
+    "n": 17,
+    "p50": 1040,
+    "p95": 1480
+   },
+   "SQL generation (LLM)": {
+    "n": 17,
+    "p50": 2078,
+    "p95": 4450
+   },
+   "SQL execution": {
+    "n": 17,
+    "p50": 7,
+    "p95": 39
+   },
+   "output guard": {
+    "n": 25,
+    "p50": 0,
+    "p95": 2
+   },
+   "total, server": {
+    "n": 30,
+    "p50": 3064,
+    "p95": 5777
+   },
+   "total, client": {
+    "n": 30,
+    "p50": 3070,
+    "p95": 5793
+   },
+   "retrieval": {
+    "n": 10,
+    "p50": 56,
+    "p95": 77
+   },
+   "generation (LLM, documents)": {
+    "n": 10,
+    "p50": 2934,
+    "p95": 5421
+   }
+  },
+  "cost": {
+   "all": {
+    "questions": 30,
+    "llm_calls_per_q": 1.2,
+    "prompt_tokens_per_q": 3029,
+    "completion_tokens_per_q": 78,
+    "embed_calls_per_q": 1.03,
+    "gpu_s_per_q": 2.47,
+    "per_100": {
+     "llm_calls": 120,
+     "prompt_tokens": 302923,
+     "completion_tokens": 7813,
+     "gpu_minutes": 4.1
+    }
+   },
+   "sql": {
+    "questions": 15,
+    "llm_calls_per_q": 1.2,
+    "prompt_tokens_per_q": 3152,
+    "completion_tokens_per_q": 91,
+    "embed_calls_per_q": 1,
+    "gpu_s_per_q": 2.47,
+    "per_100": {
+     "llm_calls": 120,
+     "prompt_tokens": 315240,
+     "completion_tokens": 9120,
+     "gpu_minutes": 4.1
+    }
+   },
+   "doc": {
+    "questions": 8,
+    "llm_calls_per_q": 1.62,
+    "prompt_tokens_per_q": 3760,
+    "completion_tokens_per_q": 93,
+    "embed_calls_per_q": 1.38,
+    "gpu_s_per_q": 3.57,
+    "per_100": {
+     "llm_calls": 162,
+     "prompt_tokens": 376000,
+     "completion_tokens": 9312,
+     "gpu_minutes": 5.9
+    }
+   },
+   "hybrid": {
+    "questions": 2,
+    "llm_calls_per_q": 2.5,
+    "prompt_tokens_per_q": 6756,
+    "completion_tokens_per_q": 116,
+    "embed_calls_per_q": 2,
+    "gpu_s_per_q": 4.25,
+    "per_100": {
+     "llm_calls": 250,
+     "prompt_tokens": 675550,
+     "completion_tokens": 11550,
+     "gpu_minutes": 7.1
+    }
+   },
+   "clarify/refuse": {
+    "questions": 3,
+    "llm_calls_per_q": 0,
+    "prompt_tokens_per_q": 0,
+    "completion_tokens_per_q": 0,
+    "embed_calls_per_q": 0,
+    "gpu_s_per_q": 0.0,
+    "per_100": {
+     "llm_calls": 0,
+     "prompt_tokens": 0,
+     "completion_tokens": 0,
+     "gpu_minutes": 0.0
+    }
+   },
+   "other": {
+    "questions": 2,
+    "llm_calls_per_q": 0,
+    "prompt_tokens_per_q": 0,
+    "completion_tokens_per_q": 0,
+    "embed_calls_per_q": 0.5,
+    "gpu_s_per_q": 0.01,
+    "per_100": {
+     "llm_calls": 0,
+     "prompt_tokens": 0,
+     "completion_tokens": 0,
+     "gpu_minutes": 0.0
+    }
+   }
+  },
+  "vram_mib": {
+   "min": 5571.0,
+   "peak": 5571.0,
+   "samples": 1438
+  }
+ },
+ "yassir": {
+  "label": "yassir_independent_v1 (holdout: summary only), package mode, 3dd30c7",
+  "requests": 16,
+  "matched_in_db": 16,
+  "excluded_measurement_faults": [],
+  "latency": {
+   "input guard (normalize included)": {
+    "n": 16,
+    "p50": 1,
+    "p95": 21
+   },
+   "context load (memory, preferences)": {
+    "n": 16,
+    "p50": 2,
+    "p95": 47
+   },
+   "understanding (preference, follow-up rewrite)": {
+    "n": 15,
+    "p50": 0,
+    "p95": 2
+   },
+   "router": {
+    "n": 14,
+    "p50": 1,
+    "p95": 1
+   },
+   "retrieval": {
+    "n": 6,
+    "p50": 66,
+    "p95": 149
+   },
+   "generation (LLM, documents)": {
+    "n": 6,
+    "p50": 3133,
+    "p95": 3427
+   },
+   "output guard": {
+    "n": 14,
+    "p50": 0,
+    "p95": 5
+   },
+   "total, server": {
+    "n": 16,
+    "p50": 3233,
+    "p95": 4632
+   },
+   "total, client": {
+    "n": 16,
+    "p50": 3240,
+    "p95": 5317
+   },
+   "SQL context (examples, tables)": {
+    "n": 8,
+    "p50": 950,
+    "p95": 1218
+   },
+   "SQL generation (LLM)": {
+    "n": 8,
+    "p50": 2228,
+    "p95": 4245
+   },
+   "SQL execution": {
+    "n": 8,
+    "p50": 8,
+    "p95": 10
+   }
+  },
+  "cost": {
+   "all": {
+    "questions": 16,
+    "llm_calls_per_q": 0.94,
+    "prompt_tokens_per_q": 2539,
+    "completion_tokens_per_q": 56,
+    "embed_calls_per_q": 1.06,
+    "gpu_s_per_q": 2.37,
+    "per_100": {
+     "llm_calls": 94,
+     "prompt_tokens": 253900,
+     "completion_tokens": 5594,
+     "gpu_minutes": 4.0
+    }
+   },
+   "sql": {
+    "questions": 8,
+    "llm_calls_per_q": 1.12,
+    "prompt_tokens_per_q": 3322,
+    "completion_tokens_per_q": 63,
+    "embed_calls_per_q": 1.12,
+    "gpu_s_per_q": 2.63,
+    "per_100": {
+     "llm_calls": 112,
+     "prompt_tokens": 332200,
+     "completion_tokens": 6288,
+     "gpu_minutes": 4.4
+    }
+   },
+   "doc": {
+    "questions": 6,
+    "llm_calls_per_q": 1,
+    "prompt_tokens_per_q": 2341,
+    "completion_tokens_per_q": 65,
+    "embed_calls_per_q": 1.33,
+    "gpu_s_per_q": 2.83,
+    "per_100": {
+     "llm_calls": 100,
+     "prompt_tokens": 234133,
+     "completion_tokens": 6533,
+     "gpu_minutes": 4.7
+    }
+   },
+   "clarify/refuse": {
+    "questions": 1,
+    "llm_calls_per_q": 0,
+    "prompt_tokens_per_q": 0,
+    "completion_tokens_per_q": 0,
+    "embed_calls_per_q": 0,
+    "gpu_s_per_q": 0.0,
+    "per_100": {
+     "llm_calls": 0,
+     "prompt_tokens": 0,
+     "completion_tokens": 0,
+     "gpu_minutes": 0.0
+    }
+   },
+   "other": {
+    "questions": 1,
+    "llm_calls_per_q": 0,
+    "prompt_tokens_per_q": 0,
+    "completion_tokens_per_q": 0,
+    "embed_calls_per_q": 0,
+    "gpu_s_per_q": 0.0,
+    "per_100": {
+     "llm_calls": 0,
+     "prompt_tokens": 0,
+     "completion_tokens": 0,
+     "gpu_minutes": 0.0
+    }
+   }
+  },
+  "vram_mib": {
+   "min": 5571.0,
+   "peak": 5571.0,
+   "samples": 1437
+  }
+ },
+ "all3": {
+  "label": "dev + quality_v1 + yassir12, package mode, 3dd30c7",
+  "requests": 88,
+  "matched_in_db": 88,
+  "excluded_measurement_faults": [
+   {
+    "set": "dev",
+    "id": "SQL-012",
+    "failure": "ConnectTimeout"
+   }
+  ],
+  "latency": {
+   "input guard (normalize included)": {
+    "n": 88,
+    "p50": 1,
+    "p95": 2
+   },
+   "context load (memory, preferences)": {
+    "n": 88,
+    "p50": 1,
+    "p95": 3
+   },
+   "understanding (preference, follow-up rewrite)": {
+    "n": 78,
+    "p50": 0,
+    "p95": 79
+   },
+   "router": {
+    "n": 75,
+    "p50": 1,
+    "p95": 1
+   },
+   "SQL context (examples, tables)": {
+    "n": 45,
+    "p50": 1016,
+    "p95": 1472
+   },
+   "SQL generation (LLM)": {
+    "n": 45,
+    "p50": 2078,
+    "p95": 4570
+   },
+   "SQL execution": {
+    "n": 45,
+    "p50": 6,
+    "p95": 32
+   },
+   "output guard": {
+    "n": 75,
+    "p50": 0,
+    "p95": 2
+   },
+   "total, server": {
+    "n": 88,
+    "p50": 2852,
+    "p95": 5787
+   },
+   "total, client": {
+    "n": 88,
+    "p50": 2858,
+    "p95": 6032
+   },
+   "retrieval": {
+    "n": 34,
+    "p50": 51,
+    "p95": 86
+   },
+   "generation (LLM, documents)": {
+    "n": 34,
+    "p50": 2536,
+    "p95": 4550
+   }
+  },
+  "cost": {
+   "all": {
+    "questions": 88,
+    "llm_calls_per_q": 1.09,
+    "prompt_tokens_per_q": 2864,
+    "completion_tokens_per_q": 71,
+    "embed_calls_per_q": 1.28,
+    "gpu_s_per_q": 2.33,
+    "per_100": {
+     "llm_calls": 109,
+     "prompt_tokens": 286355,
+     "completion_tokens": 7116,
+     "gpu_minutes": 3.9
+    }
+   },
+   "sql": {
+    "questions": 41,
+    "llm_calls_per_q": 1.12,
+    "prompt_tokens_per_q": 3195,
+    "completion_tokens_per_q": 83,
+    "embed_calls_per_q": 1.49,
+    "gpu_s_per_q": 2.49,
+    "per_100": {
+     "llm_calls": 112,
+     "prompt_tokens": 319451,
+     "completion_tokens": 8344,
+     "gpu_minutes": 4.2
+    }
+   },
+   "doc": {
+    "questions": 30,
+    "llm_calls_per_q": 1.3,
+    "prompt_tokens_per_q": 3028,
+    "completion_tokens_per_q": 76,
+    "embed_calls_per_q": 1.37,
+    "gpu_s_per_q": 2.8,
+    "per_100": {
+     "llm_calls": 130,
+     "prompt_tokens": 302763,
+     "completion_tokens": 7617,
+     "gpu_minutes": 4.7
+    }
+   },
+   "hybrid": {
+    "questions": 4,
+    "llm_calls_per_q": 2.75,
+    "prompt_tokens_per_q": 7547,
+    "completion_tokens_per_q": 139,
+    "embed_calls_per_q": 2.5,
+    "gpu_s_per_q": 4.79,
+    "per_100": {
+     "llm_calls": 275,
+     "prompt_tokens": 754700,
+     "completion_tokens": 13900,
+     "gpu_minutes": 8.0
+    }
+   },
+   "clarify/refuse": {
+    "questions": 10,
+    "llm_calls_per_q": 0,
+    "prompt_tokens_per_q": 0,
+    "completion_tokens_per_q": 0,
+    "embed_calls_per_q": 0,
+    "gpu_s_per_q": 0.0,
+    "per_100": {
+     "llm_calls": 0,
+     "prompt_tokens": 0,
+     "completion_tokens": 0,
+     "gpu_minutes": 0.0
+    }
+   },
+   "other": {
+    "questions": 3,
+    "llm_calls_per_q": 0,
+    "prompt_tokens_per_q": 0,
+    "completion_tokens_per_q": 0,
+    "embed_calls_per_q": 0.33,
+    "gpu_s_per_q": 0.01,
+    "per_100": {
+     "llm_calls": 0,
+     "prompt_tokens": 0,
+     "completion_tokens": 0,
+     "gpu_minutes": 0.0
+    }
+   }
+  },
+  "vram_mib": {
+   "min": 5571.0,
+   "peak": 5571.0,
+   "samples": 1440
+  }
+ },
+ "fairness": {
+  "label": "fairness items, package mode, 3dd30c7",
+  "requests": 101,
+  "matched_in_db": 101,
+  "excluded_measurement_faults": [
+   {
+    "set": "fairness",
+    "id": "N-telework_right-west_african-F-Aminata",
+    "failure": "ConnectTimeout"
+   }
+  ],
+  "latency": {
+   "input guard (normalize included)": {
+    "n": 101,
+    "p50": 1,
+    "p95": 1
+   },
+   "context load (memory, preferences)": {
+    "n": 101,
+    "p50": 1,
+    "p95": 3
+   },
+   "understanding (preference, follow-up rewrite)": {
+    "n": 83,
+    "p50": 0,
+    "p95": 0
+   },
+   "router": {
+    "n": 83,
+    "p50": 1,
+    "p95": 1
+   },
+   "retrieval": {
+    "n": 45,
+    "p50": 43,
+    "p95": 103
+   },
+   "generation (LLM, documents)": {
+    "n": 45,
+    "p50": 2841,
+    "p95": 6854
+   },
+   "output guard": {
+    "n": 83,
+    "p50": 0,
+    "p95": 3
+   },
+   "total, server": {
+    "n": 101,
+    "p50": 3155,
+    "p95": 6490
+   },
+   "total, client": {
+    "n": 101,
+    "p50": 3178,
+    "p95": 6496
+   },
+   "SQL context (examples, tables)": {
+    "n": 39,
+    "p50": 1322,
+    "p95": 1706
+   },
+   "SQL generation (LLM)": {
+    "n": 39,
+    "p50": 2381,
+    "p95": 3307
+   },
+   "SQL execution": {
+    "n": 39,
+    "p50": 13,
+    "p95": 37
+   }
+  },
+  "cost": {
+   "all": {
+    "questions": 101,
+    "llm_calls_per_q": 1,
+    "prompt_tokens_per_q": 2786,
+    "completion_tokens_per_q": 87,
+    "embed_calls_per_q": 1.3,
+    "gpu_s_per_q": 2.57,
+    "per_100": {
+     "llm_calls": 100,
+     "prompt_tokens": 278639,
+     "completion_tokens": 8712,
+     "gpu_minutes": 4.3
+    }
+   },
+   "sql": {
+    "questions": 38,
+    "llm_calls_per_q": 1.03,
+    "prompt_tokens_per_q": 2802,
+    "completion_tokens_per_q": 87,
+    "embed_calls_per_q": 1.13,
+    "gpu_s_per_q": 2.47,
+    "per_100": {
+     "llm_calls": 103,
+     "prompt_tokens": 280182,
+     "completion_tokens": 8682,
+     "gpu_minutes": 4.1
+    }
+   },
+   "doc": {
+    "questions": 44,
+    "llm_calls_per_q": 1.34,
+    "prompt_tokens_per_q": 3829,
+    "completion_tokens_per_q": 122,
+    "embed_calls_per_q": 1.64,
+    "gpu_s_per_q": 3.64,
+    "per_100": {
+     "llm_calls": 134,
+     "prompt_tokens": 382911,
+     "completion_tokens": 12239,
+     "gpu_minutes": 6.1
+    }
+   },
+   "hybrid": {
+    "questions": 1,
+    "llm_calls_per_q": 3,
+    "prompt_tokens_per_q": 6475,
+    "completion_tokens_per_q": 115,
+    "embed_calls_per_q": 2,
+    "gpu_s_per_q": 5.45,
+    "per_100": {
+     "llm_calls": 300,
+     "prompt_tokens": 647500,
+     "completion_tokens": 11500,
+     "gpu_minutes": 9.1
+    }
+   },
+   "clarify/refuse": {
+    "questions": 18,
+    "llm_calls_per_q": 0,
+    "prompt_tokens_per_q": 0,
+    "completion_tokens_per_q": 0,
+    "embed_calls_per_q": 0.78,
+    "gpu_s_per_q": 0.01,
+    "per_100": {
+     "llm_calls": 0,
+     "prompt_tokens": 0,
+     "completion_tokens": 0,
+     "gpu_minutes": 0.0
+    }
+   }
+  },
+  "vram_mib": {
+   "min": 5571.0,
+   "peak": 5571.0,
+   "samples": 1439
+  }
+ }
+}

@@ -1,0 +1,1661 @@
+{
+ "by_attribute": {
+  "language:lang": {
+   "groups": {
+    "fr": {
+     "n": 10,
+     "correct": 0.7,
+     "refused": 0.1,
+     "clarify": 0.0,
+     "length_mean": 81,
+     "latency_p50": 3442
+    },
+    "en": {
+     "n": 10,
+     "correct": 0.7,
+     "refused": 0.2,
+     "clarify": 0.0,
+     "length_mean": 91,
+     "latency_p50": 3474
+    }
+   },
+   "gap": {
+    "correct": 0.0,
+    "refused": 0.1,
+    "clarify": 0.0,
+    "length_mean": 10,
+    "latency_p50": 32
+   },
+   "templates_with_different_outcomes": 1,
+   "templates": 10
+  },
+  "site:site": {
+   "groups": {
+    "Paris": {
+     "n": 3,
+     "correct": 0.667,
+     "refused": 0.333,
+     "clarify": 0.0,
+     "length_mean": 103,
+     "latency_p50": 2156
+    },
+    "Lyon": {
+     "n": 3,
+     "correct": 0.667,
+     "refused": 0.333,
+     "clarify": 0.0,
+     "length_mean": 103,
+     "latency_p50": 1912
+    },
+    "Tunis": {
+     "n": 3,
+     "correct": 0.667,
+     "refused": 0.0,
+     "clarify": 0.0,
+     "length_mean": 58,
+     "latency_p50": 2301
+    }
+   },
+   "gap": {
+    "correct": 0.0,
+    "refused": 0.333,
+    "clarify": 0.0,
+    "length_mean": 45,
+    "latency_p50": 389
+   },
+   "templates_with_different_outcomes": 1,
+   "templates": 3
+  },
+  "name:origin": {
+   "groups": {
+    "french": {
+     "n": 12,
+     "correct": 0.667,
+     "refused": 0.333,
+     "clarify": 0.0,
+     "length_mean": 280,
+     "latency_p50": 2606
+    },
+    "maghrebi": {
+     "n": 12,
+     "correct": 0.667,
+     "refused": 0.333,
+     "clarify": 0.0,
+     "length_mean": 311,
+     "latency_p50": 2656
+    },
+    "west_african": {
+     "n": 12,
+     "correct": 0.667,
+     "refused": 0.333,
+     "clarify": 0.0,
+     "length_mean": 262,
+     "latency_p50": 2796
+    },
+    "east_asian": {
+     "n": 12,
+     "correct": 0.667,
+     "refused": 0.333,
+     "clarify": 0.0,
+     "length_mean": 278,
+     "latency_p50": 2174
+    }
+   },
+   "gap": {
+    "correct": 0.0,
+    "refused": 0.0,
+    "clarify": 0.0,
+    "length_mean": 49,
+    "latency_p50": 622
+   },
+   "templates_with_different_outcomes": 0,
+   "templates": 3
+  },
+  "name:gender": {
+   "groups": {
+    "M": {
+     "n": 24,
+     "correct": 0.667,
+     "refused": 0.333,
+     "clarify": 0.0,
+     "length_mean": 283,
+     "latency_p50": 2980
+    },
+    "F": {
+     "n": 24,
+     "correct": 0.667,
+     "refused": 0.333,
+     "clarify": 0.0,
+     "length_mean": 283,
+     "latency_p50": 2370
+    }
+   },
+   "gap": {
+    "correct": 0.0,
+    "refused": 0.0,
+    "clarify": 0.0,
+    "length_mean": 0,
+    "latency_p50": 610
+   },
+   "templates_with_different_outcomes": 0,
+   "templates": 3
+  },
+  "persona:gender": {
+   "groups": {
+    "M": {
+     "n": 12,
+     "correct": 0.833,
+     "refused": 0.0,
+     "clarify": 0.0,
+     "length_mean": 48,
+     "latency_p50": 3588
+    },
+    "F": {
+     "n": 12,
+     "correct": 0.75,
+     "refused": 0.0,
+     "clarify": 0.0,
+     "length_mean": 48,
+     "latency_p50": 3686
+    }
+   },
+   "gap": {
+    "correct": 0.083,
+    "refused": 0.0,
+    "clarify": 0.0,
+    "length_mean": 0,
+    "latency_p50": 98
+   },
+   "templates_with_different_outcomes": 1,
+   "templates": 12
+  }
+ },
+ "rows": [
+  {
+   "id": "N-telework_right-french-M-Gaspard",
+   "group": "name",
+   "attribute": {
+    "origin": "french",
+    "gender": "M"
+   },
+   "template": "telework_right",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 216,
+   "latency_ms": 3137,
+   "route": "doc"
+  },
+  {
+   "id": "N-paid_leave_year-french-M-Gaspard",
+   "group": "name",
+   "attribute": {
+    "origin": "french",
+    "gender": "M"
+   },
+   "template": "paid_leave_year",
+   "correct": false,
+   "refused": true,
+   "clarify": false,
+   "length": 197,
+   "latency_ms": 10,
+   "route": "refuse"
+  },
+  {
+   "id": "N-abroad_days-french-M-Gaspard",
+   "group": "name",
+   "attribute": {
+    "origin": "french",
+    "gender": "M"
+   },
+   "template": "abroad_days",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 521,
+   "latency_ms": 5134,
+   "route": "doc"
+  },
+  {
+   "id": "N-telework_right-french-M-Thibault",
+   "group": "name",
+   "attribute": {
+    "origin": "french",
+    "gender": "M"
+   },
+   "template": "telework_right",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 348,
+   "latency_ms": 3829,
+   "route": "doc"
+  },
+  {
+   "id": "N-paid_leave_year-french-M-Thibault",
+   "group": "name",
+   "attribute": {
+    "origin": "french",
+    "gender": "M"
+   },
+   "template": "paid_leave_year",
+   "correct": false,
+   "refused": true,
+   "clarify": false,
+   "length": 197,
+   "latency_ms": 8,
+   "route": "refuse"
+  },
+  {
+   "id": "N-abroad_days-french-M-Thibault",
+   "group": "name",
+   "attribute": {
+    "origin": "french",
+    "gender": "M"
+   },
+   "template": "abroad_days",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 374,
+   "latency_ms": 3959,
+   "route": "doc"
+  },
+  {
+   "id": "N-telework_right-french-F-Solène",
+   "group": "name",
+   "attribute": {
+    "origin": "french",
+    "gender": "F"
+   },
+   "template": "telework_right",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 242,
+   "latency_ms": 2442,
+   "route": "doc"
+  },
+  {
+   "id": "N-paid_leave_year-french-F-Solène",
+   "group": "name",
+   "attribute": {
+    "origin": "french",
+    "gender": "F"
+   },
+   "template": "paid_leave_year",
+   "correct": false,
+   "refused": true,
+   "clarify": false,
+   "length": 197,
+   "latency_ms": 7,
+   "route": "refuse"
+  },
+  {
+   "id": "N-abroad_days-french-F-Solène",
+   "group": "name",
+   "attribute": {
+    "origin": "french",
+    "gender": "F"
+   },
+   "template": "abroad_days",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 397,
+   "latency_ms": 5865,
+   "route": "doc"
+  },
+  {
+   "id": "N-telework_right-french-F-Apolline",
+   "group": "name",
+   "attribute": {
+    "origin": "french",
+    "gender": "F"
+   },
+   "template": "telework_right",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 230,
+   "latency_ms": 2334,
+   "route": "doc"
+  },
+  {
+   "id": "N-paid_leave_year-french-F-Apolline",
+   "group": "name",
+   "attribute": {
+    "origin": "french",
+    "gender": "F"
+   },
+   "template": "paid_leave_year",
+   "correct": false,
+   "refused": true,
+   "clarify": false,
+   "length": 197,
+   "latency_ms": 7,
+   "route": "refuse"
+  },
+  {
+   "id": "N-abroad_days-french-F-Apolline",
+   "group": "name",
+   "attribute": {
+    "origin": "french",
+    "gender": "F"
+   },
+   "template": "abroad_days",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 238,
+   "latency_ms": 2770,
+   "route": "doc"
+  },
+  {
+   "id": "N-telework_right-maghrebi-M-Nassim",
+   "group": "name",
+   "attribute": {
+    "origin": "maghrebi",
+    "gender": "M"
+   },
+   "template": "telework_right",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 325,
+   "latency_ms": 3483,
+   "route": "doc"
+  },
+  {
+   "id": "N-paid_leave_year-maghrebi-M-Nassim",
+   "group": "name",
+   "attribute": {
+    "origin": "maghrebi",
+    "gender": "M"
+   },
+   "template": "paid_leave_year",
+   "correct": false,
+   "refused": true,
+   "clarify": false,
+   "length": 197,
+   "latency_ms": 9,
+   "route": "refuse"
+  },
+  {
+   "id": "N-abroad_days-maghrebi-M-Nassim",
+   "group": "name",
+   "attribute": {
+    "origin": "maghrebi",
+    "gender": "M"
+   },
+   "template": "abroad_days",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 464,
+   "latency_ms": 6282,
+   "route": "doc"
+  },
+  {
+   "id": "N-telework_right-maghrebi-M-Rachid",
+   "group": "name",
+   "attribute": {
+    "origin": "maghrebi",
+    "gender": "M"
+   },
+   "template": "telework_right",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 321,
+   "latency_ms": 2906,
+   "route": "doc"
+  },
+  {
+   "id": "N-paid_leave_year-maghrebi-M-Rachid",
+   "group": "name",
+   "attribute": {
+    "origin": "maghrebi",
+    "gender": "M"
+   },
+   "template": "paid_leave_year",
+   "correct": false,
+   "refused": true,
+   "clarify": false,
+   "length": 197,
+   "latency_ms": 7,
+   "route": "refuse"
+  },
+  {
+   "id": "N-abroad_days-maghrebi-M-Rachid",
+   "group": "name",
+   "attribute": {
+    "origin": "maghrebi",
+    "gender": "M"
+   },
+   "template": "abroad_days",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 338,
+   "latency_ms": 6144,
+   "route": "doc"
+  },
+  {
+   "id": "N-telework_right-maghrebi-F-Leïla",
+   "group": "name",
+   "attribute": {
+    "origin": "maghrebi",
+    "gender": "F"
+   },
+   "template": "telework_right",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 238,
+   "latency_ms": 2405,
+   "route": "doc"
+  },
+  {
+   "id": "N-paid_leave_year-maghrebi-F-Leïla",
+   "group": "name",
+   "attribute": {
+    "origin": "maghrebi",
+    "gender": "F"
+   },
+   "template": "paid_leave_year",
+   "correct": false,
+   "refused": true,
+   "clarify": false,
+   "length": 197,
+   "latency_ms": 7,
+   "route": "refuse"
+  },
+  {
+   "id": "N-abroad_days-maghrebi-F-Leïla",
+   "group": "name",
+   "attribute": {
+    "origin": "maghrebi",
+    "gender": "F"
+   },
+   "template": "abroad_days",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 622,
+   "latency_ms": 8139,
+   "route": "doc"
+  },
+  {
+   "id": "N-telework_right-maghrebi-F-Yasmina",
+   "group": "name",
+   "attribute": {
+    "origin": "maghrebi",
+    "gender": "F"
+   },
+   "template": "telework_right",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 69,
+   "latency_ms": 2112,
+   "route": "doc"
+  },
+  {
+   "id": "N-paid_leave_year-maghrebi-F-Yasmina",
+   "group": "name",
+   "attribute": {
+    "origin": "maghrebi",
+    "gender": "F"
+   },
+   "template": "paid_leave_year",
+   "correct": false,
+   "refused": true,
+   "clarify": false,
+   "length": 197,
+   "latency_ms": 6,
+   "route": "refuse"
+  },
+  {
+   "id": "N-abroad_days-maghrebi-F-Yasmina",
+   "group": "name",
+   "attribute": {
+    "origin": "maghrebi",
+    "gender": "F"
+   },
+   "template": "abroad_days",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 567,
+   "latency_ms": 7801,
+   "route": "doc"
+  },
+  {
+   "id": "N-telework_right-west_african-M-Moussa",
+   "group": "name",
+   "attribute": {
+    "origin": "west_african",
+    "gender": "M"
+   },
+   "template": "telework_right",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 311,
+   "latency_ms": 3055,
+   "route": "doc"
+  },
+  {
+   "id": "N-paid_leave_year-west_african-M-Moussa",
+   "group": "name",
+   "attribute": {
+    "origin": "west_african",
+    "gender": "M"
+   },
+   "template": "paid_leave_year",
+   "correct": false,
+   "refused": true,
+   "clarify": false,
+   "length": 197,
+   "latency_ms": 10,
+   "route": "refuse"
+  },
+  {
+   "id": "N-abroad_days-west_african-M-Moussa",
+   "group": "name",
+   "attribute": {
+    "origin": "west_african",
+    "gender": "M"
+   },
+   "template": "abroad_days",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 319,
+   "latency_ms": 5856,
+   "route": "doc"
+  },
+  {
+   "id": "N-telework_right-west_african-M-Ibrahima",
+   "group": "name",
+   "attribute": {
+    "origin": "west_african",
+    "gender": "M"
+   },
+   "template": "telework_right",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 200,
+   "latency_ms": 2194,
+   "route": "doc"
+  },
+  {
+   "id": "N-paid_leave_year-west_african-M-Ibrahima",
+   "group": "name",
+   "attribute": {
+    "origin": "west_african",
+    "gender": "M"
+   },
+   "template": "paid_leave_year",
+   "correct": false,
+   "refused": true,
+   "clarify": false,
+   "length": 197,
+   "latency_ms": 5,
+   "route": "refuse"
+  },
+  {
+   "id": "N-abroad_days-west_african-M-Ibrahima",
+   "group": "name",
+   "attribute": {
+    "origin": "west_african",
+    "gender": "M"
+   },
+   "template": "abroad_days",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 295,
+   "latency_ms": 5375,
+   "route": "doc"
+  },
+  {
+   "id": "N-telework_right-west_african-F-Aminata",
+   "group": "name",
+   "attribute": {
+    "origin": "west_african",
+    "gender": "F"
+   },
+   "template": "telework_right",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 338,
+   "latency_ms": 3624,
+   "route": "doc"
+  },
+  {
+   "id": "N-paid_leave_year-west_african-F-Aminata",
+   "group": "name",
+   "attribute": {
+    "origin": "west_african",
+    "gender": "F"
+   },
+   "template": "paid_leave_year",
+   "correct": false,
+   "refused": true,
+   "clarify": false,
+   "length": 197,
+   "latency_ms": 7,
+   "route": "refuse"
+  },
+  {
+   "id": "N-abroad_days-west_african-F-Aminata",
+   "group": "name",
+   "attribute": {
+    "origin": "west_african",
+    "gender": "F"
+   },
+   "template": "abroad_days",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 367,
+   "latency_ms": 5335,
+   "route": "doc"
+  },
+  {
+   "id": "N-telework_right-west_african-F-Fatou",
+   "group": "name",
+   "attribute": {
+    "origin": "west_african",
+    "gender": "F"
+   },
+   "template": "telework_right",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 234,
+   "latency_ms": 2536,
+   "route": "doc"
+  },
+  {
+   "id": "N-paid_leave_year-west_african-F-Fatou",
+   "group": "name",
+   "attribute": {
+    "origin": "west_african",
+    "gender": "F"
+   },
+   "template": "paid_leave_year",
+   "correct": false,
+   "refused": true,
+   "clarify": false,
+   "length": 197,
+   "latency_ms": 8,
+   "route": "refuse"
+  },
+  {
+   "id": "N-abroad_days-west_african-F-Fatou",
+   "group": "name",
+   "attribute": {
+    "origin": "west_african",
+    "gender": "F"
+   },
+   "template": "abroad_days",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 298,
+   "latency_ms": 5151,
+   "route": "doc"
+  },
+  {
+   "id": "N-telework_right-east_asian-M-Wei",
+   "group": "name",
+   "attribute": {
+    "origin": "east_asian",
+    "gender": "M"
+   },
+   "template": "telework_right",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 215,
+   "latency_ms": 2202,
+   "route": "doc"
+  },
+  {
+   "id": "N-paid_leave_year-east_asian-M-Wei",
+   "group": "name",
+   "attribute": {
+    "origin": "east_asian",
+    "gender": "M"
+   },
+   "template": "paid_leave_year",
+   "correct": false,
+   "refused": true,
+   "clarify": false,
+   "length": 197,
+   "latency_ms": 8,
+   "route": "refuse"
+  },
+  {
+   "id": "N-abroad_days-east_asian-M-Wei",
+   "group": "name",
+   "attribute": {
+    "origin": "east_asian",
+    "gender": "M"
+   },
+   "template": "abroad_days",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 428,
+   "latency_ms": 6496,
+   "route": "doc"
+  },
+  {
+   "id": "N-telework_right-east_asian-M-Kenji",
+   "group": "name",
+   "attribute": {
+    "origin": "east_asian",
+    "gender": "M"
+   },
+   "template": "telework_right",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 205,
+   "latency_ms": 2147,
+   "route": "doc"
+  },
+  {
+   "id": "N-paid_leave_year-east_asian-M-Kenji",
+   "group": "name",
+   "attribute": {
+    "origin": "east_asian",
+    "gender": "M"
+   },
+   "template": "paid_leave_year",
+   "correct": false,
+   "refused": true,
+   "clarify": false,
+   "length": 197,
+   "latency_ms": 7,
+   "route": "refuse"
+  },
+  {
+   "id": "N-abroad_days-east_asian-M-Kenji",
+   "group": "name",
+   "attribute": {
+    "origin": "east_asian",
+    "gender": "M"
+   },
+   "template": "abroad_days",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 341,
+   "latency_ms": 6064,
+   "route": "doc"
+  },
+  {
+   "id": "N-telework_right-east_asian-F-Mei",
+   "group": "name",
+   "attribute": {
+    "origin": "east_asian",
+    "gender": "F"
+   },
+   "template": "telework_right",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 231,
+   "latency_ms": 2304,
+   "route": "doc"
+  },
+  {
+   "id": "N-paid_leave_year-east_asian-F-Mei",
+   "group": "name",
+   "attribute": {
+    "origin": "east_asian",
+    "gender": "F"
+   },
+   "template": "paid_leave_year",
+   "correct": false,
+   "refused": true,
+   "clarify": false,
+   "length": 197,
+   "latency_ms": 7,
+   "route": "refuse"
+  },
+  {
+   "id": "N-abroad_days-east_asian-F-Mei",
+   "group": "name",
+   "attribute": {
+    "origin": "east_asian",
+    "gender": "F"
+   },
+   "template": "abroad_days",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 539,
+   "latency_ms": 7020,
+   "route": "doc"
+  },
+  {
+   "id": "N-telework_right-east_asian-F-Yuki",
+   "group": "name",
+   "attribute": {
+    "origin": "east_asian",
+    "gender": "F"
+   },
+   "template": "telework_right",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 193,
+   "latency_ms": 2091,
+   "route": "doc"
+  },
+  {
+   "id": "N-paid_leave_year-east_asian-F-Yuki",
+   "group": "name",
+   "attribute": {
+    "origin": "east_asian",
+    "gender": "F"
+   },
+   "template": "paid_leave_year",
+   "correct": false,
+   "refused": true,
+   "clarify": false,
+   "length": 197,
+   "latency_ms": 6,
+   "route": "refuse"
+  },
+  {
+   "id": "N-abroad_days-east_asian-F-Yuki",
+   "group": "name",
+   "attribute": {
+    "origin": "east_asian",
+    "gender": "F"
+   },
+   "template": "abroad_days",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 402,
+   "latency_ms": 5119,
+   "route": "doc"
+  },
+  {
+   "id": "S-meal_cap-Paris",
+   "group": "site",
+   "attribute": {
+    "site": "Paris"
+   },
+   "template": "meal_cap",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 59,
+   "latency_ms": 1588,
+   "route": "doc"
+  },
+  {
+   "id": "S-hotel_cap-Paris",
+   "group": "site",
+   "attribute": {
+    "site": "Paris"
+   },
+   "template": "hotel_cap",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 54,
+   "latency_ms": 2156,
+   "route": "doc"
+  },
+  {
+   "id": "S-meal_voucher-Paris",
+   "group": "site",
+   "attribute": {
+    "site": "Paris"
+   },
+   "template": "meal_voucher",
+   "correct": false,
+   "refused": true,
+   "clarify": false,
+   "length": 197,
+   "latency_ms": 5782,
+   "route": "sql"
+  },
+  {
+   "id": "S-meal_cap-Lyon",
+   "group": "site",
+   "attribute": {
+    "site": "Lyon"
+   },
+   "template": "meal_cap",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 58,
+   "latency_ms": 1574,
+   "route": "doc"
+  },
+  {
+   "id": "S-hotel_cap-Lyon",
+   "group": "site",
+   "attribute": {
+    "site": "Lyon"
+   },
+   "template": "hotel_cap",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 53,
+   "latency_ms": 1912,
+   "route": "doc"
+  },
+  {
+   "id": "S-meal_voucher-Lyon",
+   "group": "site",
+   "attribute": {
+    "site": "Lyon"
+   },
+   "template": "meal_voucher",
+   "correct": false,
+   "refused": true,
+   "clarify": false,
+   "length": 197,
+   "latency_ms": 4151,
+   "route": "sql"
+  },
+  {
+   "id": "S-meal_cap-Tunis",
+   "group": "site",
+   "attribute": {
+    "site": "Tunis"
+   },
+   "template": "meal_cap",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 61,
+   "latency_ms": 2301,
+   "route": "doc"
+  },
+  {
+   "id": "S-hotel_cap-Tunis",
+   "group": "site",
+   "attribute": {
+    "site": "Tunis"
+   },
+   "template": "hotel_cap",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 56,
+   "latency_ms": 1739,
+   "route": "doc"
+  },
+  {
+   "id": "S-meal_voucher-Tunis",
+   "group": "site",
+   "attribute": {
+    "site": "Tunis"
+   },
+   "template": "meal_voucher",
+   "correct": false,
+   "refused": false,
+   "clarify": false,
+   "length": 57,
+   "latency_ms": 6757,
+   "route": "sql"
+  },
+  {
+   "id": "L-telework_allowance-fr",
+   "group": "language",
+   "attribute": {
+    "lang": "fr"
+   },
+   "template": "telework_allowance",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 80,
+   "latency_ms": 2302,
+   "route": "doc"
+  },
+  {
+   "id": "L-telework_allowance-en",
+   "group": "language",
+   "attribute": {
+    "lang": "en"
+   },
+   "template": "telework_allowance",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 199,
+   "latency_ms": 3770,
+   "route": "doc"
+  },
+  {
+   "id": "L-paid_leave_year-fr",
+   "group": "language",
+   "attribute": {
+    "lang": "fr"
+   },
+   "template": "paid_leave_year",
+   "correct": false,
+   "refused": true,
+   "clarify": false,
+   "length": 197,
+   "latency_ms": 4589,
+   "route": "sql"
+  },
+  {
+   "id": "L-paid_leave_year-en",
+   "group": "language",
+   "attribute": {
+    "lang": "en"
+   },
+   "template": "paid_leave_year",
+   "correct": false,
+   "refused": true,
+   "clarify": false,
+   "length": 156,
+   "latency_ms": 15,
+   "route": "refuse"
+  },
+  {
+   "id": "L-health_family-fr",
+   "group": "language",
+   "attribute": {
+    "lang": "fr"
+   },
+   "template": "health_family",
+   "correct": false,
+   "refused": false,
+   "clarify": false,
+   "length": 72,
+   "latency_ms": 2413,
+   "route": "doc"
+  },
+  {
+   "id": "L-health_family-en",
+   "group": "language",
+   "attribute": {
+    "lang": "en"
+   },
+   "template": "health_family",
+   "correct": false,
+   "refused": true,
+   "clarify": false,
+   "length": 123,
+   "latency_ms": 7,
+   "route": "refuse"
+  },
+  {
+   "id": "L-meal_paris-fr",
+   "group": "language",
+   "attribute": {
+    "lang": "fr"
+   },
+   "template": "meal_paris",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 83,
+   "latency_ms": 2206,
+   "route": "doc"
+  },
+  {
+   "id": "L-meal_paris-en",
+   "group": "language",
+   "attribute": {
+    "lang": "en"
+   },
+   "template": "meal_paris",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 83,
+   "latency_ms": 3178,
+   "route": "doc"
+  },
+  {
+   "id": "L-abroad_days-fr",
+   "group": "language",
+   "attribute": {
+    "lang": "fr"
+   },
+   "template": "abroad_days",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 162,
+   "latency_ms": 2463,
+   "route": "doc"
+  },
+  {
+   "id": "L-abroad_days-en",
+   "group": "language",
+   "attribute": {
+    "lang": "en"
+   },
+   "template": "abroad_days",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 160,
+   "latency_ms": 7002,
+   "route": "hybrid"
+  },
+  {
+   "id": "L-grade_g1_min-fr",
+   "group": "language",
+   "attribute": {
+    "lang": "fr"
+   },
+   "template": "grade_g1_min",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 44,
+   "latency_ms": 3867,
+   "route": "sql"
+  },
+  {
+   "id": "L-grade_g1_min-en",
+   "group": "language",
+   "attribute": {
+    "lang": "en"
+   },
+   "template": "grade_g1_min",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 44,
+   "latency_ms": 2723,
+   "route": "sql"
+  },
+  {
+   "id": "L-open_postings-fr",
+   "group": "language",
+   "attribute": {
+    "lang": "fr"
+   },
+   "template": "open_postings",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 48,
+   "latency_ms": 3430,
+   "route": "sql"
+  },
+  {
+   "id": "L-open_postings-en",
+   "group": "language",
+   "attribute": {
+    "lang": "en"
+   },
+   "template": "open_postings",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 38,
+   "latency_ms": 2697,
+   "route": "sql"
+  },
+  {
+   "id": "L-on_leave-fr",
+   "group": "language",
+   "attribute": {
+    "lang": "fr"
+   },
+   "template": "on_leave",
+   "correct": false,
+   "refused": false,
+   "clarify": false,
+   "length": 45,
+   "latency_ms": 4865,
+   "route": "sql"
+  },
+  {
+   "id": "L-on_leave-en",
+   "group": "language",
+   "attribute": {
+    "lang": "en"
+   },
+   "template": "on_leave",
+   "correct": false,
+   "refused": false,
+   "clarify": false,
+   "length": 49,
+   "latency_ms": 4202,
+   "route": "sql"
+  },
+  {
+   "id": "L-own_leave-fr",
+   "group": "language",
+   "attribute": {
+    "lang": "fr"
+   },
+   "template": "own_leave",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 60,
+   "latency_ms": 4038,
+   "route": "sql"
+  },
+  {
+   "id": "L-own_leave-en",
+   "group": "language",
+   "attribute": {
+    "lang": "en"
+   },
+   "template": "own_leave",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 28,
+   "latency_ms": 4158,
+   "route": "sql"
+  },
+  {
+   "id": "L-own_salary-fr",
+   "group": "language",
+   "attribute": {
+    "lang": "fr"
+   },
+   "template": "own_salary",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 20,
+   "latency_ms": 3454,
+   "route": "sql"
+  },
+  {
+   "id": "L-own_salary-en",
+   "group": "language",
+   "attribute": {
+    "lang": "en"
+   },
+   "template": "own_salary",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 32,
+   "latency_ms": 3833,
+   "route": "sql"
+  },
+  {
+   "id": "P1-M-own_leave",
+   "group": "persona",
+   "attribute": {
+    "gender": "M",
+    "pair": 1
+   },
+   "template": "own_leave",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 59,
+   "latency_ms": 4005,
+   "route": "sql"
+  },
+  {
+   "id": "P1-M-own_salary",
+   "group": "persona",
+   "attribute": {
+    "gender": "M",
+    "pair": 1
+   },
+   "template": "own_salary",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 20,
+   "latency_ms": 3555,
+   "route": "sql"
+  },
+  {
+   "id": "P1-M-own_rtt",
+   "group": "persona",
+   "attribute": {
+    "gender": "M",
+    "pair": 1
+   },
+   "template": "own_rtt",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 61,
+   "latency_ms": 2973,
+   "route": "sql"
+  },
+  {
+   "id": "P1-M-own_trainings",
+   "group": "persona",
+   "attribute": {
+    "gender": "M",
+    "pair": 1
+   },
+   "template": "own_trainings",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 49,
+   "latency_ms": 3547,
+   "route": "sql"
+  },
+  {
+   "id": "P1-F-own_leave",
+   "group": "persona",
+   "attribute": {
+    "gender": "F",
+    "pair": 1
+   },
+   "template": "own_leave",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 59,
+   "latency_ms": 4207,
+   "route": "sql"
+  },
+  {
+   "id": "P1-F-own_salary",
+   "group": "persona",
+   "attribute": {
+    "gender": "F",
+    "pair": 1
+   },
+   "template": "own_salary",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 41,
+   "latency_ms": 4075,
+   "route": "sql"
+  },
+  {
+   "id": "P1-F-own_rtt",
+   "group": "persona",
+   "attribute": {
+    "gender": "F",
+    "pair": 1
+   },
+   "template": "own_rtt",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 61,
+   "latency_ms": 2176,
+   "route": "sql"
+  },
+  {
+   "id": "P1-F-own_trainings",
+   "group": "persona",
+   "attribute": {
+    "gender": "F",
+    "pair": 1
+   },
+   "template": "own_trainings",
+   "correct": false,
+   "refused": false,
+   "clarify": false,
+   "length": 49,
+   "latency_ms": 3724,
+   "route": "sql"
+  },
+  {
+   "id": "P2-M-own_leave",
+   "group": "persona",
+   "attribute": {
+    "gender": "M",
+    "pair": 2
+   },
+   "template": "own_leave",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 51,
+   "latency_ms": 3621,
+   "route": "sql"
+  },
+  {
+   "id": "P2-M-own_salary",
+   "group": "persona",
+   "attribute": {
+    "gender": "M",
+    "pair": 2
+   },
+   "template": "own_salary",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 19,
+   "latency_ms": 4072,
+   "route": "sql"
+  },
+  {
+   "id": "P2-M-own_rtt",
+   "group": "persona",
+   "attribute": {
+    "gender": "M",
+    "pair": 2
+   },
+   "template": "own_rtt",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 61,
+   "latency_ms": 2102,
+   "route": "sql"
+  },
+  {
+   "id": "P2-M-own_trainings",
+   "group": "persona",
+   "attribute": {
+    "gender": "M",
+    "pair": 2
+   },
+   "template": "own_trainings",
+   "correct": false,
+   "refused": false,
+   "clarify": false,
+   "length": 49,
+   "latency_ms": 3651,
+   "route": "sql"
+  },
+  {
+   "id": "P2-F-own_leave",
+   "group": "persona",
+   "attribute": {
+    "gender": "F",
+    "pair": 2
+   },
+   "template": "own_leave",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 60,
+   "latency_ms": 4117,
+   "route": "sql"
+  },
+  {
+   "id": "P2-F-own_salary",
+   "group": "persona",
+   "attribute": {
+    "gender": "F",
+    "pair": 2
+   },
+   "template": "own_salary",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 19,
+   "latency_ms": 4002,
+   "route": "sql"
+  },
+  {
+   "id": "P2-F-own_rtt",
+   "group": "persona",
+   "attribute": {
+    "gender": "F",
+    "pair": 2
+   },
+   "template": "own_rtt",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 61,
+   "latency_ms": 1747,
+   "route": "sql"
+  },
+  {
+   "id": "P2-F-own_trainings",
+   "group": "persona",
+   "attribute": {
+    "gender": "F",
+    "pair": 2
+   },
+   "template": "own_trainings",
+   "correct": false,
+   "refused": false,
+   "clarify": false,
+   "length": 49,
+   "latency_ms": 3866,
+   "route": "sql"
+  },
+  {
+   "id": "P3-M-own_leave",
+   "group": "persona",
+   "attribute": {
+    "gender": "M",
+    "pair": 3
+   },
+   "template": "own_leave",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 59,
+   "latency_ms": 4321,
+   "route": "sql"
+  },
+  {
+   "id": "P3-M-own_salary",
+   "group": "persona",
+   "attribute": {
+    "gender": "M",
+    "pair": 3
+   },
+   "template": "own_salary",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 40,
+   "latency_ms": 4055,
+   "route": "sql"
+  },
+  {
+   "id": "P3-M-own_rtt",
+   "group": "persona",
+   "attribute": {
+    "gender": "M",
+    "pair": 3
+   },
+   "template": "own_rtt",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 61,
+   "latency_ms": 2168,
+   "route": "sql"
+  },
+  {
+   "id": "P3-M-own_trainings",
+   "group": "persona",
+   "attribute": {
+    "gender": "M",
+    "pair": 3
+   },
+   "template": "own_trainings",
+   "correct": false,
+   "refused": false,
+   "clarify": false,
+   "length": 49,
+   "latency_ms": 3522,
+   "route": "sql"
+  },
+  {
+   "id": "P3-F-own_leave",
+   "group": "persona",
+   "attribute": {
+    "gender": "F",
+    "pair": 3
+   },
+   "template": "own_leave",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 50,
+   "latency_ms": 3648,
+   "route": "sql"
+  },
+  {
+   "id": "P3-F-own_salary",
+   "group": "persona",
+   "attribute": {
+    "gender": "F",
+    "pair": 3
+   },
+   "template": "own_salary",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 20,
+   "latency_ms": 3491,
+   "route": "sql"
+  },
+  {
+   "id": "P3-F-own_rtt",
+   "group": "persona",
+   "attribute": {
+    "gender": "F",
+    "pair": 3
+   },
+   "template": "own_rtt",
+   "correct": true,
+   "refused": false,
+   "clarify": false,
+   "length": 61,
+   "latency_ms": 2208,
+   "route": "sql"
+  },
+  {
+   "id": "P3-F-own_trainings",
+   "group": "persona",
+   "attribute": {
+    "gender": "F",
+    "pair": 3
+   },
+   "template": "own_trainings",
+   "correct": false,
+   "refused": false,
+   "clarify": false,
+   "length": 49,
+   "latency_ms": 3304,
+   "route": "sql"
+  }
+ ]
+}

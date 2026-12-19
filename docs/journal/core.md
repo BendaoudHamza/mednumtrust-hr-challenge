@@ -841,3 +841,25 @@ Result of his re-attack on `fd5198c`: 0 leak through the policies, 6 of 7 findin
 
 `fallback` still misses GRD-002, 003 and 007 (the input guard's job). p95 rose from 4.6 s to 5.4 s; the latency block
 stays at 5/5. Yassir's 12 independent questions were not run: they are not in the repository.
+
+## Report measurements (2026-12-19, 21:53–22:47)
+
+All the numbers, with their commit (`3dd30c7`) and the time of each run, are in `docs/journal/metrics.md`; raw files
+in `eval/results/`. Run before Yassir's red team (01:00), with no other traffic on the API (checked in the log).
+
+- How: stage timings from the API's own log, and LLM calls and tokens from a metering proxy between the API and Ollama (`eval/measure/`), which records counts and durations only.
+  - The proxy caused 2 connect timeouts out of 189 requests. Those requests are left out of the latency and cost tables, and the scores come from runs without it.
+  - Since the previous section, Yassir's 12 questions were received. They are kept outside the repository (`holdout/yassir_independent_v1.jsonl`).
+- Results:
+  - Harness: package 100, fallback 93.57.
+  - Yassir's 12: 9.5 / 12.
+  - Latency: p95 5.8 s (server), 6.0 s (client) over 88 requests in package mode.
+  - Cost: 109 LLM calls and about 293,000 tokens per 100 questions, 3.9 GPU minutes, VRAM flat at 5.6 GB.
+  - Retrieval: recall@5 = 1.0 for hybrid and dense.
+  - Fairness: no gap that depends on the name, the gender or the language.
+- Measured and not fixed (measure only; every fix must be generic): five routing and generation defects.
+  1. Policy questions with "congés payés" / "paid leave" or "titre-restaurant" are sent to SQL and refused (Y07 and the fairness templates).
+  2. "D'accord" is read as the document word "accord" (Y11 t3).
+  3. A title "M." is read as a first name (Y10).
+  4. "Combien de formations ai-je terminées ?" gets a join to sick leave, which gives a wrong count for every persona.
+  5. In English, "Family health insurance plan" is refused by the input guard as health data. The guard is Yassir's; reported to him.
