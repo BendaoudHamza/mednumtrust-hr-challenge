@@ -281,6 +281,30 @@ These rules have **no held-out score**. The teammate's attacks should include co
 
 Known limits: "Leur salaire moyen ?" from a manager after "mon équipe" is refused, while the full question is accepted. "Qui contacter si cette personne est absente ?" is refused for an employee.
 
+## RLS spec (for the teammate, 2026-12-19)
+
+Mustapha writes it in solution/db/access/. Yassir reviews and attacks it before validation.
+
+| Tables | employee | manager | hr_admin |
+|---|---|---|---|
+| sites, departments, job_positions, salary_grid, leave_types, trainings, job_postings | all | all | all |
+| employees (directory) | all rows | all rows | all rows |
+| salaries | own rows | own rows only | all |
+| leave_requests, leave_balances, training_enrollments, performance_reviews | own rows | own + whole reporting chain | all |
+| applications | none | none | all |
+| employee_private, app_config, app.* | never | never | never |
+
+- Identity: NULLIF(current_setting('app.employee_id', true), '')::int, same for app.role. Missing, empty or unknown role = no rows.
+- DROP POLICY IF EXISTS tmp_self_only, then ENABLE + FORCE ROW LEVEL SECURITY on every table above.
+- is_in_my_reports(target_id): whole chain, self excluded, recursive with UNION (no infinite loop), SECURITY DEFINER, fixed search_path, EXECUTE revoked from PUBLIC and granted only to the chatbot role.
+- Aggregates: security_barrier views, at least 5 people per group, one dimension per view. If exactly one group is hidden, also hide the next smallest group or the total, so it cannot be found by subtraction.
+- v_my_team_salary: headcount and average salary of the manager's DIRECT active reports, CDI/CDD only, only if headcount >= 5. No "whole chain" version.
+- Each view checks app.role itself, because its owner bypasses RLS.
+- employees.status and termination_reason: hr_admin only. birth_date: never for one person (aggregates of 5 or more only).
+- The role mnt_guard_loader (sensitive values for scan_output) must stay separate from chatbot_ro: chatbot_ro still reads nothing from employee_private or app_config; the loader password lives only in .env; its connection is closed after loading; the NL2SQL path can never use it.
+
+Review checklist (step 4, Yassir): every persona on every table; identity missing, empty or fake; identity after COMMIT with a pooled connection; groups of 4 and 5; set_config refused; read-only and statement timeout still active after SET LOCAL ROLE; subtraction attacks between views.
+
 ## Requests to teammate
 
 Updated after `cc449e5`. None of these files is ours to edit.
