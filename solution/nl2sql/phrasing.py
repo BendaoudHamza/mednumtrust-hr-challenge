@@ -91,6 +91,18 @@ def labelled(sentence, sql):
     return sentence
 
 
+UNIT = re.compile(r"(\d[\d ]*(?:[.,]\d+)?)\s+(jour|day|heure|hour|semaine|week|mois|month|an|year)\b(?!s)")
+
+
+def plural(sentence):
+    """"8 jour" -> "8 jours", "3 day" -> "3 days": the model writes the unit before it sees the figure."""
+    def fix(m):
+        value = float(m[1].replace(" ", "").replace(",", "."))
+        unit = m[2]
+        return m[0] if value < 2 or unit == "mois" else f"{m[1]} {unit}s"
+    return UNIT.sub(fix, sentence)
+
+
 def safe_sentence(sentence, question, single):
     """Keeps the model's sentence only if it states nothing the code cannot vouch for."""
     if not sentence or len(sentence) > 300 or re.search(r"[<>`\[\]|]|https?:|:current_|SELECT\b", sentence):
@@ -125,7 +137,7 @@ def build(outcome, sentence, question, lang, style=None, sql=None):
                 return words[kind].format(value)
             what = subject(question, lang)
             return f"{what}{' :' if lang == 'fr' else ':'} {value}." if what else words["one"].format(value)
-        sentence = re.sub(r"(€|%)\s*(?=\1)", "", sentence.replace("{value}", value))
+        sentence = plural(re.sub(r"(€|%)\s*(?=\1)", "", sentence.replace("{value}", value)))
         return re.sub(r"%\s+(pour ?cents?|percent|per cent)\b", "%", re.sub(r"€\s+(euros?\b|€)", "€", sentence))
     colon = ":" if lang == "en" else " :"
     names = [i for i, c in enumerate(columns) if c.lower() in ("first_name", "last_name")]

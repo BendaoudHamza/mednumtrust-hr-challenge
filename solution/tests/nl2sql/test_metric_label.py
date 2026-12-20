@@ -52,3 +52,13 @@ def test_a_query_with_the_wrong_metric_goes_back_to_correction():
 
 def test_a_model_sentence_starts_with_a_capital():
     assert answer(TAKEN, "vous avez pris {value} jours.") == "Vous avez pris 7,5 jours."
+
+
+def test_the_unit_after_a_figure_takes_the_plural():
+    assert phrasing.plural("Il vous reste 8 jour de RTT.") == "Il vous reste 8 jours de RTT."
+    assert phrasing.plural("You have 3 day left.") == "You have 3 days left."
+    assert phrasing.plural("Il reste 1 jour.") == "Il reste 1 jour."
+    assert phrasing.plural("Il reste 1,5 jour.") == "Il reste 1,5 jour."
+    assert phrasing.plural("Préavis de 2 mois.") == "Préavis de 2 mois."
+    assert phrasing.plural("Vous avez 12 jours.") == "Vous avez 12 jours."
+    assert answer(LEFT, "Votre solde de RTT est de {value} jour.", value=8) == "Votre solde de RTT est de 8 jours."
