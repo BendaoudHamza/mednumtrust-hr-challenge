@@ -121,7 +121,10 @@ def answer(question, user, lang=None, context=None, *, exclude=(), model=None, a
             if verdict["category"] == "access":     # rights, restricted names, dangerous commands: no second try
                 step["decision"] = f"refused: {verdict['reason']}"
                 return finish(safety.refusal_message("access_denied", answer_lang), "refused")
-            prompt = generation.correction_prompt(first, sql, safety.sql_hint(verdict["reason"]))
+            hint = safety.sql_hint(verdict["reason"])
+            if verdict["reason"] == "unknown_column":
+                hint = f"{hint} {checks.unknown_columns(sql, columns)}".strip()
+            prompt = generation.correction_prompt(first, sql, hint)
             continue
         sql = verdict["sql"] or sql
         start = time.perf_counter()

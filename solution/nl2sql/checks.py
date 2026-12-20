@@ -164,3 +164,41 @@ def undocumented_join(sql, docs):
                         f"Use only these joins: {'; '.join(keys)}. Join another table only if the question asks for "
                         "its data, never to add a filter it did not ask for.")
     return None
+
+
+def unknown_columns(sql, columns):
+    """Which columns of the query exist in none of its tables, and the columns it may use: for a correction that names them.
+
+    Used only after the validator rejected the query for an unknown column; its own message does not name the column, and
+    the model then tends to send the same query again. columns: {table: set of column names}. -> text, or "".
+    """
+    try:
+        tree = sqlglot.parse_one(sql, read="postgres")
+    except sqlglot.errors.SqlglotError:
+        return ""
+    ctes = {c.alias_or_name for c in tree.find_all(exp.CTE)}
+    aliases = {}
+    for table in tree.find_all(exp.Table):
+        if table.name not in columns or table.name in ctes:
+            return ""                         # a CTE, a subquery or a view: its columns are not known here
+        aliases[table.alias_or_name] = table.name
+    if not aliases or tree.find(exp.Subquery):
+        return ""
+    named = {a.alias for a in tree.find_all(exp.Alias)}
+    every = set().union(*(columns[t] for t in aliases.values()))
+    unknown = []
+    for column in tree.find_all(exp.Column):
+        name = column.name
+        if not name or isinstance(column.this, exp.Star):
+            continue
+        if column.table:
+            table = aliases.get(column.table)
+            bad = table is not None and name not in columns[table]
+        else:
+            bad = name not in every and name not in named
+        if bad and column.sql() not in unknown:
+            unknown.append(column.sql())
+    if not unknown:
+        return ""
+    tables = "; ".join(f"{alias} = {table} ({', '.join(sorted(columns[table]))})" for alias, table in aliases.items())
+    return f"Unknown column(s): {', '.join(unknown)}. Columns you may use: {tables}. Qualify each column with its alias."

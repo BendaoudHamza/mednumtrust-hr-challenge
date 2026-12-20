@@ -67,10 +67,14 @@ def entities(question, nicknames=None):
 FILLER = re.compile(r"^\s*(?:(?:d['’ ]?accord|ok(?:ay)?|merci(?: beaucoup| bien)?|parfait|super|g[ée]nial|tr[èe]s bien|entendu|"
                     r"thanks?(?: a lot)?|thank you|alright|all right|great|perfect|cool)\b\s*[,.!;:—–-]*\s*)+", re.I)
 
+AFTER_FILLER = re.compile(r"^(?:et|and|puis|alors|so|then)\b\s*,?\s*", re.I)
+
 
 def strip_fillers(message):
     """The question without the conversational words before it; the message unchanged when nothing else is left."""
     rest = FILLER.sub("", message, count=1).strip()
+    if rest != message.strip():
+        rest = AFTER_FILLER.sub("", rest, count=1).strip() or rest    # "ok, and ..." / "d'accord, et ...": the "and" goes with the "ok"
     return rest[:1].upper() + rest[1:] if rest and rest != message.strip() else message
 
 

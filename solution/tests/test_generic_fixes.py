@@ -29,7 +29,7 @@ def test_data_questions_stay_in_the_database(question):
 
 
 @pytest.mark.parametrize("message, expected", [
-    ("D'accord, et combien de jours de RTT me reste-t-il ?", "Et combien de jours de RTT me reste-t-il ?"),
+    ("D'accord, et combien de jours de RTT me reste-t-il ?", "Combien de jours de RTT me reste-t-il ?"),
     ("Parfait, merci ! Quel est le plafond des frais d'hôtel ?", "Quel est le plafond des frais d'hôtel ?"),
     ("Thanks, alright. How many days off do I have?", "How many days off do I have?"),
     ("Ok", "Ok"),
@@ -132,3 +132,37 @@ class Turn:
 def test_and_followed_by_a_whole_own_question_is_a_new_question(message, follow_up):
     found = session.is_follow_up(message, [Turn()])
     assert found is follow_up
+
+
+@pytest.mark.parametrize("message, expected", [
+    ("D'accord, et il me reste combien de congés ?", "Il me reste combien de congés ?"),
+    ("Ok and what is my contract type?", "What is my contract type?"),
+    ("Merci, et en 2024 ?", "En 2024 ?"),
+    ("Et il me reste combien de congés ?", "Et il me reste combien de congés ?"),     # no filler: the "et" stays
+])
+def test_a_connective_right_after_a_filler_goes_with_it(message, expected):
+    assert session.strip_fillers(message) == expected
+
+
+def test_a_short_follow_up_stays_a_follow_up_once_the_filler_is_gone():
+    assert session.is_follow_up(session.strip_fillers("Merci, et en 2024 ?"), [Turn()])
+
+
+SHOP = {"orders": {"order_id", "client_id", "amount"}, "clients": {"client_id", "label", "city"}}
+
+
+def test_an_unknown_column_is_named_with_the_columns_that_exist():
+    sql = "SELECT city_name, SUM(o.amount) AS total FROM orders o JOIN clients c ON c.client_id = o.client_id GROUP BY city_name ORDER BY total DESC"
+    hint = checks.unknown_columns(sql, SHOP)
+    assert hint.startswith("Unknown column(s): city_name.")
+    assert "c = clients (city, client_id, label)" in hint
+
+
+def test_a_wrong_alias_is_named_and_select_aliases_are_not_unknown():
+    hint = checks.unknown_columns("SELECT o.label AS name, COUNT(*) AS n FROM orders o GROUP BY name ORDER BY n", SHOP)
+    assert hint.startswith("Unknown column(s): o.label.")
+
+
+def test_nothing_to_say_when_every_column_exists_or_a_table_is_unknown():
+    assert checks.unknown_columns("SELECT c.city, COUNT(*) AS n FROM clients c GROUP BY c.city ORDER BY n", SHOP) == ""
+    assert checks.unknown_columns("SELECT x FROM some_view", SHOP) == ""
