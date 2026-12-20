@@ -197,6 +197,35 @@ services:
       start_period: 10s
     restart: unless-stopped
 
+  # React console (Carbon): http://127.0.0.1:3000. Chat demo through a server-side proxy to the API (the browser talks
+  # only to the console, the API opens no CORS), monitoring through the login mnt_dashboard (views of schema
+  # "monitoring" only). It mounts the dashboard password and nothing else.
+  console:
+    image: mnt-rh-console:local
+    build:
+      context: .
+      dockerfile: console/Dockerfile
+    environment:
+      SECRETS_DIR: /run/mnt-secrets
+      API_URL: http://api:8000
+      # Same guardrails as the API for scan_output on the question excerpts (never with sensitive values).
+      GUARDRAILS_REQUIRED: ${GUARDRAILS_REQUIRED:-true}
+      GUARDRAILS_IMPL: ${GUARDRAILS_IMPL:-package}
+    volumes:
+      - secrets_dashboard:/run/mnt-secrets/dashboard:ro
+    # Loopback only: the simulated SSO is no authentication.
+    ports: ["127.0.0.1:${CONSOLE_PORT:-3000}:3000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      api: { condition: service_started }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:3000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+    restart: unless-stopped
+
 volumes:
   secrets_admin:
   secrets_app:

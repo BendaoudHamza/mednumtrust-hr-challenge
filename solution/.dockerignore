@@ -11,3 +11,5 @@ docker-compose*.yml
 **/pgdata
 **/results
 *.log
+**/node_modules
+console/web/dist

@@ -1,0 +1,4 @@
+# Installed and built locally; the image builds its own.
+node_modules/
+dist/
+e2e/.shots.mjs

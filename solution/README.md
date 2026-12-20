@@ -35,10 +35,11 @@ Requirements: Docker with Compose v2.24 or later, about 25 GB of free disk and, 
 
 | Service | Role | Host port | Open to the network |
 |---|---|---|---|
-| `api` | `POST /chat`, `POST /feedback`, `GET /health` | 8000 | yes |
+| `api` | `POST /chat`, `POST /feedback`, `GET /health` | 8000 | no, loopback only (the simulated SSO is no authentication) |
 | `db` | PostgreSQL 16 + pgvector | 5433 | no, loopback only |
 | `ollama` | Generation and embeddings | 11435 | no, loopback only |
 | `dashboard` | Monitoring dashboard (Streamlit), read-only | 8501 | no, loopback only |
+| `console` | React console (Carbon): chat demo and monitoring | 3000 | no, loopback only |
 | `secrets` | One-shot: generates the passwords once, into three volumes | none | no |
 | `migrate` | One-shot: loads the HRIS, applies migrations | none | no |
 | `models` | One-shot: downloads and warms the models | none | no |
@@ -175,6 +176,40 @@ an employee or session id, an HRIS table, `employee_private`, `app_config` or th
 first 200 characters of each question; the dashboard passes them through `scan_output`, masks e-mails, IBANs and long
 numbers again, removes markup and cuts them to 80 characters. `migrate.py` refuses to start the database if
 `mnt_dashboard` can read anything else or if a monitoring view reads a table outside the logs.
+
+## Console
+
+**http://127.0.0.1:3000**. Started by `docker compose up` (service `console`), loopback only. A React app (Vite,
+TypeScript, `@carbon/react`, `@carbon/charts-react`, theme g10) served by a small FastAPI server in the same container
+(`console/`). IBM Plex is bundled in the build: the page loads nothing from the internet.
+
+| Page | What it shows |
+|---|---|
+| Chat demo | A persona selector labelled "Simulated SSO (demo)": employee 43, manager 29, HR admin 11. A new-session button and the chat. Under each answer, collapsible panels: route (derived from the response), rewritten question, sources with their document names, locators and snippets, SQL, result table. Thumbs up or down and a correction form, sent to `/feedback`. |
+| Overview | Status tags (guardrails mode, error rate, p95 against the 8 s target), requests, error rate, p50 and p95 with their change since the first half of the period, refusals, clarifications, requests and p95 per hour, by role and by guardrails mode |
+| Pipeline | LLM calls and prompt tokens per question, SQL attempts, p50 and p95 latency per stage in pipeline order, the stage table, calls per question, database answers by outcome |
+| Routes & understanding | Clarifications, follow-ups and their rewrites, routing by the model, route mix, clarification reasons, recent question frames (masked excerpts) |
+| Security | Input refusals and neutralized inputs, SQL refused by the access check and by RLS, k-anonymity refusals, output guard findings, each by category or reason |
+| RAG | Document answers, abstentions, CRAG-lite retries and their outcome, band rows chosen by code, top cited sources, archived and not-in-force citations |
+| Learning | Feedback by decision, why corrections were rejected or ignored, learned terms with their scope, stored preferences |
+
+Every monitoring page has a period selector (1 h, 24 h, 7 days, all time), an auto-refresh every 30 s and a refresh
+button. A series or category keeps the same Carbon color on every page, and on the Streamlit dashboard too (same palette,
+same names).
+
+- **Monitoring**: `GET /metrics/{page}?period=` computes the dashboard's figures from the same queries (`dashboard/data.py`),
+  with the same login `mnt_dashboard` on the views of schema `monitoring` only, and the same masking of question excerpts.
+- **Chat**: `POST /chat` and `POST /feedback` are forwarded by the console server to the `api` service. The browser talks
+  only to the console, and the API opens no CORS. The page sends a persona name; the server maps it to the simulated
+  SSO user, so the page cannot send another employee id or role.
+- **Safety**: answers are rendered as text, never as HTML. The server sends a strict Content-Security-Policy
+  (`default-src 'self'`), returns only the contract fields of an answer, and never returns an exception text.
+
+Development: `cd solution/console/web && npm ci && npm run dev` (http://127.0.0.1:5174), with the server on port 3000:
+`python -m uvicorn console.server.app:app --port 3000` from `solution/` (variables `API_URL`, `DASHBOARD_DATABASE_URL`).
+Checks: `sh solution/console/ci.sh` (clean install, type check, build, backend tests) and
+`node solution/console/web/e2e/smoke.mjs` (every page headless in an installed Edge or Chrome, no console error, no
+request outside the console, one chat question per persona).
 
 ## Development (Python 3.12)
 

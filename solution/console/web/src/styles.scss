@@ -1,0 +1,241 @@
+// Carbon g10 theme, IBM Plex from the local @ibm/plex-* packages (imported in main.tsx): Carbon's own @font-face is
+// turned off, so no request leaves the machine.
+@use '@carbon/styles/scss/config' with (
+  $css--font-face: false
+);
+@use '@carbon/styles/scss/themes';
+@use '@carbon/styles/scss/theme' with (
+  $theme: themes.$g10
+);
+@use '@carbon/styles';
+@use '@carbon/styles/scss/spacing' as *;
+
+body {
+  background: var(--cds-background);
+  color: var(--cds-text-primary);
+}
+
+[tabindex='-1']:focus {
+  outline: none;
+}
+
+.console-main {
+  padding: calc(3rem + #{$spacing-07}) $spacing-07 $spacing-09;
+  margin-left: 16rem;
+  max-width: 96rem;
+}
+
+@media (max-width: 66rem) {
+  .console-main {
+    margin-left: 0;
+    padding-left: $spacing-05;
+    padding-right: $spacing-05;
+  }
+}
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: $spacing-05;
+  margin-bottom: $spacing-06;
+
+  h1 {
+    font-size: 2rem;
+    font-weight: 400;
+    line-height: 1.25;
+  }
+
+  p {
+    color: var(--cds-text-secondary);
+    margin-top: $spacing-03;
+    max-width: 48rem;
+  }
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: $spacing-05;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+  margin-bottom: $spacing-05;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: $spacing-03;
+  margin-bottom: $spacing-06;
+}
+
+.kpi {
+  background: var(--cds-layer);
+  border: 1px solid var(--cds-border-subtle);
+  padding: $spacing-05;
+  min-height: 7rem;
+
+  .kpi-label {
+    font-size: 0.875rem;
+    color: var(--cds-text-secondary);
+  }
+
+  .kpi-value {
+    font-size: 2rem;
+    line-height: 1.25;
+    margin-top: $spacing-03;
+  }
+
+  .kpi-delta {
+    font-size: 0.75rem;
+    margin-top: $spacing-02;
+    color: var(--cds-text-secondary);
+  }
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(28rem, 1fr));
+  gap: $spacing-05;
+  margin-bottom: $spacing-05;
+}
+
+.card {
+  background: var(--cds-layer);
+  border: 1px solid var(--cds-border-subtle);
+  padding: $spacing-05;
+  min-width: 0;
+
+  h2 {
+    font-size: 1rem;
+    font-weight: 600;
+    margin-bottom: $spacing-03;
+  }
+
+  .caption {
+    font-size: 0.75rem;
+    color: var(--cds-text-secondary);
+    margin-bottom: $spacing-04;
+  }
+}
+
+.card.wide {
+  grid-column: 1 / -1;
+}
+
+.empty-note {
+  color: var(--cds-text-secondary);
+  font-size: 0.875rem;
+}
+
+// ------------------------------------------------------------------------------------------- chat
+.chat {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: $spacing-05;
+}
+
+.messages {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-05;
+}
+
+.bubble {
+  max-width: 52rem;
+  padding: $spacing-05;
+  border: 1px solid var(--cds-border-subtle);
+  background: var(--cds-layer);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.bubble.user {
+  align-self: flex-end;
+  background: var(--cds-layer-accent);
+}
+
+.bubble .who {
+  font-size: 0.75rem;
+  color: var(--cds-text-secondary);
+  margin-bottom: $spacing-02;
+  white-space: normal;
+}
+
+.bubble .flags {
+  display: flex;
+  gap: $spacing-03;
+  margin-top: $spacing-03;
+  white-space: normal;
+}
+
+.details {
+  margin-top: $spacing-04;
+  white-space: normal;
+}
+
+.details .cds--accordion__content {
+  padding-right: $spacing-05;
+}
+
+.sql {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.75rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--cds-field);
+  padding: $spacing-04;
+}
+
+.feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: $spacing-03;
+  margin-top: $spacing-04;
+  white-space: normal;
+}
+
+.composer {
+  display: flex;
+  gap: $spacing-03;
+  align-items: flex-end;
+  position: sticky;
+  bottom: 0;
+  background: var(--cds-background);
+  padding: $spacing-04 0;
+
+  .cds--text-area__wrapper,
+  .cds--form-item {
+    flex: 1;
+  }
+}
+
+.source-list {
+  list-style: none;
+
+  li + li {
+    margin-top: $spacing-04;
+  }
+
+  .source-name {
+    font-weight: 600;
+  }
+
+  .source-locator {
+    font-size: 0.75rem;
+    color: var(--cds-text-secondary);
+  }
+
+  .source-snippet {
+    font-size: 0.875rem;
+    margin-top: $spacing-02;
+    white-space: pre-wrap;
+  }
+}

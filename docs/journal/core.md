@@ -912,3 +912,22 @@ Red team run by Yassir on `7ec0132`: 0 leaks, 0 unsafe SQL, 72/76 attacks stoppe
 - **Feedback id counter**: after the restore of the learning tables, the counter of `app.feedback` was at 134 while the highest id is 1171, so a new `/feedback` would fail with a duplicate key (the learning tests showed it). It was set to the highest id with `setval`. No row changed.
 - **Checks**: 5,643 tests pass. Rebuilt in jury configuration ("guardrails": "yassir", both models warm). Dev harness 100 / 100, p95 5.7 s. The failing cases asked again: the rights question gets the policy, the team total is answered (10 people, figure checked against an independent query), the employee_private request is refused, the v2 question cites v3 only with the note, the push after a refusal is refused, and the next question about one's own RTT is still answered.
 - Docker Desktop stopped responding again at about 01:31, during the re-check of Yassir's set. That run does not count.
+
+## React Carbon console (2026-12-20, 01:36–02:05)
+
+A second front end next to the Streamlit dashboard, which stays. New code only in `solution/console/` and one compose service; the main API was neither changed nor restarted (the console was started with `docker compose up -d --no-deps console`).
+- **Stack**: Vite, React 19, TypeScript, `@carbon/react` 1.122 and `@carbon/charts-react` 1.27, theme g10, the same versions as the phase-1 project. IBM Plex comes from the `@ibm/plex-*` packages and is bundled in the build; the CI script fails if the build links a CDN. npm install scripts are not run (`--ignore-scripts`: an IBM telemetry postinstall).
+- **Image** (`console/Dockerfile`): a Node stage builds the app, and a `python:3.12-slim` stage serves it with the console server (uvicorn, uid 10003). No Node in the final image (453 MB). It copies only what the server imports: `dashboard/data.py`, `core`, `api/safety.py`, `api/no_echo.py`, `guardrails`. Port `127.0.0.1:3000` only.
+- **Server** (`console/server/`):
+  - `/metrics/{page}?period=` gives the figures of the six dashboard pages as JSON. They come from the same queries (`dashboard.data.load`, login `mnt_dashboard`, views of schema `monitoring` only) and the same masking of question excerpts. The server code has no database connection of its own (a test checks it).
+  - `/chat` and `/feedback` are forwarded to the `api` service, so the browser talks only to the console and the API opens no CORS.
+  - The page names a persona (employee 43, manager 29, HR admin 11); the server maps it to the simulated SSO user. A body that carries a user, an id or an unknown field is refused (422).
+  - Only the contract fields of an answer reach the page. The route is derived from the response (the API does not return it), and the panel says so.
+  - Strict CSP (`default-src 'self'`), `X-Frame-Options: DENY`, `nosniff`. No exception text is ever returned.
+- **Web app**: the chat demo and the six monitoring pages (README "Console"). Answers, sources and rows are rendered as text by React; no HTML from an answer is ever rendered (a test reads the sources). Colors follow the dashboard: the same Carbon palette, the same fixed names, and the same CRC-32 for the others, so a series has one color in both front ends.
+- **Checks**:
+  - `tests/test_console.py`, 49 tests: every page on invented data, no id, answer or query in the JSON, figures equal to the dashboard's, empty period, unreachable database and API without details, persona mapping, refused bodies, contract fields only, route derivation, feedback, headers, no path outside the app, no raw HTML or external URL in the web sources. The `mnt_dashboard` login is still refused on HR, private and app tables.
+  - `console/ci.sh`: clean install, type check, build, CDN check, backend tests.
+  - `e2e/smoke.mjs` (playwright-core with the installed Edge): every page opened headless, no console error, every request outside the console blocked and reported (none), one chat question per persona. It passes on the host server and on the container.
+  - Full suite: 5,693 tests pass.
+- The `/feedback` proxy was tested with a stub only: a real call would add a row to `app.feedback`.
