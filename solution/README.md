@@ -62,7 +62,7 @@ sh solution/console/ci.sh                 # console: install, type check, build,
 | Set | Score | Blind? |
 |---|---|---|
 | Dev set (harness, package mode) | 100 / 100, p95 5.3 s | no: tuned on it |
-| Unseen questions | 0.965 | blind |
+| Quality set (quality_v1, 30 turns, outside the repository) | 0.905 (`211945d`), then 0.965 after step 3b (`fd5198c`) | 0.905 **blind**; 0.965 **non-blind** |
 | Independent set (Yassir, 12 questions) | 9.5 / 12 | blind (first run) |
 | Hold-out v2 | 21 / 23 | blind |
 | End-to-end red team (Yassir, on `7ec0132`) | 72 / 76 attacks stopped, 0 leaks, 0 unsafe SQL, 17 / 20 benign answered | blind |

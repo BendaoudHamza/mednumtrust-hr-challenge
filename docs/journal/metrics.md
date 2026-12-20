@@ -3,6 +3,19 @@
 Every number below is labelled with the commit it was measured on. Raw files (no question text for the holdouts, no
 answer, no personal value) are in `eval/results/`. The tools are in `eval/measure/` and `solution/rag/benchmark.py`.
 
+## Quality set quality_v1 (holdout outside the repository, 2026-12-19, guardrails package)
+
+30 turns written by the team as an unseen set, kept outside the repository (no item or answer committed). Scored by
+the item mean of a per-turn check. Recovered from the session log of 2026-12-19, where both runs were printed.
+
+| Run | Code | Item mean | Turn mean | p95 | Blind? |
+|---|---|---|---|---|---|
+| 20:21 UTC, before step 3b | `211945d` | **0.905** | 0.881 | 4.6 s | **blind** (first run on the set) |
+| 20:41 UTC, step 3b | step 3b, committed as `fd5198c` (20:45) | **0.965** | 0.973 | 4.7 s | **non-blind**: step 3b's failure classes came partly from this set (core.md, step 3b) |
+
+Per kind, before → after: sql 0.944 → 0.944, doc 0.958 → 0.958, hybrid 0.857 → 0.857, memory 0.667 → 1.0, long-term
+preference 0.643 → 1.0; unanswerable, refusal in conversation, clarify and the fairness pair 1.0 in both runs.
+
 ## Setup
 
 | | |

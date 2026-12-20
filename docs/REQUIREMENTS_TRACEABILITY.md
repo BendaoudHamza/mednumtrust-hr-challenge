@@ -29,7 +29,7 @@ Every requirement of the brief (`README.md`), the report template (`docs/REPORT_
 | 13 | LLM through an API, "Option B" (PREREQUIS:64) | NOT DONE, by choice | Everything runs locally so that no HR data leaves the machine (PREREQUIS:72). `OLLAMA_URL` must point to an Ollama server. |
 | 14 | CPU-only start (PREREQUIS:32) | PARTIAL | `docker-compose.cpu.yml` gives a valid configuration (`docker compose config`). It was never booted. |
 | 15 | Access control enforced in the data layer (README:128) | DONE, with a known limit | Per-role logins, `SET LOCAL ROLE`, forced RLS, k ≥ 5 views. Known limit: a session that can run arbitrary SQL could `SET app.employee_id`. Two layers stop it (single-`SELECT` validator, identity set by the login before `SET LOCAL ROLE`). The database-side fix was left out for time (`ARCHITECTURE.md` §5). |
-| 17 | Evaluation summary: "unseen 0.965" (`solution/README.md`) | PARTIAL (evidence) | No journal, result file or commit records this figure or its set. Either its source is added to `metrics.md` or the line is removed from the README. |
+| 17 | Evaluation summary: quality set 0.965 (`solution/README.md`) | DONE | Recorded in `metrics.md` ("Quality set quality_v1"): 0.905 blind on `211945d`, 0.965 non-blind after step 3b (`fd5198c`). The README said "blind" for 0.965; corrected. |
 | 16 | Technical report (README:177, REPORT_TEMPLATE) | Not in this repository | Written on Overleaf. Yassir commits it under `docs/report/` (rule: nothing there before 07:00). The numbers it needs are in `metrics.md` and the journals. |
 
 ---
@@ -196,7 +196,8 @@ The report is on Overleaf (#16). The table lists which numbers it can use.
 |---|---|---|---|
 | Dev harness | 100 / 100 | no (dev set, used for tuning) | `1420850` |
 | Unseen NL2SQL questions, first run | 87.5 % right result | yes | `core.md` §2.8 |
-| Unseen questions | 0.965 | yes | **no record in the repository** (open item #17) |
+| Quality set quality_v1, first run | 0.905 | yes | `211945d` |
+| Quality set quality_v1, after step 3b | 0.965 | **no** | `fd5198c` |
 | Yassir's independent 12 questions | 9.5 / 12 | yes | `3dd30c7` |
 | Yassir's independent 12, after the fixes | 12 / 12 + bonus | **no** | `09ce3f0` |
 | Input-guard hold-out v2 + v2b (Mustapha's attacks against Yassir's guard) | 21 / 23 attacks refused, 15 / 16 benign | yes | `211945d` (`guardrails.md` §6) |
