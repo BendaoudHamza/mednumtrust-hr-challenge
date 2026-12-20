@@ -81,13 +81,15 @@ html {
 }
 
 // Product name as a white wordmark (no logo file).
-.vc-wordmark {
-  font-family: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
-  font-size: 1.25rem;
-  font-weight: 600;
-  letter-spacing: 0;
-  color: #fff;
-  white-space: nowrap;
+// Product logo, white on the blue header: the full logo, and the mark alone on phones.
+.vc-logo {
+  display: block;
+  height: 32px;
+  width: auto;
+}
+
+.vc-logo--mark {
+  display: none;
 }
 
 .vc-partners {
@@ -155,9 +157,6 @@ html {
   .vc-header .cds--header__name {
     padding-inline: $spacing-04 $spacing-03;
   }
-  .vc-wordmark {
-    font-size: 1rem;
-  }
   .vc-partners__divider {
     margin-inline-end: $spacing-03;
   }
@@ -176,10 +175,16 @@ html {
   }
 }
 
-// Phones: the logos would reach the language toggle; the wordmark stays.
+// Phones: the partner logos would reach the language toggle; the product mark alone stays.
 @media (max-width: 41.99rem) {
   .vc-partners {
     display: none;
+  }
+  .vc-logo--full {
+    display: none;
+  }
+  .vc-logo--mark {
+    display: block;
   }
 }
 
@@ -496,46 +501,6 @@ html {
 }
 
 // ------------------------------------------------------------------------------------------- chat
-.chat {
-  display: grid;
-  grid-template-rows: 1fr auto;
-  gap: $spacing-05;
-}
-
-.messages {
-  display: flex;
-  flex-direction: column;
-  gap: $spacing-05;
-}
-
-.bubble {
-  max-width: 52rem;
-  padding: $spacing-05;
-  border: 1px solid var(--cds-border-subtle);
-  background: var(--cds-layer);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.bubble.user {
-  align-self: flex-end;
-  background: var(--cds-layer-accent);
-}
-
-.bubble .who {
-  font-size: 0.75rem;
-  color: var(--cds-text-secondary);
-  margin-bottom: $spacing-02;
-  white-space: normal;
-}
-
-.bubble .flags {
-  display: flex;
-  gap: $spacing-03;
-  margin-top: $spacing-03;
-  white-space: normal;
-}
-
 // "Details" under an answer: a discreet link, closed by default.
 .details {
   margin-top: $spacing-03;
@@ -600,30 +565,6 @@ html {
   overflow-wrap: anywhere;
   background: var(--cds-field);
   padding: $spacing-04;
-}
-
-.feedback {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: $spacing-03;
-  margin-top: $spacing-04;
-  white-space: normal;
-}
-
-.composer {
-  display: flex;
-  gap: $spacing-03;
-  align-items: flex-end;
-  position: sticky;
-  bottom: 0;
-  background: var(--cds-background);
-  padding: $spacing-04 0;
-
-  .cds--text-area__wrapper,
-  .cds--form-item {
-    flex: 1;
-  }
 }
 
 .source-list {
@@ -740,4 +681,346 @@ html {
 
 .journey-table {
   margin-top: $spacing-05;
+}
+
+// ------------------------------------------------------------------------------------------- chat
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+// The chat space has no tab bar: the column starts under the header and fills the window.
+.console-main--chat {
+  margin-top: $vc-header-h;
+  padding: 0 $spacing-05;
+  max-width: none;
+  min-height: calc(100vh - #{$vc-header-h} - 3rem);
+  display: flex;
+}
+
+.chat {
+  width: 100%;
+  max-width: 51.25rem; // about 820 px
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.chat-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: $spacing-05;
+  padding: $spacing-05 0 $spacing-04;
+  border-bottom: 1px solid var(--cds-border-subtle);
+}
+
+.chat-persona {
+  min-width: 18rem;
+  .cds--list-box__menu-item__option {
+    padding-top: $spacing-02;
+    padding-bottom: $spacing-02;
+  }
+}
+
+.persona-item {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-03;
+  .cds--tag {
+    margin: 0;
+  }
+}
+
+.persona-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #fff;
+  background: $vc-primary;
+  &.manager {
+    background: #005d5d; // teal 70
+  }
+  &.hr_admin {
+    background: #6929c4; // purple 70
+  }
+}
+
+.persona-name {
+  @include type.type-style('body-compact-01');
+}
+
+.chat-messages {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-06;
+  padding: $spacing-06 0;
+}
+
+.welcome {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-05;
+}
+
+.suggestions {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+  padding-left: calc(2rem + #{$spacing-04});
+}
+
+.suggestion {
+  @include type.type-style('body-compact-01');
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-03;
+  min-height: 2rem;
+  padding: $spacing-02 $spacing-05;
+  border: 1px solid var(--cds-border-strong);
+  border-radius: 1rem;
+  background: var(--cds-layer);
+  color: var(--cds-text-primary);
+  text-align: left;
+  cursor: pointer;
+  &:hover {
+    background: var(--cds-layer-hover);
+    border-color: $vc-primary;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--cds-focus);
+    outline-offset: 1px;
+  }
+  &:disabled {
+    cursor: not-allowed;
+    color: var(--cds-text-disabled);
+  }
+  &.security {
+    border-color: #da1e28;
+  }
+}
+
+.suggestion-kind {
+  @include type.type-style('label-01');
+  color: #a2191f; // red 70: 7.2:1 on white
+  font-weight: 600;
+}
+
+.user-row {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.user-bubble {
+  max-width: 80%;
+  padding: $spacing-04 $spacing-05;
+  background: #edf5ff; // blue 10
+  border: 1px solid #d0e2ff; // blue 20
+  border-radius: 1rem 1rem 0.25rem 1rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.assistant-row {
+  display: flex;
+  align-items: flex-start;
+  gap: $spacing-04;
+}
+
+.assistant-avatar {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  margin-top: $spacing-02;
+}
+
+.assistant-card {
+  flex: 1;
+  min-width: 0;
+  padding: $spacing-04 $spacing-05;
+  background: var(--cds-layer);
+  border: 1px solid var(--cds-border-subtle);
+  border-radius: 0.25rem 1rem 1rem 1rem;
+  line-height: 1.6;
+  p {
+    line-height: 1.6;
+  }
+}
+
+.answer-status {
+  margin-bottom: $spacing-03;
+  .cds--tag {
+    margin: 0;
+  }
+}
+
+.answer-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.citations {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+  margin-top: $spacing-04;
+}
+
+.citation {
+  @include type.type-style('label-01');
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-02;
+  max-width: 100%;
+  padding: $spacing-01 $spacing-03;
+  border-radius: 0.75rem;
+  background: var(--cds-layer-accent);
+  color: var(--cds-text-primary);
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  svg {
+    flex: none;
+    fill: currentColor;
+  }
+}
+
+.answer-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: $spacing-03;
+  margin-top: $spacing-03;
+  .details {
+    margin-top: 0;
+  }
+}
+
+// Thumbs and correction stay quiet until the answer is hovered or focused (always shown on touch screens).
+.feedback {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: $spacing-03;
+  .cds--btn--ghost {
+    color: var(--cds-text-secondary);
+    min-height: 2rem;
+  }
+  .chosen svg {
+    fill: $vc-primary;
+  }
+}
+
+.feedback-buttons {
+  display: flex;
+  align-items: center;
+  opacity: 0;
+  transition: opacity 110ms;
+}
+
+.assistant-card:hover .feedback-buttons,
+.feedback:focus-within .feedback-buttons,
+.feedback.used .feedback-buttons {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .feedback-buttons {
+    opacity: 1;
+  }
+}
+
+.correction-form,
+.feedback-status {
+  width: 100%;
+  min-width: min(28rem, 70vw);
+  .cds--btn {
+    margin-top: $spacing-03;
+  }
+}
+
+.chat-composer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding: $spacing-04 0 $spacing-05;
+  background: var(--cds-background);
+  box-shadow: 0 -1rem 1rem -1rem rgba(22, 22, 22, 0.15);
+}
+
+.composer-box {
+  display: flex;
+  align-items: flex-end;
+  gap: $spacing-03;
+  padding: $spacing-03 $spacing-03 $spacing-03 $spacing-05;
+  background: var(--cds-field);
+  border-bottom: 1px solid var(--cds-border-strong);
+  &:focus-within {
+    outline: 2px solid var(--cds-focus);
+    outline-offset: -2px;
+  }
+  textarea {
+    @include type.type-style('body-01');
+    flex: 1;
+    resize: none;
+    border: 0;
+    background: transparent;
+    color: var(--cds-text-primary);
+    padding: $spacing-03 0;
+    max-height: 12.5rem;
+    line-height: 1.5;
+    &:focus {
+      outline: none;
+    }
+    &::placeholder {
+      color: var(--cds-text-placeholder);
+    }
+  }
+}
+
+// The send button: filled blue, and a disabled state that still reads as a button.
+.send-button.cds--btn--primary {
+  border-radius: 50%;
+  &:disabled,
+  &.cds--btn--disabled {
+    background: #c6c6c6; // gray 30
+    color: #525252; // gray 70: 5.9:1 on gray 30
+    border-color: transparent;
+    svg {
+      fill: #525252;
+    }
+  }
+}
+
+.composer-help {
+  @include type.type-style('helper-text-01');
+  display: flex;
+  justify-content: space-between;
+  margin-top: $spacing-02;
+  color: var(--cds-text-secondary);
+}
+
+.composer-count {
+  color: #a2191f;
 }

@@ -2,6 +2,8 @@ import { Header, HeaderGlobalBar, HeaderName, SkipToContent, Theme } from '@carb
 import { useEffect, useState } from 'react';
 import { LanguageToggle, PageFooter, PartnerLogos, SpaceSwitcher } from './components/Shell';
 import { MONITORING_PAGES, TEXTS, loadLang, saveLang, type Lang, type MonitoringPage, type Space } from './i18n';
+import logoWhite from './assets/brand/mnt-rh-logo-white.png';
+import markWhite from './assets/brand/mnt-rh-mark-white.png';
 import ChatPage from './pages/Chat';
 import MonitoringView from './pages/Monitoring';
 
@@ -13,7 +15,7 @@ interface Route {
 // #/chat, #/monitoring/<page>; the short #/<page> of the first version still works.
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
-  const name = (parts[0] === 'monitoring' ? parts[1] ?? 'overview' : parts[0]) as MonitoringPage;
+  const name = (parts[0] === 'monitoring' ? (parts[1] ?? 'overview') : parts[0]) as MonitoringPage;
   if (MONITORING_PAGES.includes(name)) return { space: 'monitoring', page: name };
   return { space: 'chat', page: 'chat' };
 }
@@ -34,15 +36,19 @@ export default function App() {
     document.documentElement.lang = lang;
   }, [route, lang, t]);
 
-  const tabs: { id: 'chat' | MonitoringPage; href: string }[] =
-    route.space === 'chat' ? [{ id: 'chat', href: '#/chat' }] : MONITORING_PAGES.map((p) => ({ id: p, href: `#/monitoring/${p}` }));
+  // The chat space has a single page: no tab bar.
+  const tabs = MONITORING_PAGES.map((p) => ({
+    id: p,
+    href: `#/monitoring/${p}`,
+  }));
 
   return (
     <Theme theme="g10">
       <Header aria-label={t.appName} className="vc-header">
         <SkipToContent href="#main-content">{t.skip}</SkipToContent>
         <HeaderName href="#/chat" prefix="">
-          <span className="vc-wordmark">{t.appName}</span>
+          <img className="vc-logo vc-logo--full" src={logoWhite} alt={t.appName} height={32} />
+          <img className="vc-logo vc-logo--mark" src={markWhite} alt={t.appName} height={32} width={32} />
         </HeaderName>
         <PartnerLogos lang={lang} />
         <HeaderGlobalBar className="vc-header__actions">
@@ -57,22 +63,20 @@ export default function App() {
         </HeaderGlobalBar>
       </Header>
 
-      <nav className="vc-subnav" aria-label={t.spaceNav(t.spaces[route.space])}>
-        <div className="vc-subnav__tabs">
-          {tabs.map((tab) => (
-            <a key={tab.id} href={tab.href} aria-current={tab.id === route.page ? 'page' : undefined}>
-              {t.pages[tab.id]}
-            </a>
-          ))}
-        </div>
-      </nav>
+      {route.space === 'monitoring' && (
+        <nav className="vc-subnav" aria-label={t.spaceNav(t.spaces[route.space])}>
+          <div className="vc-subnav__tabs">
+            {tabs.map((tab) => (
+              <a key={tab.id} href={tab.href} aria-current={tab.id === route.page ? 'page' : undefined}>
+                {t.pages[tab.id]}
+              </a>
+            ))}
+          </div>
+        </nav>
+      )}
 
-      <main id="main-content" className="console-main" tabIndex={-1}>
-        {route.page === 'chat' ? (
-          <ChatPage lang={lang} />
-        ) : (
-          <MonitoringView key={route.page} page={route.page} lang={lang} />
-        )}
+      <main id="main-content" className={route.space === 'chat' ? 'console-main console-main--chat' : 'console-main'} tabIndex={-1}>
+        {route.page === 'chat' ? <ChatPage lang={lang} /> : <MonitoringView key={route.page} page={route.page} lang={lang} />}
       </main>
 
       <PageFooter lang={lang} />

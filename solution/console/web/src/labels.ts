@@ -42,11 +42,13 @@ const FR: Record<string, string> = {
   Preferences: 'Préférences',
   // help texts and captions
   'Requests that ended in an internal failure (exception or a model not ready).':
-    "Requêtes terminées par une panne interne (exception ou modèle pas prêt).",
+    'Requêtes terminées par une panne interne (exception ou modèle pas prêt).',
   'Router, follow-up rewrite, translation of English questions, each SQL attempt and each document attempt.':
     'Routeur, reformulation des suivis, traduction des questions en anglais, chaque tentative SQL et chaque tentative documentaire.',
-  'Only the questions routed to the database, the documents or both.': 'Seulement les questions routées vers la base, les documents ou les deux.',
-  'The rest is routed by rules, or stopped earlier by the input guard.': "Le reste est routé par des règles, ou arrêté avant par le garde-fou d'entrée.",
+  'Only the questions routed to the database, the documents or both.':
+    'Seulement les questions routées vers la base, les documents ou les deux.',
+  'The rest is routed by rules, or stopped earlier by the input guard.':
+    "Le reste est routé par des règles, ou arrêté avant par le garde-fou d'entrée.",
   'Questions read as the continuation of an earlier one.': "Questions lues comme la suite d'une question précédente.",
   'Allowed, after markup or external links were taken out.': 'Acceptées, après retrait du balisage ou des liens externes.',
   'Statistics withheld because the group has fewer than 5 people.': 'Statistiques retenues car le groupe compte moins de 5 personnes.',
@@ -55,12 +57,13 @@ const FR: Record<string, string> = {
   'One more search with glossary expansions before abstaining.': "Une recherche de plus avec le glossaire avant de s'abstenir.",
   'Retries that ended with an answer.': 'Relances qui ont abouti à une réponse.',
   'Archived documents are never cited: an old version is answered from the document in force.':
-    "Les documents archivés ne sont jamais cités : une ancienne version est répondue depuis le document en vigueur.",
+    'Les documents archivés ne sont jamais cités : une ancienne version est répondue depuis le document en vigueur.',
   'Each stage over the requests that reached it. The answer stages (SQL, documents) only run for questions routed there.':
     "Chaque étape sur les requêtes qui l'ont atteinte. Les étapes de réponse (SQL, documents) ne tournent que pour les questions routées vers elles.",
   'Questions are passed through the output guard (scan_output), masked again and cut to 80 characters.':
     'Les questions passent par le garde-fou de sortie (scan_output), sont masquées à nouveau et coupées à 80 caractères.',
-  'Settings stored, all periods (one person may have several).': 'Réglages enregistrés, toutes périodes (une personne peut en avoir plusieurs).',
+  'Settings stored, all periods (one person may have several).':
+    'Réglages enregistrés, toutes périodes (une personne peut en avoir plusieurs).',
   // chart and table titles
   'Requests per hour': 'Requêtes par heure',
   'Requests per minute': 'Requêtes par minute',

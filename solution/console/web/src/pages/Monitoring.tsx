@@ -28,7 +28,6 @@ import { translate } from '../labels';
 const PERIODS = ['1 h', '24 h', '7 days', 'All'];
 const REFRESH_MS = 30_000;
 
-
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
 
@@ -101,7 +100,13 @@ export default function MonitoringView({ page, lang }: { page: MonitoringPage; l
       </div>
       {failure && <InlineNotification kind="error" title={t.unavailable} subtitle={t.cannotRead(failure)} lowContrast hideCloseButton />}
       {data && !data.error && data.empty && (
-        <InlineNotification kind="info" title={t.nothing} subtitle={data.message ? translate(data.message, lang) : t.nothingPeriod} lowContrast hideCloseButton />
+        <InlineNotification
+          kind="info"
+          title={t.nothing}
+          subtitle={data.message ? translate(data.message, lang) : t.nothingPeriod}
+          lowContrast
+          hideCloseButton
+        />
       )}
       {data && !data.empty && <PageBody data={data} lang={lang} />}
     </section>

@@ -89,16 +89,32 @@ function clip(text: string, max: number): string {
 function Svg({ stats, journey, lang }: { stats: Diagram['stages']; journey?: Journey; lang: Lang }) {
   const t = TEXTS[lang];
   const steps = new Map((journey?.steps ?? []).map((s) => [s.node, s]));
-  const label = journey
-    ? t.diagramAlt(journey.steps.map((s) => NODES[s.node].title[lang].join(' ')).join(' → '))
-    : t.diagramAltAll;
+  const label = journey ? t.diagramAlt(journey.steps.map((s) => NODES[s.node].title[lang].join(' ')).join(' → ')) : t.diagramAltAll;
   return (
     <svg className="pipeline-svg" viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} role="img" aria-label={label}>
       <defs>
-        <marker id={`arrow-${journey ? 'j' : 'a'}`} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+        <marker
+          id={`arrow-${journey ? 'j' : 'a'}`}
+          viewBox="0 0 8 8"
+          refX="7"
+          refY="4"
+          markerWidth="8"
+          markerHeight="8"
+          markerUnits="userSpaceOnUse"
+          orient="auto"
+        >
           <path d="M0,0 L8,4 L0,8 z" className="pipeline-arrow" />
         </marker>
-        <marker id={`arrow-${journey ? 'j' : 'a'}-on`} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto">
+        <marker
+          id={`arrow-${journey ? 'j' : 'a'}-on`}
+          viewBox="0 0 8 8"
+          refX="7"
+          refY="4"
+          markerWidth="9"
+          markerHeight="9"
+          markerUnits="userSpaceOnUse"
+          orient="auto"
+        >
           <path d="M0,0 L8,4 L0,8 z" className="pipeline-arrow on" />
         </marker>
       </defs>
@@ -134,7 +150,11 @@ function Svg({ stats, journey, lang }: { stats: Diagram['stages']; journey?: Jou
             : ['–', '', ''];
         const [line1, line2, line3] = lines;
         return (
-          <g key={id} className={`pipeline-node${lit ? ' on' : ''}${journey && !lit ? ' dim' : ''}`} transform={`translate(${x(id)} ${y(id)})`}>
+          <g
+            key={id}
+            className={`pipeline-node${lit ? ' on' : ''}${journey && !lit ? ' dim' : ''}`}
+            transform={`translate(${x(id)} ${y(id)})`}
+          >
             <title>{[title.join(' '), line1, step?.decision ?? line2, journey ? '' : line3].filter(Boolean).join(' · ')}</title>
             <rect width={W} height={H} />
             {title.map((line, i) => (

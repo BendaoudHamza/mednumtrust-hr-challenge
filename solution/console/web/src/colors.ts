@@ -2,13 +2,37 @@
 // (dashboard/pages.py). One series, one color, on every page: the color comes from the series or category name, never
 // from its position in a chart.
 export const PALETTE = [
-  '#6929c4', '#1192e8', '#005d5d', '#9f1853', '#fa4d56', '#570408', '#198038',
-  '#002d9c', '#ee538b', '#b28600', '#009d9a', '#012749', '#8a3800', '#a56eff',
+  '#6929c4',
+  '#1192e8',
+  '#005d5d',
+  '#9f1853',
+  '#fa4d56',
+  '#570408',
+  '#198038',
+  '#002d9c',
+  '#ee538b',
+  '#b28600',
+  '#009d9a',
+  '#012749',
+  '#8a3800',
+  '#a56eff',
 ];
 
 const NAMED = [
-  'Requests', 'p50', 'p95', 'sql', 'doc', 'hybrid', 'clarify', 'refuse', 'policy', 'yassir', 'fallback', 'employee',
-  'manager', 'hr_admin',
+  'Requests',
+  'p50',
+  'p95',
+  'sql',
+  'doc',
+  'hybrid',
+  'clarify',
+  'refuse',
+  'policy',
+  'yassir',
+  'fallback',
+  'employee',
+  'manager',
+  'hr_admin',
 ];
 const FIXED: Record<string, string> = Object.fromEntries(NAMED.map((name, i) => [name, PALETTE[i]]));
 

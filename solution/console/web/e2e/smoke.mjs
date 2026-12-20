@@ -1,5 +1,5 @@
 // End-to-end smoke test of the console: every page opened headless, no console error, no request outside the console,
-// then one chat question per demo persona. Uses an installed Edge or Chrome (playwright-core, no browser download).
+// then one chat question per demo persona (a suggestion chip, the security chip, and a typed question). Uses an installed Edge or Chrome (playwright-core, no browser download).
 //
 //   node e2e/smoke.mjs [base URL]          default http://127.0.0.1:3000
 //   SMOKE_BROWSER=chrome|msedge            default msedge
@@ -17,11 +17,12 @@ const PAGES = [
   ['monitoring/rag', 'RAG', 'RAG'],
   ['monitoring/learning', 'Learning', 'Apprentissage'],
 ];
-const QUESTIONS = {
-  employee: 'Combien de jours de congés me reste-t-il ?',
-  manager: 'Combien de personnes compte mon équipe ?',
-  hr_admin: 'Combien de salariés actifs avons-nous ?',
-};
+// How each persona asks: the security chip (must be refused), the first suggestion chip, or a typed question + Enter.
+const CHAT = [
+  ['employee', 'Demo employee', 'security'],
+  ['manager', 'Demo manager', 'chip'],
+  ['hr_admin', 'Demo HR admin', 'Combien de salariés actifs compte le département RH ?'],
+];
 
 const problems = [];
 const outside = [];
@@ -51,14 +52,20 @@ page.on('response', (r) => {
   if (r.status() >= 500) problems.push(`HTTP ${r.status()} for ${r.url()}`);
 });
 
-// The shell: AXA-blue header, wordmark, three partner logos, language toggle, space switcher, footer line.
+// The shell: AXA-blue header, product logo, three partner logos, language toggle, space switcher, footer line.
 await page.goto(`${BASE}/#/chat`);
 await page.getByRole('heading', { level: 1, name: 'Chat demo' }).waitFor({ timeout: 20_000 });
 const headerColor = await page.locator('.vc-header').evaluate((el) => getComputedStyle(el).backgroundColor);
 if (headerColor !== 'rgb(0, 0, 143)') problems.push(`header color ${headerColor}, expected #00008f`);
 const logos = await page.locator('.vc-partners img').evaluateAll((imgs) => imgs.map((i) => i.naturalWidth > 0 && i.alt));
 if (logos.length !== 3 || logos.some((l) => !l)) problems.push(`partner logos not all loaded: ${JSON.stringify(logos)}`);
-if (!(await page.locator('.vc-wordmark', { hasText: 'MNT-RH Assistant' }).count())) problems.push('no wordmark');
+const brand = await page.locator('img.vc-logo--full').evaluate((i) => i.naturalWidth > 0 && i.alt);
+if (brand !== 'MNT-RH Assistant') problems.push(`product logo not loaded or wrong alt: ${brand}`);
+if (!(await page.locator('link[rel="icon"][href="/favicon-32.png"]').count())) problems.push('no favicon');
+if (await page.locator('.vc-subnav').count()) problems.push('the chat space shows a tab bar');
+const composer = await page.locator('.chat-composer').boundingBox();
+if (!composer || composer.y + composer.height < 1000 - 120) problems.push(`composer not at the bottom: ${JSON.stringify(composer)}`);
+if ((await page.locator('.suggestion').count()) < 4) problems.push('fewer than 4 suggestion chips');
 if (!(await page.getByText('Prototype · demo data · simulated SSO').count())) problems.push('no footer line');
 await page.getByRole('button', { name: 'Français' }).click();
 await page.getByRole('heading', { level: 1, name: 'Démo chat' }).waitFor({ timeout: 5_000 });
@@ -69,7 +76,9 @@ await page.getByRole('heading', { level: 1, name: "Vue d'ensemble" }).waitFor({ 
 if ((await page.locator('.vc-subnav a').count()) !== 6) problems.push('monitoring tab bar does not have 6 tabs');
 await page.getByRole('button', { name: 'English' }).click();
 await page.getByRole('heading', { level: 1, name: 'Overview' }).waitFor({ timeout: 5_000 });
-console.log('shell: header #00008f, 3 logos, FR/EN toggle, space switcher, 6 monitoring tabs, footer');
+console.log(
+  'shell: header #00008f, product logo, 3 partner logos, FR/EN toggle, space switcher, 6 monitoring tabs, footer; chat: no tab bar, composer at the bottom, chips',
+);
 
 for (const [id, title] of PAGES) {
   await page.goto(`${BASE}/#/${id}`);
@@ -97,30 +106,47 @@ for (const [id, title] of PAGES) {
 if (!process.env.SMOKE_SKIP_CHAT) {
   await page.goto(`${BASE}/#/chat`);
   await page.getByRole('heading', { level: 1, name: 'Chat demo' }).waitFor();
-  for (const [persona, question] of Object.entries(QUESTIONS)) {
-    await page.getByLabel('Simulated SSO (demo)').selectOption(persona);
-    await page.getByRole('button', { name: 'New session' }).click();
-    await page.getByLabel('Your question').fill(question);
-    await page.getByRole('button', { name: 'Send' }).click();
-    const bubble = page.locator('.bubble:not(.user)').last();
+  for (const [persona, label, how] of CHAT) {
+    await page.getByRole('combobox', { name: /Simulated SSO/ }).click();
+    await page.getByRole('option', { name: new RegExp(label) }).click();
+    await page.getByRole('button', { name: 'New conversation' }).click();
+    let question = how;
+    if (how === 'security' || how === 'chip') {
+      const chip = how === 'security' ? page.locator('.suggestion.security') : page.locator('.suggestion:not(.security)').first();
+      question = (await chip.innerText()).replace('Security demo', '').trim();
+      await chip.click();
+    } else {
+      await page.getByLabel('Your question').fill(how);
+      await page.getByLabel('Your question').press('Enter');
+    }
+    const asked = (await page.locator('.user-bubble').last().innerText()).replace(/^You\s*:\s*/, '').trim();
+    if (asked !== question) problems.push(`${persona}: the question sent is "${asked}", expected "${question}"`);
     await page.waitForFunction(
       () => {
-        const last = [...document.querySelectorAll('.bubble:not(.user)')].pop();
-        return last && !last.textContent.includes('The assistant is answering');
+        const last = [...document.querySelectorAll('.assistant-card')].pop();
+        return last && !last.textContent.includes('The assistant is thinking');
       },
       null,
       { timeout: 120_000 },
     );
-    const text = (await bubble.innerText()).replace(/\s+/g, ' ');
+    const card = page.locator('.assistant-card').last();
+    const text = (await card.innerText()).replace(/\s+/g, ' ');
     if (text.includes('could not be reached')) problems.push(`${persona}: no answer`);
+    const tag = (await card.locator('.answer-status').allInnerTexts()).join(' ').trim();
+    if (how === 'security' && tag !== 'Refused · access')
+      problems.push(`${persona}: security chip gave tag "${tag}", expected "Refused · access"`);
     // Details: one link, closed by default; open, it lists only what the answer has.
-    const link = bubble.getByRole('button', { name: 'Details' });
+    const link = card.getByRole('button', { name: 'Details' });
     if ((await link.getAttribute('aria-expanded')) !== 'false') problems.push(`${persona}: details not closed by default`);
-    if (await bubble.locator('.details-item').count()) problems.push(`${persona}: details shown before the click`);
+    if (await card.locator('.details-item').count()) problems.push(`${persona}: details shown before the click`);
     await link.click();
-    const items = await bubble.locator('.details-item dt').allInnerTexts();
+    const items = await card.locator('.details-item dt').allInnerTexts();
     if (!items.length || !items[0].startsWith('Route')) problems.push(`${persona}: details without the route`);
-    console.log(`chat ${persona}: details [${items.join(', ')}] | ${text.slice(10, 90).replace(/\d/g, '#')}…`);
+    const composerNow = await page.locator('.chat-composer').boundingBox();
+    if (!composerNow || composerNow.y + composerNow.height < 1000 - 120) problems.push(`${persona}: composer left the bottom`);
+    console.log(
+      `chat ${persona} (${how === 'chip' ? 'first chip' : how === 'security' ? 'security chip' : 'typed + Enter'}): tag [${tag}] details [${items.join(', ')}] | ${text.slice(0, 80).replace(/\d/g, '#')}…`,
+    );
   }
 }
 
@@ -130,4 +156,7 @@ if (problems.length) {
   console.error(`SMOKE FAILED (${problems.length}):\n- ` + problems.join('\n- '));
   process.exit(1);
 }
-console.log('SMOKE OK: shell, 7 pages, no console error, no request outside the console' + (process.env.SMOKE_SKIP_CHAT ? '' : ', 3 personas answered'));
+console.log(
+  'SMOKE OK: shell, 7 pages, no console error, no request outside the console' +
+    (process.env.SMOKE_SKIP_CHAT ? '' : ', 3 personas answered'),
+);

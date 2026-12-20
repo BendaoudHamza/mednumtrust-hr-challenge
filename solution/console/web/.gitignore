@@ -2,3 +2,5 @@
 node_modules/
 dist/
 e2e/.shots.mjs
+*.tsbuildinfo
+e2e/.convo.mjs
