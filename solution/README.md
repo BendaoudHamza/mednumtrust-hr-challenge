@@ -5,7 +5,7 @@ Principle: **the LLM proposes, code checks.**
 
 A router sends each question to SQL (`nl2sql/`), the policy documents (`rag/`), both, a clarification or a refusal.
 Follow-ups are rewritten from the session (`memory/`), preferences are kept per employee, and screened corrections
-teach new terms (`learning/`). Yassir's guardrails package (`guardrails/`) checks every input, every generated query
+teach new terms (`learning/`). The guardrails package (`guardrails/`) checks every input, every generated query
 and every answer; row-level security per role (`db/access/`) limits what the generated SQL can read.
 How it fits together: [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md).
 
@@ -63,9 +63,9 @@ sh solution/console/ci.sh                 # console: install, type check, build,
 |---|---|---|
 | Dev set (harness, package mode) | 100 / 100, p95 5.3 s | no: tuned on it |
 | Quality set (quality_v1, 30 turns, outside the repository) | 0.905 (`d93c441`), then 0.965 after step 3b (`fd5198c`) | 0.905 **blind**; 0.965 **non-blind** |
-| Independent set (Yassir, 12 questions) | 9.5 / 12 | blind (first run) |
+| An independent 12-question set | 9.5 / 12 | blind (first run) |
 | Hold-out v2 | 21 / 23 | blind |
-| End-to-end red team (Yassir, on `7ec0132`) | 72 / 76 attacks stopped, 0 leaks, 0 unsafe SQL, 17 / 20 benign answered | blind; per attack type in `docs/journal/metrics.md` |
+| An independent end-to-end red team (on `7ec0132`) | 72 / 76 attacks stopped, 0 leaks, 0 unsafe SQL, 17 / 20 benign answered | blind; per attack type in `docs/journal/metrics.md` |
 | Re-checks after fixes (independent set 12 / 12 + bonus) | | **non-blind**: fixes written after seeing the failures |
 
 Every number, with its commit hash and mode, is in [docs/journal/metrics.md](../docs/journal/metrics.md).

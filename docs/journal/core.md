@@ -1079,7 +1079,7 @@ Console only; the API is unchanged (code freeze since 06:00).
   API stayed up, unused). Then the dev harness ran on the fresh API: **100 / 100**, p50 2.5 s, p95 5.5 s.
 - `docker compose -p mntfresh down -v` removed only the `mntfresh_*` volumes and network; the six `mnt-rh_*` volumes
   are intact. The main models were warmed again (`/health` lists both). The clone folder
-  `C:\Users\mosta\Desktop\HACKATHON\fresh_clone_test` is left in place.
+  (outside the repository) is left in place, since deleted.
 - README: a troubleshooting line. If `/health` shows `"knowledge_base": false`, run `docker compose up -d` again;
   the API picks the result up without a restart (seen on the fresh stack).
 
