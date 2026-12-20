@@ -258,8 +258,7 @@
     },
     "R17": {
       "tables": [
-        "leave_balances",
-        "leave_requests"
+        "leave_balances"
       ],
       "triggers": [
         "vacances",
