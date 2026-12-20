@@ -320,3 +320,55 @@ def test_the_console_view_exposes_the_row_count_only_as_a_number():
     sql = (Path(__file__).resolve().parents[1] / "db" / "monitoring" / "010_views.sql").read_text(encoding="utf-8")
     assert re.search(r"i\.sql_row_count AS sql_rows", sql)
     assert "sql_result" not in sql
+
+
+# ------------------------------------------------------------------------------------------- quality and alerts
+def _requests(latencies, failed=0):
+    import pandas as pd
+
+    n = len(latencies)
+    return pd.DataFrame(
+        {
+            "latency_ms": latencies,
+            "failed": [i < failed for i in range(n)],
+            "refused": [False] * n,
+            "needs_clarification": [False] * n,
+            "route": ["doc"] * n,
+            "sql_status": [None] * n,
+            "rag_status": ["answered"] * n,
+        }
+    )
+
+
+def test_quiet_traffic_raises_no_alert():
+    import pandas as pd
+
+    assert metrics.alerts(_requests([1200] * 40), pd.DataFrame(), pd.DataFrame({"rating": [1, 1, -1, 1, 1]})) == []
+
+
+def test_each_threshold_raises_its_own_alert():
+    import pandas as pd
+
+    slow = metrics.alerts(_requests([9500] * 20), pd.DataFrame(), pd.DataFrame())
+    assert [k for _, k in slow] == ["error"] and "8 s" in slow[0][0]
+    failing = metrics.alerts(_requests([1000] * 50, failed=1), pd.DataFrame(), pd.DataFrame())
+    assert [k for _, k in failing] == ["warning"]  # 2 %: to watch; 5 % and more: critical
+    unhappy = metrics.alerts(_requests([1000] * 10), pd.DataFrame(), pd.DataFrame({"rating": [-1, -1, -1, 1, 1]}))
+    assert len(unhappy) == 1 and "Avis négatifs" in unhappy[0][0]
+
+
+def test_a_few_ratings_are_not_enough_for_an_alert():
+    import pandas as pd
+
+    assert metrics.alerts(_requests([1000] * 10), pd.DataFrame(), pd.DataFrame({"rating": [-1, -1]})) == []
+
+
+def test_the_quality_page_says_the_harness_score_is_not_blind_and_holds_no_text_of_a_question():
+    out = metrics.page("quality", "24 h", load=views)
+    first = out["tiles"][0]
+    assert first["value"] == "100 / 100" and "non aveugle" in first["status"]["text"]
+    offline = json.loads(metrics.QUALITY_FILE.read_text(encoding="utf-8"))
+    assert set(offline["harness"]) == {"commit", "date", "items", "score", "blind", "metrics"}
+    assert all(isinstance(v, (int, float)) for v in offline["harness"]["metrics"].values())
+    assert out["tags"]  # an alert, or "no alert"
+    assert metrics.page("overview", "24 h", load=views)["tags"][0]["text"].endswith("voir la page Qualité")

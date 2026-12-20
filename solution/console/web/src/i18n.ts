@@ -2,9 +2,9 @@
 // here: answers come in the user's language from the assistant, figures are numbers and codes.
 export type Lang = 'fr' | 'en';
 export type Space = 'chat' | 'monitoring';
-export type MonitoringPage = 'overview' | 'pipeline' | 'routes' | 'security' | 'rag' | 'learning';
+export type MonitoringPage = 'overview' | 'pipeline' | 'routes' | 'security' | 'rag' | 'learning' | 'quality';
 
-export const MONITORING_PAGES: MonitoringPage[] = ['overview', 'pipeline', 'routes', 'security', 'rag', 'learning'];
+export const MONITORING_PAGES: MonitoringPage[] = ['overview', 'pipeline', 'routes', 'security', 'rag', 'learning', 'quality'];
 
 const KEY = 'console-lang';
 
@@ -50,6 +50,7 @@ const fr = {
     security: 'Sécurité',
     rag: 'RAG',
     learning: 'Apprentissage',
+    quality: 'Qualité',
   } as Record<'chat' | MonitoringPage, string>,
   // chat
   persona: 'SSO simulé (démo)',
@@ -143,6 +144,7 @@ const fr = {
     security: 'Des données ont-elles fuité ? Quelles tentatives ont été bloquées ?',
     rag: 'Les réponses tirées des documents citent-elles leur source ?',
     learning: "Qu'a appris l'assistant des avis et corrections des utilisateurs ?",
+    quality: 'Les réponses sont-elles justes, et une alerte demande-t-elle une vérification ?',
   } as Record<MonitoringPage, string>,
   period: 'Période',
   periods: {
@@ -211,6 +213,7 @@ const en: Texts = {
     security: 'Security',
     rag: 'RAG',
     learning: 'Learning',
+    quality: 'Quality',
   },
   persona: 'Simulated SSO (demo)',
   personaName: {
@@ -297,6 +300,7 @@ const en: Texts = {
     security: 'Input guard, SQL access checks, row-level security, k-anonymity and output guard.',
     rag: 'Document answers: abstentions, CRAG-lite retries, cited sources, archived and future versions.',
     learning: 'Feedback, corrections accepted or rejected, learned terms and stored preferences.',
+    quality: 'Answer quality from the evaluation harness, user ratings and alert rules.',
   },
   period: 'Period',
   periods: {

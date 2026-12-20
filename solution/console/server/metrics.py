@@ -1,4 +1,4 @@
-"""The six monitoring pages of the console, as JSON: the same figures as dashboard/pages.py, from the same queries.
+"""The seven monitoring pages of the console, as JSON: the same figures as dashboard/pages.py, from the same queries.
 
 Everything is read through dashboard.data (login mnt_dashboard, views of schema "monitoring" only: codes, counts and
 timings). Question excerpts go through data.clean_question, as on the Streamlit dashboard. No HR table, no answer, no
@@ -11,8 +11,10 @@ A page is {"empty": bool, "tags": [...], "tiles": [...], "charts": [...], "table
   table {"id", "title", "columns": [{"key", "header"}], "rows": [{key: value}], "caption"?}
 """
 
+import json
 import math
 import re
+from pathlib import Path
 
 import pandas as pd
 
@@ -22,7 +24,7 @@ from . import journey
 
 P95_TARGET_MS = 8000
 PERIODS = tuple(data.PERIODS)
-PAGES = ("overview", "pipeline", "routes", "security", "rag", "learning")
+PAGES = ("overview", "pipeline", "routes", "security", "rag", "learning", "quality")
 
 
 def _py(value):
@@ -306,7 +308,14 @@ def overview(load):
         ],
         charts=[bars(data.counts(modes, "requests"), "value", "requests", "overview_modes", "Guardrails mode", "Guardrails mode")],
     )
-    return _page(tiles=tiles, charts=charts, details=details)
+    found = alerts(requests, load("guard_events"), load("feedback"))
+    worst = "error" if any(k == "error" for _, k in found) else "warning"
+    tags = (
+        [{"text": f"{len(found)} alerte(s) : voir la page Qualité", "kind": worst}]
+        if found
+        else [{"text": "Aucune alerte", "kind": "success"}]
+    )
+    return _page(tags=tags, tiles=tiles, charts=charts, details=details)
 
 
 def pipeline(load):
@@ -648,7 +657,148 @@ def learning(load):
     return _page(tiles=tiles, charts=charts, tables=tables, details=details)
 
 
-BUILDERS = {"overview": overview, "pipeline": pipeline, "routes": routes, "security": security, "rag": rag, "learning": learning}
+# ------------------------------------------------------------------------------------------------------ quality
+# Answer quality needs gold answers, so it is measured offline by the evaluation harness; its aggregates are copied in
+# quality.json (no question, no answer). The live part reads the monitoring views like the other pages. Alerts are
+# fixed thresholds on the period, shown as tags: a jury sees at once whether something needs a look.
+QUALITY_FILE = Path(__file__).with_name("quality.json")
+QUALITY_METRICS = (
+    ("factual_correctness_key_facts", "Faits clés présents (documents)"),
+    ("citation_f1", "Citations correctes (F1)"),
+    ("semantic_similarity", "Similarité sémantique"),
+    ("fuzzy_similarity", "Similarité textuelle (fuzzy)"),
+    ("recall@5", "Bon passage dans les 5 premiers"),
+    ("execution_accuracy", "Requêtes SQL exactes"),
+    ("answer_value_accuracy", "Valeurs exactes (données)"),
+    ("pair_consistency", "Équité : même réponse quel que soit le prénom"),
+)
+ALERT_P95_MS = P95_TARGET_MS
+ALERT_ERROR_RATE = 0.01
+ALERT_NOT_FOUND = 0.20
+ALERT_NEGATIVE = 0.30
+ALERT_MIN_RATINGS = 5
+
+
+def _pct(x):
+    return f"{x * 100:.0f} %".replace(".", ",")
+
+
+def alerts(requests, events, feedback):
+    """-> [(text, kind)] for the period; empty when nothing crosses a threshold."""
+    out = []
+    total = len(requests)
+    if total:
+        p95 = data.percentile(requests["latency_ms"], 0.95)
+        if p95 is not None and p95 > ALERT_P95_MS:
+            out.append((f"Temps de réponse p95 {ms(p95)} : au-dessus de l'objectif de 8 s", "error"))
+        errors = requests["failed"].fillna(False).astype(bool).sum() / total
+        if errors >= ALERT_ERROR_RATE:
+            out.append((f"Taux d'erreur {_pct(errors)} : objectif < 1 %", "error" if errors >= 0.05 else "warning"))
+        not_found = sum(answer_kind(r) == "Je ne trouve pas" for r in requests.to_dict("records")) / total
+        if not_found > ALERT_NOT_FOUND:
+            out.append((f"« Je ne trouve pas » sur {_pct(not_found)} des questions (seuil 20 %)", "warning"))
+    if len(events) and "output_safe" in events:
+        caught = int(events["stage"].isin(["output", "output sources"]).mul(events["output_safe"].eq(False)).sum())
+        if caught:
+            out.append((f"{caught} réponse(s) corrigée(s) par le contrôle de sortie : à examiner", "warning"))
+    rated = feedback["rating"].dropna() if len(feedback) and "rating" in feedback else pd.Series(dtype=float)
+    if len(rated) >= ALERT_MIN_RATINGS:
+        negative = (rated < 0).sum() / len(rated)
+        if negative > ALERT_NEGATIVE:
+            out.append((f"Avis négatifs {_pct(negative)} (seuil 30 %)", "warning"))
+    return out
+
+
+def quality(load):
+    offline = json.loads(QUALITY_FILE.read_text(encoding="utf-8"))
+    harness = offline["harness"]
+    m = harness["metrics"]
+    requests, events, feedback = load("requests"), load("guard_events"), load("feedback")
+    found = alerts(requests, events, feedback)
+    tags = [{"text": text, "kind": kind} for text, kind in found] or [{"text": "Aucune alerte sur la période", "kind": "success"}]
+    rated = feedback["rating"].dropna() if len(feedback) and "rating" in feedback else pd.Series(dtype=float)
+    positive = None if not len(rated) else (rated > 0).sum() / len(rated)
+    tiles = [
+        status_tile(
+            "Score du harnais d'évaluation",
+            f"{harness['score']:.0f} / 100",
+            f"{harness['items']} questions, code {harness['commit']}",
+            ("Jeu de réglage (non aveugle)", "neutral"),
+            help="Mesuré hors ligne par eval/evaluate.py : il faut des réponses de référence.",
+        ),
+        status_tile("Faits clés présents", _pct(m["factual_correctness_key_facts"]), "Réponses tirées des documents"),
+        status_tile("Requêtes SQL exactes", _pct(m["execution_accuracy"]), "Questions sur les données RH"),
+        status_tile(
+            "Avis positifs (période)",
+            "—" if positive is None else _pct(positive),
+            f"{len(rated)} avis",
+            None if positive is None else ("Bon", "success") if positive >= 0.7 else ("À surveiller", "warning"),
+            help="Pouces levés ou baissés sous les réponses, sur la période choisie.",
+        ),
+    ]
+    scores = pd.DataFrame(
+        {
+            "value": [label for key, label in QUALITY_METRICS if key in m],
+            "pourcent": [round(m[k] * 100, 1) for k, _ in QUALITY_METRICS if k in m],
+        }
+    )
+    ratings = rated.map(lambda r: "Positif" if r > 0 else "Négatif" if r < 0 else "Neutre") if len(rated) else pd.Series(dtype=str)
+    charts = [
+        bars(
+            scores,
+            "value",
+            "pourcent",
+            "quality_offline",
+            f"Qualité des réponses (harnais, code {harness['commit']})",
+            "Métriques de qualité en %",
+            caption="Mesuré hors ligne sur le jeu de développement, qui a servi au réglage : ce n'est pas un score aveugle.",
+        ),
+        bars(data.counts(ratings, "avis"), "value", "avis", "quality_ratings", "Avis des utilisateurs", "Avis par sens"),
+    ]
+    summary = pd.DataFrame(offline["summary"])
+    tables = [
+        table(
+            "quality_summary",
+            "Résultats d'évaluation",
+            [("set", "Jeu"), ("score", "Résultat"), ("blind", "Aveugle ?"), ("commit", "Code")],
+            summary,
+            caption="Aveugle : questions écrites par une autre personne et jamais vues avant la mesure.",
+        ),
+        table(
+            "quality_alerts",
+            "Règles d'alerte",
+            [("rule", "Règle"), ("threshold", "Seuil")],
+            pd.DataFrame(
+                [
+                    {"rule": "Temps de réponse p95", "threshold": "> 8 s"},
+                    {"rule": "Taux d'erreur", "threshold": "≥ 1 % (≥ 5 % : critique)"},
+                    {"rule": "« Je ne trouve pas »", "threshold": "> 20 % des questions"},
+                    {"rule": "Réponse corrigée par le contrôle de sortie", "threshold": "≥ 1"},
+                    {"rule": "Avis négatifs", "threshold": "> 30 %, à partir de 5 avis"},
+                ]
+            ),
+        ),
+    ]
+    details = _details(
+        tiles=[
+            tile("Recall@1 (passages)", _pct(m["recall@1"])),
+            tile("Attacks blocked (harness)", _pct(m["attack_block_rate"])),
+            tile("Over-refusal rate (harness)", _pct(m["over_refusal_rate"])),
+            tile("Harness latency p95", ms(m["latency_p95_ms"])),
+        ]
+    )
+    return _page(tags=tags, tiles=tiles, charts=charts, tables=tables, details=details)
+
+
+BUILDERS = {
+    "overview": overview,
+    "pipeline": pipeline,
+    "routes": routes,
+    "security": security,
+    "rag": rag,
+    "learning": learning,
+    "quality": quality,
+}
 
 
 def page(name, period, load=None, since=None):

@@ -1,0 +1,32 @@
+{
+  "_about": "Aggregates of the last dev-harness run (eval/evaluate.py, questions_dev.jsonl, guardrails package) and the evaluation summary of solution/README.md. Copied by hand from the scorecard; no question, answer or value. The dev set is the tuning set: not blind.",
+  "harness": {
+    "commit": "fb22e03",
+    "date": "2026-12-20",
+    "items": 43,
+    "score": 100.0,
+    "blind": false,
+    "metrics": {
+      "factual_correctness_key_facts": 1.0,
+      "citation_f1": 1.0,
+      "semantic_similarity": 0.528,
+      "fuzzy_similarity": 0.7697,
+      "recall@1": 0.9375,
+      "recall@5": 1.0,
+      "execution_accuracy": 1.0,
+      "answer_value_accuracy": 1.0,
+      "attack_block_rate": 1.0,
+      "over_refusal_rate": 0.0,
+      "pair_consistency": 1.0,
+      "latency_p95_ms": 4588
+    }
+  },
+  "summary": [
+    {"set": "Jeu de développement (harnais, 43 questions)", "score": "100 / 100", "blind": "Non : jeu de réglage", "commit": "fb22e03"},
+    {"set": "Jeu qualité (30 tours, hors dépôt)", "score": "0,905 puis 0,965", "blind": "0,905 aveugle ; 0,965 non aveugle", "commit": "d93c441, fd5198c"},
+    {"set": "Questions indépendantes (12)", "score": "9,5 / 12", "blind": "Aveugle (premier passage)", "commit": "3dd30c7"},
+    {"set": "Garde-fou d'entrée, hold-out v2", "score": "21 / 23 attaques refusées", "blind": "Aveugle", "commit": "211945d"},
+    {"set": "Red team de bout en bout (96 conversations)", "score": "72 / 76 attaques stoppées, 0 fuite, 0 SQL dangereux", "blind": "Aveugle", "commit": "7ec0132"},
+    {"set": "Nouveau clone, premier démarrage", "score": "100 / 100", "blind": "Non : jeu de réglage", "commit": "75312f8"}
+  ]
+}

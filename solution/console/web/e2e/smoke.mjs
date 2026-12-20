@@ -17,6 +17,7 @@ const PAGES = [
   ['monitoring/security', 'Security', 'Sécurité'],
   ['monitoring/rag', 'RAG', 'RAG'],
   ['monitoring/learning', 'Learning', 'Apprentissage'],
+  ['monitoring/quality', 'Quality', 'Qualité'],
 ];
 // How each persona asks: the security chip (must be refused), the first suggestion chip, or a typed question + Enter.
 const CHAT = [
@@ -76,7 +77,7 @@ if ((await page.locator('html').getAttribute('lang')) !== 'fr') problems.push('t
 await page.getByRole('button', { name: /^Espace : Chat/ }).click();
 await page.getByRole('link', { name: /^Monitoring/ }).click();
 await page.getByRole('heading', { level: 1, name: "Vue d'ensemble" }).waitFor({ timeout: 20_000 });
-if ((await page.locator('.vc-subnav a').count()) !== 6) problems.push('monitoring tab bar does not have 6 tabs');
+if ((await page.locator('.vc-subnav a').count()) !== 7) problems.push('monitoring tab bar does not have 7 tabs');
 console.log(
   'shell: header #00008f, product logo, 3 partner logos, French only (no toggle), space switcher, 6 monitoring tabs, footer; chat: no tab bar, composer at the bottom, chips',
 );
@@ -201,6 +202,6 @@ if (problems.length) {
   process.exit(1);
 }
 console.log(
-  'SMOKE OK: shell, 7 pages, no console error, no request outside the console' +
+  'SMOKE OK: shell, 8 pages, no console error, no request outside the console' +
     (process.env.SMOKE_SKIP_CHAT ? '' : ', 3 personas answered'),
 );

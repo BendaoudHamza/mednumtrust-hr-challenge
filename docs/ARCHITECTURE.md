@@ -119,7 +119,7 @@ through a `SECURITY DEFINER` getter) was left out for time.
 
 - **Streamlit dashboard** (`:8501`): six pages (overview, pipeline, routes, security, RAG, learning), Carbon g10 theme.
 - **React console** (`:3000`): chat demo with three demo personas, suggestions, status tags, citation chips and a
-  closed "Details" panel (route, rewritten question, sources, SQL and result), plus the six monitoring pages, a pipeline
+  closed "Details" panel (route, rewritten question, sources, SQL and result), plus the seven monitoring pages (Qualité: offline quality figures and alerts), a pipeline
   diagram with p50/p95 per stage and the journey of one recent question. Its server proxies `/chat` and `/feedback` to
   the API (no CORS on the API) and computes `/metrics/*` with the dashboard's queries as `mnt_dashboard`.
 

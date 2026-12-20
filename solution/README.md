@@ -55,7 +55,7 @@ sh solution/console/ci.sh                 # console: install, type check, build,
 |---|---|
 | Dev harness, 43 items | about 2.5 minutes (p50 2.6 s, p95 5.3 s per request) |
 | Python tests, 5,746 | about 2.5 minutes |
-| Console smoke, 7 pages + 3 questions | about 1 minute |
+| Console smoke, 8 pages + 3 questions | about 1 minute |
 
 ### Evaluation summary
 
@@ -272,6 +272,7 @@ owners.
 | Sécurité | *Did any data leak?* Headline "0 fuite de données · N tentatives bloquées"; tiles for leaks (target 0), attempts blocked, protected values removed from an answer, statistics refused on fewer than 5 people; attempts blocked by type in plain words ("Données d'autres personnes", "Injection SQL"…) and refusals by persona. |
 | RAG | *Are document answers sourced?* Share of answers with a source (target 100 %), "Je ne trouve pas", archived versions cited (target 0), most cited documents by readable title. |
 | Apprentissage | *What did the feedback change?* Corrections accepted and rejected, learned terms, feedback received; what was done with the feedback; the learned terms with their scope. |
+| Qualité | *Are the answers right, and does anything need a look?* Alert tags for the period (p95 > 8 s, errors ≥ 1 %, "je ne trouve pas" > 20 %, an answer corrected by the output guard, negative ratings > 30 %). Harness score and quality metrics of the last run (factual correctness, citations, semantic and fuzzy similarity, SQL accuracy, fairness), labelled not blind; user ratings; the evaluation summary with blind labels; the alert rules. |
 
 Each page has at most 4 tiles and 3 charts, in plain French with no internal name. Everything technical (guardrails
 mode, fallback count, p50, LLM calls and tokens, SQL attempts and outcomes, stage table, route codes, rejection reasons,

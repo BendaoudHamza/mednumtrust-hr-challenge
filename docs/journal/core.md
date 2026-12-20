@@ -1098,3 +1098,15 @@ sharing the 8 GB GPU) and a second `docker compose up -d` was needed.
 - Live test on the jury image: Ollama container stopped, job started, Ollama started 30 s later. The job retried
   (2, 4, 8, 16 s) and embedded all 400 invented texts in 54 s. A full fresh clone was not re-run after the fix.
 
+## Console page Qualité and alerts (2026-12-20, 07:20–07:35)
+
+- Traceability #1: the quality metrics need gold answers, so they stay offline. `console/server/quality.json` holds the
+  aggregates of the last dev-harness run (no question, no answer) and the evaluation summary with blind labels. The page
+  shows them next to the live user ratings of the period.
+- Traceability #2: fixed alert thresholds on the period, shown as tags on Qualité and as one count on the overview.
+  Nothing is pushed outside the console.
+- Tests on invented data: quiet traffic gives no alert, each threshold raises its own, two ratings are not enough.
+  Smoke: 8 pages, 7 monitoring tabs, three personas answered.
+- On the live data of the night the page shows two warnings: answers corrected by the output guard, and negative
+  ratings. Both come from the test traffic (harness, red team, measurements); "Depuis le début de la démo" starts clean.
+
