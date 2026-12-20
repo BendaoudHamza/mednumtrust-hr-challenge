@@ -122,3 +122,45 @@ def invented_filter(sql, *known):
             if value.is_string and words and not any(f" {w} " in text for w in words):
                 return f"the question does not mention '{value.this}': remove this filter and any join it needed"
     return None
+
+
+def _edge(text):
+    left, right = (side.strip() for side in text.split("="))
+    return frozenset((left, right))
+
+
+def undocumented_join(sql, docs):
+    """A JOIN between two different tables on columns that no documented key links (kb docs, "joins").
+
+    Two tables that each reference employees are not linked to each other: "training_enrollments JOIN leave_requests ON
+    employee_id" multiplies the rows of one by the other and filters on something the question did not ask. Joins of a
+    table with itself (colleagues of one department) and joins on subqueries or CTEs are left to the other checks.
+    -> the reason, for the self-correction, or None.
+    """
+    documented = {_edge(j) for doc in docs.values() for j in doc.get("joins", [])}
+    try:
+        tree = sqlglot.parse_one(sql, read="postgres")
+    except Exception:
+        return None
+    ctes = {c.alias_or_name for c in tree.find_all(exp.CTE)}
+    aliases = {}
+    for table in tree.find_all(exp.Table):
+        if table.name in docs and table.name not in ctes:
+            aliases[table.alias_or_name] = table.name
+    for join in tree.find_all(exp.Join):
+        on = join.args.get("on")
+        if on is None:
+            continue
+        for eq in on.find_all(exp.EQ):
+            left, right = eq.left, eq.right
+            if not (isinstance(left, exp.Column) and isinstance(right, exp.Column) and left.table and right.table):
+                continue
+            a, b = aliases.get(left.table), aliases.get(right.table)
+            if not a or not b or a == b:
+                continue
+            if _edge(f"{a}.{left.name} = {b}.{right.name}") not in documented:
+                keys = sorted(j for j in {j for doc in (docs[a], docs[b]) for j in doc.get("joins", [])})
+                return (f"undocumented join {a}.{left.name} = {b}.{right.name}: these two tables are not linked by a key. "
+                        f"Use only these joins: {'; '.join(keys)}. Join another table only if the question asks for "
+                        "its data, never to add a filter it did not ask for.")
+    return None

@@ -15,6 +15,7 @@ class Links:
     hints: list[str] = field(default_factory=list)
     people: list[int] = field(default_factory=list)         # employees named in the question
     names: list[str] = field(default_factory=list)          # values to remove from the main clause
+    ambiguous: str | None = None                            # a name that several employees have: ask which one
 
 
 def _compact(text):
@@ -71,8 +72,37 @@ def unknown_term(question, known, learned):
     return None
 
 
+# A civility title is never a first name: "M. Fournier" names someone called Fournier.
+TITLE = re.compile(r"\b(?:M|Mme|Mmes|Mlle|Mlles|MM|Dr|Pr|Mr|Mrs|Ms|Mx|Monsieur|Madame|Mademoiselle|Docteur|Doctor|Professeur)\b\.?\s+"
+                   r"(?=[A-ZÀ-Ý])")
+# A word with a capital: possibly a first or last name ("l'e-mail de Fournier", "Camille est-elle en congé ?").
+CAPITALIZED = re.compile(r"\b([A-ZÀ-Ý][a-zà-ÿ'-]{2,})")
+
+
+def _single_names(question, data, links):
+    """A first or last name alone. One employee: linked as with a full name. Several: links.ambiguous (ask which)."""
+    after_title = {m.end() for m in TITLE.finditer(question)}
+    for match in CAPITALIZED.finditer(question):
+        before = question[:match.start()].rstrip()
+        # The first word of a sentence has a capital anyway: a name only when a title comes before it.
+        if match.start() not in after_title and (not before or before.endswith((".", "!", "?", ":"))):
+            continue
+        key = _compact(match.group(1))
+        found = [p for p in data["people"] if _compact(p[3]) == key] or [p for p in data["people"] if _compact(p[2]) == key]
+        if len(found) > 1:
+            links.ambiguous = match.group(1)
+            return
+        for employee_id, code, first, last in found:
+            if employee_id not in links.people:
+                links.people.append(employee_id)
+                links.names += [f"{first} {last}"]
+                links.hints.append(f"{first} {last} ({code}): first_name = {_quote(first)} AND last_name = {_quote(last)}")
+
+
 def link(question, nicknames):
     data, links = _directory(), Links()
+    titled = question
+    question = TITLE.sub("", question)
     folded = f" {fold(question)} "
     words = folded.split()
     # "Ben Ali", "Benali" and "ben-ali" are the same to a reader: compare without spaces.
@@ -84,6 +114,8 @@ def link(question, nicknames):
             links.people.append(employee_id)
             links.names += [f"{first} {last}"]
             links.hints.append(f"{first} {last} ({code}): first_name = {_quote(first)} AND last_name = {_quote(last)}")
+    if not links.people:
+        _single_names(titled, data, links)
     for code, name in data["departments"]:
         nick = _nickname(code, nicknames, question, folded)
         if nick or f" {fold(name)} " in folded:

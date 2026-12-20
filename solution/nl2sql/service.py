@@ -81,6 +81,9 @@ def answer(question, user, lang=None, context=None, *, exclude=(), model=None, a
                                                    for e in ctx.examples]}
     learned = get_learned_knowledge(question, user) + [str(c) for c in context or []]
     debug["learned"] = learned
+    if links.ambiguous:
+        # "M. Fournier" when six people are called Fournier: ask, never pick one or answer "no result".
+        return finish(words["which_person"].format(links.ambiguous), "ambiguous_person")
     unknown = linking.unknown_term(question, _vocabulary(kb), learned)
     if unknown:
         return finish(words["unknown_term"].format(unknown), "unknown_term")
@@ -109,6 +112,7 @@ def answer(question, user, lang=None, context=None, *, exclude=(), model=None, a
 
         sql = checks.repair_aliases(checks.freeze_clock(sql), columns)
         problem = checks.style_problem(sql) or checks.invented_filter(sql, question, *links.hints, *learned) \
+            or checks.undocumented_join(sql, kb["docs"]) \
             or _hr_column_by_mistake(sql, question, user)
         # Our own checks are always "sql": a mistake of the model, worth a correction.
         verdict = {"ok": False, "reason": problem, "category": "sql"} if problem else safety.validate_sql(sql, user)

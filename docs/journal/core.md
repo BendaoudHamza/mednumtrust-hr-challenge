@@ -879,3 +879,21 @@ The change is visual only. Queries, the `mnt_dashboard` role, masking and the te
 - **Contrast (WCAG 2.1)**: text 16.5:1, secondary text 7.1:1, interactive blue 4.55:1 on the page and 5.0:1 under white text, tag texts 5.8–7.1:1, palette colors ≥ 3.3:1 against white for graphics.
   - Carbon's success green `#24a148` is 3.4:1 on white, so it is not used for text: deltas use `#198038` (5.0:1).
 - **Checks**: 43 dashboard tests pass. The six pages render through the agent API with no exception or warning. The container is healthy, runs as uid 10002 and serves the fonts.
+
+## Generic fixes from the independent evaluation (2026-12-20, 23:20–00:40)
+
+Fixes for the defects measured above. Every one is generic. Tests use invented names, tables and passages (`tests/test_generic_fixes.py`, 34 tests); no item of quality_v1 or of Yassir's set is used as a hint.
+- **Routing** (`router/rules.py`): wording about rules goes to the documents even when the question names a data domain (congés payés, RTT, titres-restaurant). The words include préavis, notice, délai de prévenance, ai-je droit, am I entitled, règle, rule, procédure à suivre and "acquis par an".
+  - **Safety net** (`api/pipeline.py`): when the SQL route is refused for access and the question names no other person, the documents route is tried once. Its answer is kept only if it is a real answer, not a refusal. Recorded in `debug.safety_net`.
+- **Fillers** (`memory/session.py`, `strip_fillers`): a leading "d'accord", "ok", "merci", "parfait", "super", "thanks", "alright" is removed before understanding and retrieval. The raw message is still what is logged.
+  - **Side effect found and fixed**: "D'accord, et il me reste combien de RTT ?" became "Et il me reste…", which the leading "et" made a follow-up. The rewrite then merged the previous turn. Now a leading "et"/"and" makes a follow-up only if what follows is not a whole question about one's own record, that is, a first-person question of at least 5 words that names its own subject and has no pronoun pointing back. "Et celui de mon manager ?" and "Et en 2025 ?" are still follow-ups.
+- **People** (`nl2sql/linking.py`): titles (M., Mme, Mlle, Dr, Mr, Mrs, Ms, Monsieur, Madame…) are never first names. A single name that matches several employees gets a clarification ("Plusieurs personnes s'appellent X : laquelle ?"), never "Aucun résultat". Status `ambiguous_person`, counted as a clarification.
+- **Join check** (`nl2sql/checks.py`, `undocumented_join`): sqlglot reads every JOIN … ON equality between two documented tables and checks it against the documented foreign keys. An undocumented join (for example trainings ↔ sick leave) is rejected and sent to self-correction, with the joins each table allows.
+  - **Cause, in retrieval** (`nl2sql/retrieval.py`): for a question about people, a catalogue table with no link to employees (trainings) now brings its link table (training_enrollments), so the model has a documented path.
+- **Caps** (`rag/answer.py`, `with_limits`): when a cited sentence that contains a figure of the answer also states a cap or condition ("dans la limite de", "plafonné à", "capped at"…), the clause is added verbatim, at most two.
+- **Network exposure** (`docker-compose.yml`): the API port is now bound to 127.0.0.1, like the database, Ollama and the dashboard. The CPU variant inherits it.
+  - **Why**: the API has no real authentication (simulated SSO), so it must never be reachable from the venue network. The jury harness uses 127.0.0.1, so nothing else changes. The future console will be bound to 127.0.0.1:3000 the same way.
+- **Checks asked for in item 6**:
+  - The four earlier NL2SQL fixes (full years, status vocabulary, band tables in code, complete lists) are in `a5db8d3`.
+  - The hosted-model mode is not implemented: `OLLAMA_URL` must point to an Ollama server.
+  - `docker-compose.cpu.yml` still produces a valid configuration. It was not booted, so that the running API was not restarted.

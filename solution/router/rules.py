@@ -21,7 +21,12 @@ DOCUMENT = re.compile(
     r"repas|meals?|harcel\w*|harass\w*|discriminat\w*|rgpd|gdpr|signaler|declare[rz]?|report (a|an|harassment)|adresser|contacter|whom? (to|should i|do i) contact|"
     r"nao|avantages|benefits|ordinateur|laptop|chatgpt|intelligence artificielle|mots? de passe|passwords?|integration|onboarding|organigramme|"
     r"governance|gouvernance|preside|chairs|etranger|abroad|reporter|report[eé]s? (mes|des)|carry over|carried over|autorise\w*|allowed|regles|rules|"
-    r"versee?s?|desk|bureau a (la maison|domicile)|equipement|vole|stolen|selon la|according to|participation|interessement|partage de la valeur)\b")
+    r"versee?s?|desk|bureau a (la maison|domicile)|equipement|vole|stolen|selon la|according to|participation|interessement|partage de la valeur|"
+    # Wording of a rule, even when the question names a data domain ("préavis pour des congés payés", "how much notice
+    # before paid leave", "ai-je droit aux titres-restaurant", "règle des RTT"): the answer is written in a document.
+    r"notice|prevenance|delais? (de|pour|avant|a respecter)|quel delai|ai je droit|a t (il|elle|on) droit|ont ils droit|"
+    r"droits? (au|aux)|am i entitled|is (it|he|she) entitled|regle|rule|procedure a suivre|titres? restaurants?|meal vouchers?|"
+    r"acquier\w*|par an (pour|a) (un|une|chaque)|per year for)\b")
 
 # People described by their work mode are in the database, whereas "combien de jours de teletravail" is a rule.
 PEOPLE_BY_MODE = re.compile(r"\b(qui|who|combien|how many|liste|list|nombre)\b.*\b(travaill\w+|sont|est|works?|working|are|is)\b.*"

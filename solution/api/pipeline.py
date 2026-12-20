@@ -17,7 +17,8 @@ from core.config import GENERATION_MODEL, REFERENCE_DATE
 from memory import prefs, session
 from nl2sql.retrieval import NotReady
 from nl2sql.text import language
-from router import rules
+from nl2sql.text import fold
+from router import access_rules, rules
 from router.route import blocked, route
 
 STARTING = ("L'assistant est en cours de préparation. Merci de réessayer dans quelques minutes.",
@@ -117,11 +118,28 @@ def _from_database(question, user, lang, answer_lang, style, result):
     result.guardrail_decisions += [{"stage": "sql", "attempt": i + 1, "decision": a.get("decision")}
                                    for i, a in enumerate(debug["attempts"])]
     result.answer, result.refused, result.sql = out["answer"], out["refused"], out["sql"]
-    result.needs_clarification = out["status"] == "unknown_term"
+    result.needs_clarification = out["status"] in ("unknown_term", "ambiguous_person")
     result.sql_result = SqlResult(**out["sql_result"]) if out["sql_result"] else None
     result.model, result.prompt_tokens, result.completion_tokens = debug["model"], debug["prompt_tokens"], debug["completion_tokens"]
     result.debug |= {"nl2sql": debug, "status": out["status"]}
     return out["status"]
+
+
+def _about_no_one_else(question):
+    """No other person, group or team in the question: a refusal of its SQL is not about someone else's data."""
+    return not session.entities(question)["people"] and not access_rules._OTHERS.search(fold(question))
+
+
+def _documents_instead(question, user, lang, answer_lang, style, result):
+    """Safety net: the SQL of a question about no one else was refused for access. The rule may be written in the
+    documents ("how much notice for paid leave"): one try there. Kept only when the documents answer; otherwise the
+    refusal stands."""
+    trial = Result("", question, "doc", guardrail_decisions=list(result.guardrail_decisions), debug=dict(result.debug))
+    if _from_documents(question, user, lang, answer_lang, style, trial) == "ok" and not trial.refused:
+        trial.debug["safety_net"] = "sql refused for access, answered from the documents"
+        return trial
+    result.debug["safety_net"] = "sql refused for access, the documents did not answer"
+    return result
 
 
 def _corroborate(question, user, result):
@@ -184,6 +202,7 @@ def answer(req: ChatRequest) -> Result:
         return Result(text, req.message, kind, refused=kind == "refuse", needs_clarification=kind == "clarify",
                       guardrail_decisions=decisions, debug=debug)
     message = guard["sanitized_message"]        # never the raw message after this line
+    message = session.strip_fillers(message)    # "D'accord, ..." / "Thanks, ...": the log keeps the raw message
 
     result, message_left, style, prefix, wish = _preference(message, user, lang, stored)
     debug["prefs"] = style
@@ -219,8 +238,11 @@ def answer(req: ChatRequest) -> Result:
     memory["entities"] = session.entities(question)
     try:
         if way["route"] == "sql":
-            if _from_database(question, user, way["lang"], answer_lang, style, result) == "ok" and result.sql_result:
+            status = _from_database(question, user, way["lang"], answer_lang, style, result)
+            if status == "ok" and result.sql_result:
                 _corroborate(question, user, result)
+            elif status == "refused" and _about_no_one_else(question):
+                result = _documents_instead(question, user, way["lang"], answer_lang, style, result)
         elif way["route"] == "hybrid":
             # The person's data from the database, then the rule from the documents applied to it.
             need, label = rules.NEEDS[way["need"]][way["lang"] == "en"], rules.NEEDS[way["need"]][2 + english]

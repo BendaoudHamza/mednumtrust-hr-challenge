@@ -60,6 +60,39 @@ WORDS = {"un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six"
          "seven": 7, "eight": 8, "nine": 9, "ten": 10, "twelve": 12, "fifteen": 15, "twenty": 20, "thirty": 30, "premier": 1, "first": 1}
 
 
+# A cap, limit or condition written next to a figure: "2,80 € par jour, plafonnée à 56 € par mois".
+LIMIT = re.compile(r"(?:plafonn[ée]e?s? à|dans la limite d(?:e|u|es|')|limit[ée]e?s? à|au maximum|maximum de|dans un maximum de|"
+                   r"sans d[ée]passer|capped at|up to a maximum of|limited to|within the limit of|maximum of)\s*[^.;,()\n]{1,60}", re.I)
+
+
+def with_limits(answer, passages, lang):
+    """The answer with the cap or limit that its cited passages attach to the figure it gives, when it is missing.
+
+    Code, not the model: the clause is copied from the sentence of the passage that holds the figure of the answer, so
+    nothing is invented. At most two clauses.
+    """
+    given = numbers(answer)
+    if not given:
+        return answer
+    added = []
+    for passage in passages:
+        for sentence in re.split(r"(?<=[.;!?])\s+|\n+", passage.text):
+            if not numbers(sentence) & given:
+                continue
+            for match in LIMIT.finditer(sentence):
+                clause = match[0].strip()
+                if numbers(clause) and not numbers(clause) <= numbers(answer + " ".join(added)):
+                    added.append(clause)
+    if not added:
+        return answer
+    added = list(dict.fromkeys(added))[:2]
+    note = "; ".join(added)
+    text = answer.rstrip()
+    end = "." if text.endswith(".") else ""
+    text = text[:-1] if end else text
+    return f"{text} ({note}){end}" if lang == "fr" else f"{text} (limit in the document: “{note}”){end}"
+
+
 def numbers(text):
     """{2.8, 56.0, 1500.0} from "2,80 €, 56 € et 1 500 €"; number words count too."""
     found = set()
@@ -453,6 +486,7 @@ def answer(question, user, lang=None, answer_lang=None, style=None, facts=None, 
             step["check"] = "conflict named by the code"
         if not problem:
             text = re.sub(r"\s*\[?\bS\d+\b\]?", "", reply["answer"]).strip()
+            text = with_limits(text, [labels[c] for c in reply["cited"] if c in labels], answer_lang)
             text = f"{text} {note}".strip()
             named = [other for first, other, unit in disagreements if first in reply["cited"]
                      and numbers(text) & amounts(labels[other].text).get(unit, set())]

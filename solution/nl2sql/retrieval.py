@@ -99,7 +99,23 @@ def find_patterns(question, rules, kb):
     return found + [(p["text"], p["pattern"]) for p in kb["domain"]["patterns"] if _matches(p, folded)]
 
 
-def _find_tables(con, vectors, rules, examples, kb):
+# Who did, took or has something: the rows of people, not the catalogue ("mes formations terminées", "who took X").
+ABOUT_PEOPLE = re.compile(r"\b(je|j|me|mes|mon|ma|i|my|qui|who|salaries|employes|employees|people|personnes|ont|a t il|a t elle|have|has|"
+                          r"termine\w*|suivi\w*|inscrit\w*|participe\w*|complete\w*|taken|took|enrolled|attended|scores?)\b")
+
+
+def _child_links(table, docs):
+    """Tables that point both to `table` and to employees (a training and the people who took it)."""
+    out = []
+    for other, doc in docs.items():
+        joins = doc.get("joins", [])
+        if any(j.startswith(f"{other}.") and j.endswith(f"= {table}.{j.rsplit('.', 1)[-1]}") for j in joins) \
+                and any(j.startswith(f"{other}.") and j.endswith("= employees.employee_id") for j in joins):
+            out.append(other)
+    return out
+
+
+def _find_tables(con, vectors, rules, examples, kb, question=""):
     """Union of the searches, then refinement by the join graph. No model call: see the journal for the measure."""
     scores = {}
     for v in vectors:
@@ -111,8 +127,13 @@ def _find_tables(con, vectors, rules, examples, kb):
     ranked = sorted(scores, key=lambda t: -scores[t])
     near = [t for t in ranked if scores[t] >= scores[ranked[0]] - TABLE_MARGIN][:MAX_TABLES]
     chosen = list(dict.fromkeys(forced + near))
-    # Two tables that only meet through a third one need it.
     docs = kb["docs"]
+    # A catalogue table asked about people: its link table too, or the model invents a join (training <-> leave).
+    if ABOUT_PEOPLE.search(f" {fold(question)} "):
+        for table in list(chosen):
+            if table != "employees" and "employees" not in docs[table].get("connected_tables", []):
+                chosen += [t for t in _child_links(table, docs) if t not in chosen]
+    # Two tables that only meet through a third one need it.
     if "employees" not in chosen and any("employees" in docs[t]["connected_tables"] for t in chosen):
         chosen.append("employees")
     return chosen
@@ -142,6 +163,7 @@ def retrieve(question, role, names=(), exclude=()):
         ctx.mode = "example" if ctx.level in ("exact", "clause") else "documentation"
         ctx.rules = _find_rules(question, kb)
         start = time.perf_counter()
-        ctx.tables = _find_tables(con, [vectors[0]] + vectors[3:], ctx.rules, ctx.examples if ctx.mode == "example" else [], kb)
+        ctx.tables = _find_tables(con, [vectors[0]] + vectors[3:], ctx.rules, ctx.examples if ctx.mode == "example" else [], kb,
+                                  question)
         ctx.timings["tables_ms"] = round((time.perf_counter() - start) * 1000)
     return ctx

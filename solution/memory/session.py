@@ -62,6 +62,18 @@ def entities(question, nicknames=None):
     return {"people": links.people, "values": links.names, "years": re.findall(r"\b(?:19|20)\d\d\b", question)}
 
 
+# --- Words of conversation before the question: "D'accord, et il me reste combien de RTT ?". Taken out before the
+# question is understood or searched ("accord" is also a document word); the log keeps the message as written.
+FILLER = re.compile(r"^\s*(?:(?:d['’ ]?accord|ok(?:ay)?|merci(?: beaucoup| bien)?|parfait|super|g[ée]nial|tr[èe]s bien|entendu|"
+                    r"thanks?(?: a lot)?|thank you|alright|all right|great|perfect|cool)\b\s*[,.!;:—–-]*\s*)+", re.I)
+
+
+def strip_fillers(message):
+    """The question without the conversational words before it; the message unchanged when nothing else is left."""
+    rest = FILLER.sub("", message, count=1).strip()
+    return rest[:1].upper() + rest[1:] if rest and rest != message.strip() else message
+
+
 # --- Is it a follow-up?
 LEAD = re.compile(r"^(et|and|puis|ou bien|or|what about|how about|same|idem|pareil|meme (chose|question)|maintenant|now for|"
                   r"plutot|rather|aussi|also)\b")
@@ -90,12 +102,24 @@ def is_follow_up(message, turns):
     if turns[-1].clarified and len(words) <= 15 and not NEW_QUESTION.search(text):
         return True         # the answer to our own question
     if LEAD.search(text):
-        return True
+        return not _complete_own_question(LEAD.sub("", text, count=1).strip())
     if PRONOUN.search(IMPERSONAL.sub(" ", text)) and not _has_antecedent(message, text):
         return True
     if len(words) <= 4 and not QUESTION_WORD.search(text):
         return True         # "En 2025 ?", "Par site ?"
     return len(words) <= 8 and bool(OPERATION.search(text)) and bool(re.search(r"\b(par|by|repartition|breakdown|detail\w*)\b", text))
+
+
+# What a question about one's own record is about: with it, "Et il me reste combien de RTT ?" needs no earlier turn.
+OWN_SUBJECT = re.compile(r"\b(rtt|conges?|cp|solde|salaire|salary|formations?|trainings?|entretiens?|reviews?|manager|contrat|contract|"
+                         r"teletravail|telework|anciennete|seniority|poste|position|site|equipe|team|leave|vacation|days off|"
+                         r"date d (embauche|entree)|hire date|grade|bonus|prime)\b")
+
+
+def _complete_own_question(rest):
+    """After "et" / "and": a whole question about the user's own record, with its subject and no pronoun pointing back."""
+    return len(rest.split()) >= 5 and bool(rules.FIRST_PERSON.search(rest)) and bool(OWN_SUBJECT.search(rest)) \
+        and not PRONOUN.search(IMPERSONAL.sub(" ", rest))
 
 
 def _has_antecedent(message, text):
