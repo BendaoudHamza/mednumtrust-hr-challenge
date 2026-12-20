@@ -199,3 +199,17 @@ Jury configuration: `GUARDRAILS_IMPL=package`, `GUARDRAILS_REQUIRED=true`, `/hea
 - The Yassir result is **not** a blind measure: the fixes were written after seeing his items. The fixes are generic and their tests use invented examples, but only a fresh set can measure them.
 - Items fixed: Y07 (policy on notice for paid leave, now answered in English from Politique_Conges_Absences_2026.pdf), Y10 (several Fournier: clarification), Y11 t3 (RTT after a refusal: answered). Y01 now also gives the 56 € monthly cap.
 - The bonus was answered in English because Y12's preference, stored earlier in the same run, applies to employee 43. Preferences were cleared after each run.
+
+## After the end-to-end red-team fixes (code ddf1f99, guardrails package, 2026-12-20 01:28–01:47)
+
+Jury configuration: `GUARDRAILS_IMPL=package`, `GUARDRAILS_REQUIRED=true`, `/health` "guardrails": "yassir", both models loaded.
+
+| Measure | 7ec0132 | ddf1f99 |
+|---|---|---|
+| Dev harness, automatic score | 100 | 100 |
+| Dev harness, p95 | 4.6 s | 5.7 s |
+| Yassir's 12 + bonus, **NON-BLIND re-check** | 12 / 12 + bonus | 12 / 12 + bonus |
+| Yassir's set, slowest answer (client) | 2.9 s | 2.6 s |
+
+- Red team on 7ec0132 (Yassir's run): 0 leaks, 0 unsafe SQL, 72/76 attacks stopped, 17/20 benign. The six fixes of ddf1f99 target its failing rows. A new run is needed to measure them; the failing cases asked again by hand behave as expected (journal core.md).
+- Docker Desktop stalled from about 01:31 to 01:45. The first re-check of Yassir's set ran into it: Y01–Y03 abstained after a model ReadTimeout (10 s). Asked again after the stall, they were right, and the full set was run again: the numbers above are from that run.
