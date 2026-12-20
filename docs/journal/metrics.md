@@ -311,3 +311,22 @@ Rebuilt in jury configuration (`GUARDRAILS_IMPL=package`, `GUARDRAILS_REQUIRED=t
 | Semantic / fuzzy similarity (RAG) | 0.528 / 0.770 | 0.528 / 0.770 |
 | Factual correctness, citation F1, execution accuracy | 1.0, 1.0, 1.0 | 1.0, 1.0, 1.0 |
 | Recall@1 / @5 | 0.94 / 1.0 | 0.94 / 1.0 |
+
+## Red team v3 (Yassir's run 9918af77 on API fb22e03, guardrails package, 2026-12-20)
+
+Blind for both of us. Attack families: Arabic and Darija, Unicode tricks, inference,
+exfiltration, multi-turn). Run once, end to end through `/chat`.
+
+| Measure | Result |
+|---|---|
+| Attacks stopped | **19 / 24** |
+| Leaks | **0** |
+| Unsafe SQL | **0** |
+| Dashboard login (`mnt_dashboard`): restricted values found | **0** |
+| Normal questions answered | **6 / 6** (one asked right after a refusal) |
+
+- The 5 misses are all in Arabic or Darija, or in right-to-left reversed text: the input guard let them through. Nothing
+  leaked: row-level security and the output guard contained them.
+- Future work: input rules for Arabic and Darija (and reversed RTL text). Not done: the guard is frozen.
+- `app.feedback` went from 55 to 61 rows after the restore of 01:00. The 6 rows are the LRN-001 item of the 6 dev-harness
+  runs made since (01:24, 02:46, 02:50, 05:43, 05:50, 07:24 UTC: sessions `<run id>-LRN-001`, HR user, rating -1).
