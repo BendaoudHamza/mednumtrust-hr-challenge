@@ -183,18 +183,25 @@ numbers again, removes markup and cuts them to 80 characters. `migrate.py` refus
 TypeScript, `@carbon/react`, `@carbon/charts-react`, theme g10) served by a small FastAPI server in the same container
 (`console/`). IBM Plex is bundled in the build: the page loads nothing from the internet.
 
+The shell is the one of our phase-1 web app. The Carbon header is AXA blue (#00008f, 4rem) with the white wordmark
+"MNT-RH Assistant". Next to it are the event partners (AXA × Centrale Casablanca × SecDojo) and the event caption,
+which is hidden below 800 px. On the right are a FR / EN toggle for the console's texts (French by default) and a
+space switcher between Chat and Monitoring. A tab bar under the header lists the pages of the space, and one grey
+footer line closes the page. Primary buttons, links and focus use the same blue. The partner logos are shown
+unmodified, as event credit only; they are trademarks of their owners.
+
 | Page | What it shows |
 |---|---|
-| Chat demo | A persona selector labelled "Simulated SSO (demo)": employee 43, manager 29, HR admin 11. A new-session button and the chat. Under each answer, collapsible panels: route (derived from the response), rewritten question, sources with their document names, locators and snippets, SQL, result table. Thumbs up or down and a correction form, sent to `/feedback`. |
+| Chat demo (`#/chat`) | A persona selector labelled "SSO simulé (démo)" / "Simulated SSO (demo)": employee 43, manager 29, HR admin 11. A new-session button and the chat. Each answer has thumbs up or down and "Suggest a correction" (sent to `/feedback`). One discreet "Details" link sits under it, closed by default. Open, it lists only what the answer has: the route, the rewritten question (when it differs from the typed one), the sources with their document names, and the SQL with its result table. |
 | Overview | Status tags (guardrails mode, error rate, p95 against the 8 s target), requests, error rate, p50 and p95 with their change since the first half of the period, refusals, clarifications, requests and p95 per hour, by role and by guardrails mode |
-| Pipeline | LLM calls and prompt tokens per question, SQL attempts, p50 and p95 latency per stage in pipeline order, the stage table, calls per question, database answers by outcome |
+| Pipeline | **Pipeline architecture**: a diagram from normalization to the answer (input guard, understanding with memory, router, then NL2SQL, RAG or clarify/refuse, then database with RLS or documents, output guard). Each stage shows its p50, p95 and request count for the period. Below it: LLM calls and prompt tokens per question, SQL attempts, p50 and p95 per stage, the stage table, calls per question and database answers by outcome. **Question journey**: pick one of the 25 latest questions (time, role, masked excerpt), and the same diagram highlights the path it took. A table gives each stage's duration and decision. That covers the input-guard decision, the route and who decided it, SQL attempts and the validator's verdicts, rows let through by RLS, sources cited and the best score, output-guard findings and the outcome. Only codes, counts and timings from the monitoring views are shown; no id leaves the server. |
 | Routes & understanding | Clarifications, follow-ups and their rewrites, routing by the model, route mix, clarification reasons, recent question frames (masked excerpts) |
 | Security | Input refusals and neutralized inputs, SQL refused by the access check and by RLS, k-anonymity refusals, output guard findings, each by category or reason |
 | RAG | Document answers, abstentions, CRAG-lite retries and their outcome, band rows chosen by code, top cited sources, archived and not-in-force citations |
 | Learning | Feedback by decision, why corrections were rejected or ignored, learned terms with their scope, stored preferences |
 
-Every monitoring page has a period selector (1 h, 24 h, 7 days, all time), an auto-refresh every 30 s and a refresh
-button. A series or category keeps the same Carbon color on every page, and on the Streamlit dashboard too (same palette,
+Every monitoring page lives at `#/monitoring/<page>` and has a period selector (1 h, 24 h, 7 days, all time), an
+auto-refresh every 30 s and a refresh button. Labels follow the FR / EN toggle; codes inside the data stay as they are. A series or category keeps the same Carbon color on every page, and on the Streamlit dashboard too (same palette,
 same names).
 
 - **Monitoring**: `GET /metrics/{page}?period=` computes the dashboard's figures from the same queries (`dashboard/data.py`),

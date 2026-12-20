@@ -53,7 +53,8 @@ SELECT i.message_id, i.created_at, i.role, i.route,
                WHERE jsonb_typeof(s -> 'not_in_force') = 'array' AND jsonb_array_length(s -> 'not_in_force') > 0) AS not_in_force_retrieved,
        coalesce(jsonb_typeof(g -> 'band') = 'object', false) AS band_used,
        (SELECT count(*) FROM jsonb_array_elements(
-          CASE WHEN jsonb_typeof(i.sources) = 'array' THEN i.sources ELSE '[]' END))::int AS cited_count
+          CASE WHEN jsonb_typeof(i.sources) = 'array' THEN i.sources ELSE '[]' END))::int AS cited_count,
+       i.sql_row_count AS sql_rows    -- how many rows row-level security let through: a count, never the rows
 FROM app.interactions i
 CROSS JOIN LATERAL (SELECT coalesce(i.debug, '{}'::jsonb) AS d) x
 CROSS JOIN LATERAL (SELECT d -> 'timings' AS t, d -> 'route' AS r, d -> 'memory' AS m, d -> 'nl2sql' AS q, d -> 'rag' AS g) y

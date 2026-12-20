@@ -16,6 +16,8 @@ import pandas as pd
 
 from dashboard import data
 
+from . import journey
+
 P95_TARGET_MS = 8000
 PERIODS = tuple(data.PERIODS)
 PAGES = ("overview", "pipeline", "routes", "security", "rag", "learning")
@@ -208,7 +210,9 @@ def pipeline(load):
     tables = [table("pipeline_stage_table", "Latency per stage",
                     [("stage", "Stage"), ("requests", "Requests"), ("p50", "p50"), ("p95", "p95"), ("mean", "Mean")],
                     stage_table[["stage", "requests", "p50", "p95", "mean"]])]
-    return _page(tiles=tiles, charts=charts, tables=tables)
+    out = _page(tiles=tiles, charts=charts, tables=tables)
+    out["diagram"] = journey.build(requests, load("guard_events"))
+    return out
 
 
 def routes(load):

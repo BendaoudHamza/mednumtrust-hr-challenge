@@ -62,7 +62,48 @@ export interface TableData {
   caption?: string;
 }
 
+export type StageId =
+  | 'normalize'
+  | 'input_guard'
+  | 'understanding'
+  | 'router'
+  | 'nl2sql'
+  | 'rag'
+  | 'other'
+  | 'database'
+  | 'documents'
+  | 'output_guard'
+  | 'answer';
+
+export interface StageStats {
+  count: number;
+  p50: number | null;
+  p95: number | null;
+}
+
+export interface JourneyStep {
+  node: StageId;
+  ms: number | null;
+  decision: string;
+}
+
+export interface Journey {
+  time: string | null;
+  role: string;
+  question: string;
+  route: string;
+  outcome: string;
+  total_ms: number | null;
+  steps: JourneyStep[];
+}
+
+export interface Diagram {
+  stages: Partial<Record<StageId, StageStats>>;
+  journeys: Journey[];
+}
+
 export interface MetricsPage {
+  diagram?: Diagram;
   empty: boolean;
   message?: string;
   error?: string;

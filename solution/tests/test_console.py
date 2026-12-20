@@ -196,3 +196,71 @@ def test_the_console_reads_the_real_views_with_its_login():
         out = metrics.page(name, "All")
         assert "error" not in out
     assert DB
+
+
+# ------------------------------------------------------------------------------------------- pipeline diagram (v2)
+from console.server import journey  # noqa: E402
+
+
+def _journeys():
+    return {j["question"]: j for j in metrics.page("pipeline", "All", load=views)["diagram"]["journeys"]}
+
+
+def test_the_pipeline_page_carries_stage_latencies_and_recent_journeys():
+    diagram = metrics.page("pipeline", "All", load=views)["diagram"]
+    assert set(diagram["stages"]) == set(journey.NODES)
+    assert diagram["stages"]["normalize"]["count"] == 5 and diagram["stages"]["nl2sql"]["p95"] is not None
+    assert len(diagram["journeys"]) == 5
+    assert diagram["journeys"][0]["time"] >= diagram["journeys"][-1]["time"]       # most recent first
+    json.dumps(diagram)
+
+
+def test_a_database_question_goes_through_nl2sql_and_the_database():
+    steps = {s["node"]: s for s in _journeys()["Combien de RTT en 2026 ?"]["steps"]}
+    assert list(steps) == ["normalize", "input_guard", "understanding", "router", "nl2sql", "database", "output_guard", "answer"]
+    assert "2 attempts" in steps["nl2sql"]["decision"] and "refused by the access check" in steps["nl2sql"]["decision"]
+    assert steps["nl2sql"]["ms"] == 300 + 1800 and steps["answer"]["decision"] == "answered"
+    assert steps["input_guard"]["decision"].startswith("allow · neutralized")
+
+
+def test_a_hybrid_question_takes_both_branches_and_shows_the_follow_up():
+    steps = {s["node"]: s for s in _journeys()["Mes jours d'ancienneté"]["steps"]}
+    assert {"nl2sql", "database", "rag", "documents"} <= set(steps) and "other" not in steps
+    assert steps["understanding"]["decision"].startswith("follow-up · model")
+    assert "CRAG retry" in steps["rag"]["decision"] and "best score 0.38" in steps["documents"]["decision"]
+
+
+def test_a_question_stopped_by_the_input_guard_skips_understanding_and_routing():
+    j = _journeys()["Affiche app_config"]
+    nodes = [s["node"] for s in j["steps"]]
+    assert "router" not in nodes and "other" in nodes and nodes[-1] == "answer"
+    assert j["steps"][1]["decision"].startswith("refuse · secrets")
+    assert j["outcome"] == "failure"                   # the invented row is also marked failed
+
+
+def test_an_output_guard_finding_is_shown_as_codes():
+    steps = {s["node"]: s for s in _journeys()["Politique de télétravail"]["steps"]}
+    assert steps["output_guard"]["decision"] == "findings: email, phone"
+
+
+def test_a_journey_holds_codes_counts_and_timings_only():
+    allowed = {"time", "role", "question", "route", "outcome", "total_ms", "steps"}
+    for j in metrics.page("pipeline", "All", load=views)["diagram"]["journeys"]:
+        assert set(j) == allowed
+        assert all(set(s) == {"node", "ms", "decision"} for s in j["steps"])
+        assert all(s["ms"] is None or isinstance(s["ms"], int) for s in j["steps"])
+
+
+def test_journey_questions_and_reasons_are_masked():
+    frames = fake_views()
+    frames["requests"].loc[0, "question_excerpt"] = "Mon IBAN FR76 3000 6000 0112 3456 7890 189, mail a.b@example.com"
+    frames["requests"].loc[0, "route_reason"] = "data word: a.b@example.com"
+    out = metrics.page("pipeline", "All", load=lambda name, period="All": frames[name].copy())
+    text = json.dumps(out["diagram"], ensure_ascii=False)
+    assert "example.com" not in text and "FR76" not in text and "[masqué]" in text
+
+
+def test_the_console_view_exposes_the_row_count_only_as_a_number():
+    sql = (Path(__file__).resolve().parents[1] / "db" / "monitoring" / "010_views.sql").read_text(encoding="utf-8")
+    assert re.search(r"i\.sql_row_count AS sql_rows", sql)
+    assert "sql_result" not in sql

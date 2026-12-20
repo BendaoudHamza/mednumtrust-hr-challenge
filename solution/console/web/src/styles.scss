@@ -10,6 +10,31 @@
 @use '@carbon/styles';
 @use '@carbon/styles/scss/spacing' as *;
 
+@use '@carbon/styles/scss/type';
+
+// The phase-1 accent (#00008F, AXA blue): header, primary buttons, links, focus.
+$vc-primary: #00008f;
+$vc-primary-hover: #00006e;
+$vc-primary-active: #00004d;
+
+:root,
+.cds--g10,
+.cds--white {
+  --cds-button-primary: #{$vc-primary};
+  --cds-button-primary-hover: #{$vc-primary-hover};
+  --cds-button-primary-active: #{$vc-primary-active};
+  --cds-button-tertiary: #{$vc-primary};
+  --cds-button-tertiary-hover: #{$vc-primary-hover};
+  --cds-button-tertiary-active: #{$vc-primary-active};
+  --cds-link-primary: #{$vc-primary};
+  --cds-link-primary-hover: #{$vc-primary-hover};
+  --cds-interactive: #{$vc-primary};
+  --cds-focus: #{$vc-primary};
+  --cds-border-interactive: #{$vc-primary};
+  --cds-icon-interactive: #{$vc-primary};
+  --cds-background-brand: #{$vc-primary};
+}
+
 body {
   background: var(--cds-background);
   color: var(--cds-text-primary);
@@ -19,15 +44,351 @@ body {
   outline: none;
 }
 
+// ------------------------------------------------------------------------------------------ shell
+// Header on AXA blue (white partner logos). White text and icons: 15:1 on #00008F; focus is white inside the header.
+// Bars: header 64 px (Carbon's default is 48 px), page tabs 56 px.
+$vc-header-h: 4rem;
+$vc-subnav-h: 3.5rem;
+
+html {
+  scroll-padding-top: $vc-header-h;
+}
+
+.vc-header.cds--header {
+  --cds-focus: #fff;
+  height: $vc-header-h;
+  background: $vc-primary;
+  border-bottom: 1px solid $vc-primary;
+  color: #fff;
+}
+
+.vc-header .cds--header__name {
+  height: 100%;
+  color: #fff;
+  padding-inline: $spacing-06 $spacing-05;
+  &:focus {
+    border-color: #fff;
+  }
+}
+
+.vc-header .cds--header__global {
+  height: 100%;
+}
+
+.vc-header :focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
+}
+
+// Product name as a white wordmark (no logo file).
+.vc-wordmark {
+  font-family: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: #fff;
+  white-space: nowrap;
+}
+
+.vc-partners {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  min-width: 0;
+}
+
+.vc-partners__divider {
+  width: 1px;
+  height: 2rem;
+  background: rgba(255, 255, 255, 0.5);
+  margin-inline-end: $spacing-05;
+}
+
+.vc-partners__logos {
+  display: flex;
+  align-items: center;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  li {
+    display: flex;
+    align-items: center;
+  }
+}
+
+.vc-partners__times {
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 1rem;
+  padding: 0 $spacing-04;
+}
+
+// Balanced by eye, centred in the 64 px header; the width follows the height.
+.vc-partner {
+  display: block;
+  width: auto;
+}
+.vc-partner--axa {
+  height: 48px;
+  margin: -8px 0;
+}
+.vc-partner--centrale {
+  height: 44px;
+}
+.vc-partner--secdojo {
+  height: 26px;
+}
+
+.vc-partners__caption {
+  font-size: 0.875rem;
+  line-height: 1.25;
+  letter-spacing: 0.16px;
+  color: #fff;
+  margin-inline-start: $spacing-05;
+  white-space: nowrap;
+}
+
+// 800 px and below, as in phase 1: the caption goes and the logos get smaller.
+@media (max-width: 50rem) {
+  .vc-partners__caption {
+    display: none;
+  }
+  .vc-header .cds--header__name {
+    padding-inline: $spacing-04 $spacing-03;
+  }
+  .vc-wordmark {
+    font-size: 1rem;
+  }
+  .vc-partners__divider {
+    margin-inline-end: $spacing-03;
+  }
+  .vc-partners__times {
+    padding: 0 $spacing-02;
+  }
+  .vc-partner--axa {
+    height: 36px;
+    margin: -6px 0;
+  }
+  .vc-partner--centrale {
+    height: 34px;
+  }
+  .vc-partner--secdojo {
+    height: 18px;
+  }
+}
+
+// Phones: the logos would reach the language toggle; the wordmark stays.
+@media (max-width: 41.99rem) {
+  .vc-partners {
+    display: none;
+  }
+}
+
+@media (max-width: 45rem) {
+  .vc-space-button__text {
+    display: none;
+  }
+}
+
+.vc-header__actions {
+  display: flex;
+  align-items: center;
+  gap: $spacing-03;
+  padding-inline-end: $spacing-03;
+}
+
+// FR / EN toggle.
+.vc-lang {
+  display: inline-flex;
+  border: 1px solid #fff;
+}
+
+.vc-lang__button {
+  font-size: 0.875rem;
+  font-weight: 600;
+  min-width: 2.75rem;
+  height: 2.5rem;
+  padding: 0 $spacing-03;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+  &:hover {
+    background: rgba(255, 255, 255, 0.16);
+  }
+  &[aria-pressed='true'] {
+    background: #fff;
+    color: $vc-primary;
+  }
+  &:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+  }
+}
+
+// Space switcher: text and user icon, opens a HeaderPanel.
+.vc-space-button {
+  @include type.type-style('body-compact-02');
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-03;
+  height: $vc-header-h;
+  padding: 0 $spacing-05;
+  border: 0;
+  border-inline-start: 1px solid rgba(255, 255, 255, 0.4);
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+  svg {
+    fill: currentColor;
+    flex: none;
+  }
+  &:hover {
+    background: rgba(255, 255, 255, 0.16);
+  }
+  &[aria-expanded='true'] {
+    background: rgba(255, 255, 255, 0.24);
+    .vc-space-button__chevron {
+      transform: rotate(180deg);
+    }
+  }
+  &:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: -4px;
+  }
+}
+
+.vc-space-button__text {
+  white-space: nowrap;
+}
+
+.cds--header-panel.vc-space-panel {
+  --cds-focus: #{$vc-primary};
+  background: var(--cds-layer-01);
+  color: var(--cds-text-primary);
+  border-inline-start: 1px solid var(--cds-border-subtle-01);
+  border-bottom: 1px solid var(--cds-border-subtle-01);
+  inset-block-start: $vc-header-h;
+  bottom: auto;
+  &.cds--header-panel--expanded {
+    width: 20rem;
+    max-width: 100vw;
+  }
+}
+
+.vc-space-panel__head {
+  padding: $spacing-05 $spacing-05 $spacing-03;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: $spacing-03;
+}
+
+.vc-space-panel__title {
+  @include type.type-style('heading-compact-01');
+}
+
+.vc-space-panel__list {
+  list-style: none;
+  padding: 0 0 $spacing-03;
+  a {
+    display: block;
+    padding: $spacing-04 $spacing-05;
+    color: var(--cds-text-primary);
+    text-decoration: none;
+    border-inline-start: 3px solid transparent;
+    &:hover {
+      background: var(--cds-layer-hover-01);
+    }
+    &:focus-visible {
+      outline: 2px solid $vc-primary;
+      outline-offset: -2px;
+    }
+    &[aria-current='page'] {
+      border-inline-start-color: $vc-primary;
+      background: var(--cds-layer-selected-01);
+    }
+  }
+}
+
+.vc-space-panel__name {
+  @include type.type-style('heading-compact-01');
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  svg {
+    fill: $vc-primary;
+  }
+}
+
+.vc-space-panel__description {
+  @include type.type-style('helper-text-01');
+  color: var(--cds-text-secondary);
+  display: block;
+  margin-top: $spacing-02;
+}
+
+// Page tabs under the header.
+.vc-subnav {
+  margin-top: $vc-header-h;
+  display: flex;
+  align-items: center;
+  min-height: $vc-subnav-h;
+  padding: 0 $spacing-05;
+  background: var(--cds-layer-01);
+  border-bottom: 1px solid var(--cds-border-subtle-01);
+}
+
+.vc-subnav__tabs {
+  display: flex;
+  gap: $spacing-02;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.vc-subnav a {
+  @include type.type-style('body-compact-02');
+  flex: none;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  height: $vc-subnav-h;
+  padding: 3px $spacing-05 0;
+  color: var(--cds-text-secondary);
+  text-decoration: none;
+  border-bottom: 3px solid transparent;
+  &:hover {
+    color: var(--cds-text-primary);
+    background: var(--cds-layer-hover-01);
+  }
+  &:focus {
+    outline: 2px solid var(--cds-focus);
+    outline-offset: -2px;
+  }
+  &[aria-current='page'] {
+    color: var(--cds-text-primary);
+    border-bottom-color: $vc-primary;
+    font-weight: 600;
+  }
+}
+
+.vc-footer {
+  @include type.type-style('helper-text-01');
+  color: var(--cds-text-secondary);
+  border-top: 1px solid var(--cds-border-subtle-01);
+  padding: $spacing-04 $spacing-05;
+}
+
 .console-main {
-  padding: calc(3rem + #{$spacing-07}) $spacing-07 $spacing-09;
-  margin-left: 16rem;
+  padding: $spacing-07 $spacing-07 $spacing-09;
   max-width: 96rem;
+  margin: 0 auto;
+  min-height: calc(100vh - #{$vc-header-h} - #{$vc-subnav-h} - 3rem);
 }
 
 @media (max-width: 66rem) {
   .console-main {
-    margin-left: 0;
     padding-left: $spacing-05;
     padding-right: $spacing-05;
   }
@@ -175,13 +536,61 @@ body {
   white-space: normal;
 }
 
+// "Details" under an answer: a discreet link, closed by default.
 .details {
-  margin-top: $spacing-04;
+  margin-top: $spacing-03;
   white-space: normal;
 }
 
-.details .cds--accordion__content {
-  padding-right: $spacing-05;
+.details-link {
+  @include type.type-style('label-01');
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-02;
+  padding: $spacing-02 0;
+  border: 0;
+  background: none;
+  color: var(--cds-link-primary);
+  cursor: pointer;
+  svg {
+    fill: currentColor;
+  }
+  &:hover {
+    color: var(--cds-link-primary-hover);
+    text-decoration: underline;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--cds-focus);
+    outline-offset: 2px;
+  }
+}
+
+.details-panel {
+  margin-top: $spacing-03;
+  border-top: 1px solid var(--cds-border-subtle);
+}
+
+.details-item {
+  padding: $spacing-04 0;
+  border-bottom: 1px solid var(--cds-border-subtle);
+  dt {
+    @include type.type-style('label-01');
+    color: var(--cds-text-secondary);
+    margin-bottom: $spacing-02;
+  }
+  dd {
+    @include type.type-style('body-compact-01');
+  }
+}
+
+.details-code {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.75rem;
+}
+
+.result-table {
+  margin-top: $spacing-03;
+  overflow-x: auto;
 }
 
 .sql {
@@ -238,4 +647,97 @@ body {
     margin-top: $spacing-02;
     white-space: pre-wrap;
   }
+}
+
+// --------------------------------------------------------------------------------------- pipeline
+.pipeline-card {
+  margin-bottom: $spacing-05;
+}
+
+.pipeline-scroll {
+  overflow-x: auto;
+}
+
+.pipeline-svg {
+  display: block;
+  width: 100%;
+  min-width: 56rem;
+  height: auto;
+}
+
+.pipeline-node {
+  rect {
+    fill: var(--cds-layer-01);
+    stroke: var(--cds-border-strong-01);
+    stroke-width: 1;
+  }
+  .pipeline-title {
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    fill: var(--cds-text-primary);
+  }
+  .pipeline-stat {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    fill: var(--cds-text-primary);
+  }
+  .pipeline-note {
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 11px;
+    fill: var(--cds-text-secondary);
+  }
+  &.on rect {
+    fill: #edf5ff; // Carbon blue 10
+    stroke: $vc-primary;
+    stroke-width: 2;
+  }
+  &.on .pipeline-stat {
+    font-weight: 600;
+  }
+  &.dim {
+    opacity: 0.45;
+  }
+}
+
+.pipeline-edge {
+  fill: none;
+  stroke: var(--cds-border-strong-01);
+  stroke-width: 1.5;
+  &.on {
+    stroke: $vc-primary;
+    stroke-width: 2.5;
+  }
+  &.dim {
+    opacity: 0.45;
+  }
+}
+
+.pipeline-arrow {
+  fill: var(--cds-border-strong-01);
+  &.on {
+    fill: $vc-primary;
+  }
+}
+
+.journey-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: $spacing-05;
+  margin-bottom: $spacing-05;
+  .cds--form-item {
+    flex: 1 1 28rem;
+    max-width: 48rem;
+  }
+}
+
+.journey-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-02;
+}
+
+.journey-table {
+  margin-top: $spacing-05;
 }

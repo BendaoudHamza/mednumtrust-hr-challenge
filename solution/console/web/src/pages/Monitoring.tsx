@@ -21,23 +21,19 @@ import { CheckmarkFilled, ErrorFilled, InformationFilled, Renew, WarningAltFille
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getMetrics, type Chart, type MetricsPage, type TableData, type Tag as TagData, type Tile as TileData } from '../api';
 import { scale } from '../colors';
+import { PipelineArchitecture, QuestionJourney } from '../components/PipelineDiagram';
+import { TEXTS, type Lang, type MonitoringPage, type Texts } from '../i18n';
+import { translate } from '../labels';
 
 const PERIODS = ['1 h', '24 h', '7 days', 'All'];
 const REFRESH_MS = 30_000;
 
-const INTRO: Record<string, string> = {
-  overview: 'Requests, errors and latency against the 8 s target, by role and guardrails mode.',
-  pipeline: 'Latency per pipeline stage, LLM calls and SQL attempts per question.',
-  routes: 'How questions were routed and understood: route mix, clarifications, follow-ups.',
-  security: 'Input guard, SQL access checks, row-level security, k-anonymity and output guard.',
-  rag: 'Document answers: abstentions, CRAG-lite retries, cited sources, archived and future versions.',
-  learning: 'Feedback, corrections accepted or rejected, learned terms and stored preferences.',
-};
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
 
-export default function MonitoringPage({ page, title }: { page: string; title: string }) {
+export default function MonitoringView({ page, lang }: { page: MonitoringPage; lang: Lang }) {
+  const t = TEXTS[lang];
   const [period, setPeriod] = useState(() => sessionStorage.getItem('console-period') ?? '24 h');
   const [auto, setAuto] = useState(true);
   const [data, setData] = useState<MetricsPage | null>(null);
@@ -54,7 +50,7 @@ export default function MonitoringPage({ page, title }: { page: string; title: s
       setFailure(body.error ?? null);
       setUpdated(new Date());
     } catch (exc) {
-      setFailure(`Cannot read the monitoring data (${(exc as Error).message}).`);
+      setFailure((exc as Error).message);
     } finally {
       setLoading(false);
     }
@@ -76,14 +72,14 @@ export default function MonitoringPage({ page, title }: { page: string; title: s
       <div className="page-head">
         <div>
           <h1 id="page-title" ref={heading} tabIndex={-1}>
-            {title}
+            {t.pages[page]}
           </h1>
-          <p>{INTRO[page]}</p>
+          <p>{t.intro[page]}</p>
         </div>
         <div className="controls">
           <Select
             id="period"
-            labelText="Period"
+            labelText={t.period}
             value={period}
             onChange={(e) => {
               setPeriod(e.target.value);
@@ -91,50 +87,53 @@ export default function MonitoringPage({ page, title }: { page: string; title: s
             }}
           >
             {PERIODS.map((p) => (
-              <SelectItem key={p} value={p} text={p === 'All' ? 'All time' : `Last ${p}`} />
+              <SelectItem key={p} value={p} text={t.periods[p] ?? p} />
             ))}
           </Select>
-          <Toggle id="auto-refresh" labelText="Auto-refresh (30 s)" toggled={auto} onToggle={setAuto} size="sm" />
+          <Toggle id="auto-refresh" labelText={t.autoRefresh} toggled={auto} onToggle={setAuto} size="sm" />
           <Button kind="ghost" size="md" renderIcon={Renew} onClick={() => void load()} disabled={loading}>
-            Refresh
+            {t.refresh}
           </Button>
         </div>
       </div>
       <div aria-live="polite" className="empty-note" style={{ marginBottom: '1rem' }}>
-        {loading ? <InlineLoading description="Reading the monitoring views…" /> : updated ? `Updated ${updated.toLocaleTimeString('en-GB')}` : null}
+        {loading ? <InlineLoading description={t.reading} /> : updated ? t.updated(updated.toLocaleTimeString(t.locale)) : null}
       </div>
-      {failure && <InlineNotification kind="error" title="Monitoring unavailable" subtitle={failure} lowContrast hideCloseButton />}
+      {failure && <InlineNotification kind="error" title={t.unavailable} subtitle={t.cannotRead(failure)} lowContrast hideCloseButton />}
       {data && !data.error && data.empty && (
-        <InlineNotification kind="info" title="Nothing to show" subtitle={data.message ?? 'No data in this period.'} lowContrast hideCloseButton />
+        <InlineNotification kind="info" title={t.nothing} subtitle={data.message ? translate(data.message, lang) : t.nothingPeriod} lowContrast hideCloseButton />
       )}
-      {data && !data.empty && <PageBody data={data} />}
+      {data && !data.empty && <PageBody data={data} lang={lang} />}
     </section>
   );
 }
 
-function PageBody({ data }: { data: MetricsPage }) {
+function PageBody({ data, lang }: { data: MetricsPage; lang: Lang }) {
+  const t = TEXTS[lang];
   return (
     <>
+      {data.diagram && <PipelineArchitecture diagram={data.diagram} lang={lang} />}
       {data.tags.length > 0 && (
-        <div className="tags" aria-label="Status">
-          {data.tags.map((t) => (
-            <StatusTag key={t.text} tag={t} />
+        <div className="tags" aria-label={t.status}>
+          {data.tags.map((x) => (
+            <StatusTag key={x.text} tag={x} lang={lang} />
           ))}
         </div>
       )}
       <div className="tiles">
-        {data.tiles.map((t) => (
-          <Kpi key={t.label} tile={t} />
+        {data.tiles.map((x) => (
+          <Kpi key={x.label} tile={x} lang={lang} />
         ))}
       </div>
       <div className="cards">
         {data.charts.map((c) => (
-          <ChartCard key={c.id} chart={c} />
+          <ChartCard key={c.id} chart={c} t={t} lang={lang} />
         ))}
       </div>
-      {data.tables.map((t) => (
-        <TableCard key={t.id} table={t} />
+      {data.tables.map((x) => (
+        <TableCard key={x.id} table={x} t={t} lang={lang} />
       ))}
+      {data.diagram && <QuestionJourney diagram={data.diagram} lang={lang} />}
     </>
   );
 }
@@ -147,47 +146,47 @@ const TAG: Record<TagData['kind'], { type: Any; icon: Any }> = {
   neutral: { type: 'gray', icon: InformationFilled },
 };
 
-function StatusTag({ tag }: { tag: TagData }) {
+function StatusTag({ tag, lang }: { tag: TagData; lang: Lang }) {
   const style = TAG[tag.kind] ?? TAG.neutral;
   return (
     <Tag type={style.type} renderIcon={style.icon} size="md">
-      {tag.text}
+      {translate(tag.text, lang)}
     </Tag>
   );
 }
 
-function Kpi({ tile }: { tile: TileData }) {
+function Kpi({ tile, lang }: { tile: TileData; lang: Lang }) {
   let deltaColor = 'var(--cds-text-secondary)';
   if (tile.delta && tile.trend === 'up_bad') {
     if (tile.delta.startsWith('+') && !/^\+0(\.0)?\b/.test(tile.delta)) deltaColor = 'var(--cds-text-error)';
     else if (tile.delta.startsWith('-')) deltaColor = '#198038';
   }
   return (
-    <Tile className="kpi" title={tile.help}>
-      <div className="kpi-label">{tile.label}</div>
+    <Tile className="kpi" title={tile.help ? translate(tile.help, lang) : undefined}>
+      <div className="kpi-label">{translate(tile.label, lang)}</div>
       <div className="kpi-value">{tile.value}</div>
       {tile.delta && (
         <div className="kpi-delta" style={{ color: deltaColor }}>
-          {tile.delta}
+          {translate(tile.delta, lang)}
         </div>
       )}
-      {tile.help && <div className="cds--visually-hidden">{tile.help}</div>}
+      {tile.help && <div className="cds--visually-hidden">{translate(tile.help, lang)}</div>}
     </Tile>
   );
 }
 
-const BASE = {
+const COMMON = {
   theme: 'g10' as Any,
   toolbar: { enabled: false },
   animations: false,
-  locale: { code: 'en-GB' },
   accessibility: { svgAriaLabel: '' },
 };
 
-function chartOptions(chart: Chart): Any {
+function chartOptions(chart: Chart, lang: Lang): Any {
   const groups = Array.from(new Set(chart.data.map((r) => r.group)));
   const colors = { scale: scale(groups) };
-  const unit = chart.unit ?? '';
+  const unit = translate(chart.unit ?? '', lang);
+  const BASE = { ...COMMON, locale: { code: lang === 'fr' ? 'fr-FR' : 'en-GB' } };
   switch (chart.kind) {
     case 'bars':
       return {
@@ -202,7 +201,7 @@ function chartOptions(chart: Chart): Any {
         accessibility: { svgAriaLabel: chart.alt },
       };
     case 'grouped_bars': {
-      const order = Array.from(new Set(chart.data.map((r) => r.key)));
+      const order = Array.from(new Set(chart.data.map((r) => translate(r.key, lang))));
       const keys = order.length;
       return {
         ...BASE,
@@ -232,19 +231,22 @@ function chartOptions(chart: Chart): Any {
   }
 }
 
-function ChartCard({ chart }: { chart: Chart }) {
+function ChartCard({ chart, t, lang }: { chart: Chart; t: Texts; lang: Lang }) {
   const wide = chart.kind === 'grouped_bars';
-  const options = chartOptions(chart);
+  const options = chartOptions(chart, lang);
+  // Stage names are labels (translated); groups keep their name, so each series keeps its color.
   const rows: Any[] =
     chart.kind === 'time_bars' || chart.kind === 'time_line'
       ? chart.data.filter((r) => r.value !== null).map((r) => ({ group: r.group, date: new Date(r.key), value: r.value }))
-      : chart.data;
+      : chart.kind === 'grouped_bars'
+        ? chart.data.map((r) => ({ ...r, key: translate(r.key, lang) }))
+        : chart.data;
   return (
     <figure className={`card${wide ? ' wide' : ''}`} aria-label={chart.alt}>
-      <h2>{chart.title}</h2>
-      {chart.caption && <p className="caption">{chart.caption}</p>}
+      <h2>{translate(chart.title, lang)}</h2>
+      {chart.caption && <p className="caption">{translate(chart.caption, lang)}</p>}
       {rows.length === 0 ? (
-        <p className="empty-note">Nothing in this period.</p>
+        <p className="empty-note">{t.nothingPeriod}</p>
       ) : chart.kind === 'bars' || chart.kind === 'time_bars' ? (
         <SimpleBarChart data={rows} options={options} />
       ) : chart.kind === 'grouped_bars' ? (
@@ -262,21 +264,27 @@ function shown(value: unknown): string {
   return String(value);
 }
 
-function TableCard({ table }: { table: TableData }) {
-  const rows = table.rows.map((r, i) => ({ id: `${table.id}-${i}`, ...Object.fromEntries(table.columns.map((c) => [c.key, shown(r[c.key])])) }));
+function TableCard({ table, t, lang }: { table: TableData; t: Texts; lang: Lang }) {
+  const title = translate(table.title, lang);
+  const headers = table.columns.map((c) => ({ key: c.key, header: translate(c.header, lang) }));
+  // The stage column holds labels; every other cell is data and is shown as it came.
+  const rows = table.rows.map((r, i) => ({
+    id: `${table.id}-${i}`,
+    ...Object.fromEntries(table.columns.map((c) => [c.key, c.key === 'stage' ? translate(shown(r[c.key]), lang) : shown(r[c.key])])),
+  }));
   return (
     <div className="card wide" style={{ marginBottom: '1rem' }}>
-      {table.caption && <p className="caption">{table.caption}</p>}
+      {table.caption && <p className="caption">{translate(table.caption, lang)}</p>}
       {rows.length === 0 ? (
         <>
-          <h2>{table.title}</h2>
-          <p className="empty-note">Nothing in this period.</p>
+          <h2>{title}</h2>
+          <p className="empty-note">{t.nothingPeriod}</p>
         </>
       ) : (
-        <DataTable rows={rows} headers={table.columns} size="sm" isSortable>
+        <DataTable rows={rows} headers={headers} size="sm" isSortable>
           {({ rows: shownRows, headers, getTableProps, getHeaderProps, getRowProps, getTableContainerProps }: Any) => (
-            <TableContainer title={table.title} {...getTableContainerProps()}>
-              <Table {...getTableProps()} aria-label={table.title}>
+            <TableContainer title={title} {...getTableContainerProps()}>
+              <Table {...getTableProps()} aria-label={title}>
                 <TableHead>
                   <TableRow>
                     {headers.map((h: Any) => {

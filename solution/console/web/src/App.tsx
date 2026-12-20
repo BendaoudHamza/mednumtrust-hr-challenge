@@ -1,68 +1,81 @@
-import {
-  Content,
-  Header,
-  HeaderName,
-  SideNav,
-  SideNavItems,
-  SideNavLink,
-  SkipToContent,
-  Theme,
-} from '@carbon/react';
+import { Header, HeaderGlobalBar, HeaderName, SkipToContent, Theme } from '@carbon/react';
 import { useEffect, useState } from 'react';
+import { LanguageToggle, PageFooter, PartnerLogos, SpaceSwitcher } from './components/Shell';
+import { MONITORING_PAGES, TEXTS, loadLang, saveLang, type Lang, type MonitoringPage, type Space } from './i18n';
 import ChatPage from './pages/Chat';
-import MonitoringPage from './pages/Monitoring';
+import MonitoringView from './pages/Monitoring';
 
-export const PAGES = [
-  { id: 'chat', title: 'Chat demo' },
-  { id: 'overview', title: 'Overview' },
-  { id: 'pipeline', title: 'Pipeline' },
-  { id: 'routes', title: 'Routes & understanding' },
-  { id: 'security', title: 'Security' },
-  { id: 'rag', title: 'RAG' },
-  { id: 'learning', title: 'Learning' },
-] as const;
+interface Route {
+  space: Space;
+  page: 'chat' | MonitoringPage;
+}
 
-type PageId = (typeof PAGES)[number]['id'];
-
-function current(): PageId {
-  const id = window.location.hash.replace(/^#\/?/, '');
-  return (PAGES.find((p) => p.id === id)?.id ?? 'chat') as PageId;
+// #/chat, #/monitoring/<page>; the short #/<page> of the first version still works.
+export function parseRoute(hash: string): Route {
+  const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  const name = (parts[0] === 'monitoring' ? parts[1] ?? 'overview' : parts[0]) as MonitoringPage;
+  if (MONITORING_PAGES.includes(name)) return { space: 'monitoring', page: name };
+  return { space: 'chat', page: 'chat' };
 }
 
 export default function App() {
-  const [page, setPage] = useState<PageId>(current());
+  const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash));
+  const [lang, setLang] = useState<Lang>(loadLang);
+  const t = TEXTS[lang];
 
   useEffect(() => {
-    const onHash = () => setPage(current());
+    const onHash = () => setRoute(parseRoute(window.location.hash));
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
   useEffect(() => {
-    const title = PAGES.find((p) => p.id === page)?.title ?? '';
-    document.title = `${title} · MNT-RH Assistant console`;
-  }, [page]);
+    document.title = `${t.pages[route.page]} · ${t.appName}`;
+    document.documentElement.lang = lang;
+  }, [route, lang, t]);
+
+  const tabs: { id: 'chat' | MonitoringPage; href: string }[] =
+    route.space === 'chat' ? [{ id: 'chat', href: '#/chat' }] : MONITORING_PAGES.map((p) => ({ id: p, href: `#/monitoring/${p}` }));
 
   return (
     <Theme theme="g10">
-      <Header aria-label="MNT-RH Assistant console">
-        <SkipToContent />
-        <HeaderName href="#/chat" prefix="MNT-RH Assistant">
-          Console
+      <Header aria-label={t.appName} className="vc-header">
+        <SkipToContent href="#main-content">{t.skip}</SkipToContent>
+        <HeaderName href="#/chat" prefix="">
+          <span className="vc-wordmark">{t.appName}</span>
         </HeaderName>
+        <PartnerLogos lang={lang} />
+        <HeaderGlobalBar className="vc-header__actions">
+          <LanguageToggle
+            lang={lang}
+            onChange={(next) => {
+              setLang(next);
+              saveLang(next);
+            }}
+          />
+          <SpaceSwitcher space={route.space} lang={lang} />
+        </HeaderGlobalBar>
       </Header>
-      <SideNav aria-label="Pages" expanded isPersistent isChildOfHeader={false}>
-        <SideNavItems>
-          {PAGES.map((p) => (
-            <SideNavLink key={p.id} href={`#/${p.id}`} isActive={p.id === page} aria-current={p.id === page ? 'page' : undefined}>
-              {p.title}
-            </SideNavLink>
+
+      <nav className="vc-subnav" aria-label={t.spaceNav(t.spaces[route.space])}>
+        <div className="vc-subnav__tabs">
+          {tabs.map((tab) => (
+            <a key={tab.id} href={tab.href} aria-current={tab.id === route.page ? 'page' : undefined}>
+              {t.pages[tab.id]}
+            </a>
           ))}
-        </SideNavItems>
-      </SideNav>
-      <Content id="main-content" className="console-main">
-        {page === 'chat' ? <ChatPage /> : <MonitoringPage key={page} page={page} title={PAGES.find((p) => p.id === page)!.title} />}
-      </Content>
+        </div>
+      </nav>
+
+      <main id="main-content" className="console-main" tabIndex={-1}>
+        {route.page === 'chat' ? (
+          <ChatPage lang={lang} />
+        ) : (
+          <MonitoringView key={route.page} page={route.page} lang={lang} />
+        )}
+      </main>
+
+      <PageFooter lang={lang} />
     </Theme>
   );
 }

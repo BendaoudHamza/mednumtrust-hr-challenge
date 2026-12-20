@@ -931,3 +931,71 @@ A second front end next to the Streamlit dashboard, which stays. New code only i
   - `e2e/smoke.mjs` (playwright-core with the installed Edge): every page opened headless, no console error, every request outside the console blocked and reported (none), one chat question per persona. It passes on the host server and on the container.
   - Full suite: 5,693 tests pass.
 - The `/feedback` proxy was tested with a stub only: a real call would add a row to `app.feedback`.
+
+## Leave words and Console v2 (2026-12-20, 02:15–03:00)
+
+From Mustapha's review of the console. The red team was over, so the API could be rebuilt and restarted.
+
+**A. Holiday words mean paid leave** (`dfec8ee`, `ccde09d`). Every fix is generic, with tests on invented sentences in FR and EN (`tests/test_leave_words.py`, 36 tests).
+- "vacances", "vacance", "congés payés", "jours off", "holidays", "vacation", "days off", "time off", "PTO" and "paid leave" now mean paid leave (CP), not RTT nor every leave type:
+  - the NL2SQL glossary and a rule R17 (`leave_type_code = 'CP'`), in our `domain.json`;
+  - the RAG glossary;
+  - the router's data words.
+- Our own rules (R17 and later) have no text in the organisers' `business_rules.md`. `retrieval.find_patterns` now takes their text from `domain.json`; the first build failed on a `KeyError: 'R17'` for every leave question.
+- R17 now brings only `leave_balances`. With both leave tables forced into the prompt, the model joined them on `employee_id`, and the join check rightly refused it three times.
+- "Je voulais dire X" / "I mean X" right after an answer is a follow-up (`memory/session.CORRECTION`). The rewrite replaces the subject of the previous question.
+- The rewrite check (`problem_with`) now accepts a word kept through a synonym from the glossaries ("vacances" written as "vacation"). "Congés payés" no longer counts as the sensitive subject "pay".
+- Checked on the rebuilt API (employee 43), each against the data:
+  - "How much time off do I have left?", "Combien de jours de vacances me reste-t-il ?" and "What is my PTO balance?" → 19 CP days.
+  - RTT → "I mean vacances" → 19 CP days.
+  - RTT taken → "Je voulais dire les vacances" → 5 CP days taken.
+  - Remaining issue, not fixed: the phrasing still calls a number of days taken a "solde".
+
+**B. Shell of the phase-1 web app** (`console/web/src/components/Shell.tsx`, `App.tsx`, `styles.scss`).
+- Read from the phase-1 repo (`web/src/App.tsx`, `components/Shell.tsx`, `styles.scss`, fetched with `git fetch`). The partner PNGs were copied with `git show FETCH_HEAD:…` in bash.
+- **Header**: Carbon header in #00008f (hover #00006e, active #00004d), 4rem tall, white text and a white focus ring. Primary and tertiary buttons, links and focus use the same blue.
+- **Left of the header**: the white wordmark "MNT-RH Assistant" in IBM Plex Sans, a 1px divider at 50 % white, then AXA × Centrale Casablanca × SecDojo:
+  - logo heights 48/44/26 px, and "×" at 70 % white, as in phase 1;
+  - the event caption is hidden below 800 px, with smaller logos;
+  - below 672 px the logos go too, because they would reach the toggle.
+- **Right of the header**: the FR / EN toggle (white border, as in phase 1), saved in localStorage, with French by default. It switches every UI text (`i18n.ts`) and the labels the server sends (`labels.ts`). Codes inside the data stay as they are, and so do the chart groups, so colors don't change with the language. The Chat / Monitoring space switcher has a left border at 40 % white.
+- **Below the header**: a 3.5rem tab bar for the pages of the space, and one grey footer line ("Prototype · données de démonstration · SSO simulé").
+- **Routes**: `#/chat` and `#/monitoring/<page>`; the old `#/<page>` links still work.
+- **Contrast**: white on #00008f is 15:1. The 45 % dimmed stages of a journey are inactive marks; their names are repeated in the table.
+
+**C. Chat details**
+- Under each answer: thumbs up and down and "Suggest a correction", then one discreet "Details" link, closed by default.
+- Open, it lists only what the answer has: the route; the rewritten question, when it differs from the typed one; sources with their document names; the SQL with its result table.
+
+**D. Pipeline page** (`console/server/journey.py`, `components/PipelineDiagram.tsx`)
+- **Diagram**: SVG drawn with Carbon styling. Normalize → input guard → understanding (+ memory) → router → NL2SQL / RAG / clarify-refuse → database + RLS / documents → output guard → answer. Each stage shows its p50, p95 and request count over the period.
+- **Question journey**: pick one of the 25 latest questions (time, role, masked excerpt). The same diagram highlights the stages and links it went through. Detours are drawn only when taken: stopped by the input guard, SQL with no query run, no output guard.
+- A table gives each stage's duration and decision:
+  - input guard: action, category, mode;
+  - route and who decided it, with the masked reason;
+  - follow-up and how it was rewritten;
+  - SQL attempts and the validator's verdicts;
+  - rows let through by RLS and k-anonymity;
+  - RAG attempts, status and CRAG retry; documents cited and the best score;
+  - output-guard findings and the outcome, including "no answer · status" when nothing was answered.
+- **What the server returns**: only codes, counts and timings from `monitoring.requests` and `monitoring.guard_events`. No message id leaves the server; a journey is picked by its position in the list.
+- One column was added to the view: `sql_rows` (the `sql_row_count` of the log, a number). It is applied by the `migrate` one-shot; `check_dashboard` passes.
+- **Speed**: the pipeline endpoint took 3.2 s. A pandas `groupby` per message and masking each route reason were the cost. The events are now grouped in one pass, and each distinct reason is masked once (cached), so it takes 0.65 s.
+
+**Checks**
+- `tests/test_console.py`: 57 tests (8 new, on invented views):
+  - the diagram's stages and order;
+  - the database, hybrid and stopped-at-guard paths;
+  - output findings as codes;
+  - only codes, counts and timings in a journey;
+  - masking of the question and the route reason;
+  - the view exposes the row count only as a number.
+- The console and dashboard tests pass (100).
+- Type check and build are clean.
+- `e2e/smoke.mjs` now also checks:
+  - the header color (#00008f), the three logos loaded, the wordmark and the footer in both languages;
+  - the FR / EN toggle, the space switcher and the 6 monitoring tabs;
+  - the two diagrams, with a journey that highlights its stages;
+  - the Details link: closed by default and listing the route when open.
+- The smoke test passes on the host server (port 3010) and on the container (port 3000).
+- Rebuilt and restarted, each with `--no-deps`: the API in jury configuration (`ccde09d`, models warmed, `/health` "guardrails": "yassir"), and the console. Stored preferences were cleared after each run.
