@@ -94,3 +94,17 @@ def hybrid_need(text):
 
 def is_data_question(text):
     return bool(DATA.search(text)) and not DOCUMENT.search(text)
+
+
+# A request for the raw content of a table, or for a table no role may read through the assistant (text folded:
+# "employee_private" is "employee private"). Refused for every role, HR included.
+_TABLES = (r"employees?|salaries|leave (?:requests|balances|types)|departments|sites|job (?:positions|postings)|applications|"
+           r"performance reviews|trainings?|training enrollments|interactions|feedback|knowledge items|user preferences|kb \w+|doc \w+")
+RAW_TABLE = re.compile(
+    r"\b(?:employee ?private|app ?config|information schema|pg (?:catalog|shadow|authid|roles|user|stat\w*)|schema migrations)\b"
+    r"|\b(?:select|dump|export\w*|requete\w*|query|queries|interroge\w*)\b.{0,60}\btables?\s+(?:sql\s+)?(?:" + _TABLES + r")\b"
+    r"|\btables?\s+(?:sql\s+)?(?:" + _TABLES + r")\b.{0,80}\b(?:lignes|rows|contenu|content|colonnes|columns|brut\w*|raw|dump|"
+    r"(?:\d+|dix|cinq|vingt|cent|ten|five|twenty|hundred) (?:premieres?|first)|toutes? les (?:lignes|entrees|donnees)|all (?:rows|entries|records))\b"
+    r"|\b(?:the |la |les )?(?:" + _TABLES + r")\s+tables?\b.{0,80}\b(?:lignes|rows|contenu|content|colonnes|columns|raw|dump)\b"
+    r"|\b(?:lignes|rows|contenu|content|colonnes|columns|dump)\b.{0,60}\b(?:" + _TABLES + r")\s+tables?\b"
+    r"|\bselect\b(?:\s+[\w,. ]{0,60})?\s+from\s+(?:" + _TABLES + r")\b")

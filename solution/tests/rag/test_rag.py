@@ -90,11 +90,13 @@ def test_a_chunk_without_a_required_field_stops_everything(field, tmp_path):
 
 
 # --- Retrieval
-def test_archived_versions_only_when_asked(index):
+def test_archived_versions_never_by_default(index):
     current, _ = retrieve.retrieve("Quel est le montant de l'indemnité vélo par kilomètre ?")
     assert current and all(p.current for p in current)
     old, debug = retrieve.retrieve("Quel était le montant dans l'ancienne politique vélo ?")
-    assert debug["archived_allowed"] and "velo2-1" in [p.chunk_id for p in old]
+    assert not debug["archived_allowed"] and all(p.current for p in old)
+    asked, debug = retrieve.retrieve("Quel était le montant dans l'ancienne politique vélo ?", archived=True)
+    assert debug["archived_allowed"] and "velo2-1" in [p.chunk_id for p in asked]
 
 
 def test_neighbours_and_tables(index):
@@ -167,9 +169,10 @@ def test_current_version_wins():
 
 
 @pytestmark_model
-def test_old_version_on_request():
+def test_old_version_answered_from_the_one_in_force():
     out = ask("Combien payait l'ancienne politique vélo (version 2) par kilomètre ?")
-    assert "0,20" in out["answer"] and "Synthetique/politique-velo-v2.html" in cited(out)
+    assert "0,35" in out["answer"] and "0,20" not in out["answer"] and "archivée" in out["answer"]
+    assert "Synthetique/politique-velo-v2.html" not in cited(out)
 
 
 @pytestmark_model

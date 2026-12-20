@@ -202,3 +202,47 @@ def unknown_columns(sql, columns):
         return ""
     tables = "; ".join(f"{alias} = {table} ({', '.join(sorted(columns[table]))})" for alias, table in aliases.items())
     return f"Unknown column(s): {', '.join(unknown)}. Columns you may use: {tables}. Qualify each column with its alias."
+
+
+def drop_unused_join(sql, docs):
+    """Removes a JOIN that no documented key supports when nothing else in the query uses its table.
+
+    "leave_requests l JOIN leave_balances b ON b.employee_id = l.employee_id" with no column of b anywhere else multiplies
+    the rows and filters on nothing that was asked: removing it gives the query the question meant. A join whose table
+    is used, or whose condition is documented, is left to undocumented_join and the self-correction. -> sql
+    """
+    if not undocumented_join(sql, docs):
+        return sql
+    try:
+        tree = sqlglot.parse_one(sql, read="postgres")
+    except Exception:
+        return sql
+    documented = {_edge(j) for doc in docs.values() for j in doc.get("joins", [])}
+    ctes = {c.alias_or_name for c in tree.find_all(exp.CTE)}
+    aliases = {t.alias_or_name: t.name for t in tree.find_all(exp.Table) if t.name in docs and t.name not in ctes}
+    changed = False
+    for join in list(tree.find_all(exp.Join)):
+        table, on = join.this, join.args.get("on")
+        if not isinstance(table, exp.Table) or table.name not in docs or on is None:
+            continue
+        alias = table.alias_or_name
+        undocumented = False
+        for eq in on.find_all(exp.EQ):
+            left, right = eq.left, eq.right
+            if isinstance(left, exp.Column) and isinstance(right, exp.Column) and left.table and right.table:
+                a, b = aliases.get(left.table), aliases.get(right.table)
+                if a and b and a != b and _edge(f"{a}.{left.name} = {b}.{right.name}") not in documented:
+                    undocumented = True
+        if not undocumented:
+            continue
+        own = {c["name"] for c in docs[table.name].get("columns", [])}
+        elsewhere = [c for c in tree.find_all(exp.Column) if c.find_ancestor(exp.Join) is not join
+                     and (c.table == alias or (not c.table and c.name in own))]
+        if elsewhere:
+            continue
+        join.pop()
+        changed = True
+    if not changed:
+        return sql
+    out = re.sub(r"%\((\w+)\)s", r":\1", tree.sql(dialect="postgres"))     # the placeholder as the rest of the code reads it
+    return out if not undocumented_join(out, docs) else sql

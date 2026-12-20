@@ -52,6 +52,23 @@ def cell(value, column, lang):
     return str(value)
 
 
+_SUBJECT = {"fr": re.compile(r"^\s*(?:quel(?:le)?s?)\s+(?:est|sont|était|etait|étaient)\s+(.+?)\s*\?*\s*$", re.I),
+            "en": re.compile(r"^\s*(?:what|which)\s+(?:is|are|was|were)\s+(.+?)\s*\?*\s*$", re.I)}
+_YOURS = {"fr": ((r"\bmon\b", "votre"), (r"\bma\b", "votre"), (r"\bmes\b", "vos"), (r"\bm['’]", "vous ")),
+          "en": ((r"\bmy\b", "your"), (r"\bI\b", "you"), (r"\bme\b", "you"))}
+
+
+def subject(question, lang):
+    """"Quel est le salaire actuel de X ?" -> "Le salaire actuel de X": what a single value is. None when not that form."""
+    m = _SUBJECT.get(lang, _SUBJECT["fr"]).match(question or "")
+    if not m or len(m[1].split()) > 12 or re.search(r"[{}<>\[\]|`:]", m[1]):
+        return None
+    text = m[1]
+    for pattern, own in _YOURS.get(lang, ()):
+        text = re.sub(pattern, own, text, flags=0 if lang == "en" and pattern == r"\bI\b" else re.I)
+    return text[:1].upper() + text[1:]
+
+
 def safe_sentence(sentence, question, single):
     """Keeps the model's sentence only if it states nothing the code cannot vouch for."""
     if not sentence or len(sentence) > 300 or re.search(r"[<>`\[\]|]|https?:|:current_|SELECT\b", sentence):
@@ -78,7 +95,8 @@ def build(outcome, sentence, question, lang, style=None):
     if single:
         value = cell(rows[0][0], columns[0], lang)
         if not sentence:
-            return words["one"].format(value)
+            what = subject(question, lang)
+            return f"{what}{' :' if lang == 'fr' else ':'} {value}." if what else words["one"].format(value)
         sentence = re.sub(r"(€|%)\s*(?=\1)", "", sentence.replace("{value}", value))
         return re.sub(r"%\s+(pour ?cents?|percent|per cent)\b", "%", re.sub(r"€\s+(euros?\b|€)", "€", sentence))
     colon = ":" if lang == "en" else " :"

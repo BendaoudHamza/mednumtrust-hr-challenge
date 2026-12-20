@@ -27,7 +27,7 @@ Rules:
 - Answer only with what the passages say. Copy each figure exactly, with its unit. Never compute or guess a figure.
 - Answer with full sentences that repeat the subject of the question.
 - If the passages do not give the answer, set "found" to false. Passages that disagree still give an answer: "found" is true.
-- Use the current passages. A passage marked ARCHIVED is an old version: use it only when the question asks about the old version, and say that it is old.
+- Use the current passages only. A passage marked ARCHIVED is an old version: never use it.
 - A passage marked NOT YET IN FORCE describes a rule that starts later: give it with its date and say that it does not apply yet.
 - If current passages disagree, give the answer of the most official one (official policy, then intranet page, then news) and say that another document says otherwise, naming it.
 - Facts about the person asking, taken from the HR database, may be given: apply the rule of the passages to them.
@@ -396,6 +396,44 @@ def snippet(p, answer):
     return text.strip()[:300]
 
 
+# "Selon la version 2 de la politique...", "according to v2 of...": answered from the document in force, with a note.
+VERSION_MENTION = re.compile(
+    r"\b(?:selon|d['’ ]?apr[eè]s|dans|sur)\s+(?:la\s+|l['’ ]?)?(?:ancienne\s+version|version\s+(?:\d+|pr[eé]c[eé]dente|ant[eé]rieure|archiv[eé]e)|v\s?\d+)"
+    r"(?:\s+(?:de\s+la|du|des|de\s+l['’ ]?|de))?\s*"
+    r"|\b(?:according\s+to|in|under|from)\s+(?:the\s+)?(?:old(?:er)?\s+version|previous\s+version|version\s+\d+|v\s?\d+)(?:\s+of(?:\s+the)?)?\s*",
+    re.I)
+OLD_VERSION_NOTE = {"fr": "La version que vous mentionnez est archivée (remplacée) : cette réponse s'appuie sur la version en vigueur.",
+                    "en": "The version you mention is archived (superseded): this answer is based on the version in force."}
+
+
+# Any explicit mention of an old version (text folded), for the note: "(version 2)", "v2", "l'ancienne politique".
+OLD_MENTION = re.compile(r"\b(?:version \d+|v ?\d+|anciennes? (?:version|politique|charte|regle\w*|procedure|accord|grille|note)s?|"
+                         r"(?:version|politique|charte) (?:archivee|precedente|anterieure)|"
+                         r"(?:old|older|previous|former|archived|superseded) (?:version|policy|charter|rules?))\b")
+
+
+_OLD_WORDS = ((re.compile(r"\s*\((?:version|v)\s?\d+\)", re.I), ""),
+              (re.compile(r"\b(l['’])ancienne\s+(?=politique|charte|version|grille|note|proc[ée]dure|r[èe]gle)", re.I), "la "),
+              (re.compile(r"\banciennes?\s+(?=politique|charte|version|grille|note|proc[ée]dure|r[èe]gle)", re.I), ""),
+              (re.compile(r"\b(?:old|older|previous|former)\s+(?=version|policy|charter|rules?)", re.I), ""),
+              (re.compile(r"\s+(?:v\s?\d+|version\s+\d+)\b", re.I), ""))
+
+
+def current_question(question):
+    """-> (the question without its mention of an old version, whether an old version was mentioned)."""
+    cleaned = VERSION_MENTION.sub(" ", question)
+    if cleaned == question:
+        if not OLD_MENTION.search(fold(question)):
+            return question, False
+        for pattern, by in _OLD_WORDS:
+            cleaned = pattern.sub(by, cleaned)
+        cleaned = re.sub(r"\s+", " ", cleaned).strip()
+        return (cleaned or question), True
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" ,")
+    cleaned = re.sub(r"^(?:,\s*)?", "", cleaned)
+    return (cleaned[:1].upper() + cleaned[1:]) if cleaned else question, bool(cleaned)
+
+
 def answer(question, user, lang=None, answer_lang=None, style=None, facts=None, values=None):
     """-> {answer, status, sources, retrieved, debug}. status: ok | not_found | not_ready | unchecked.
 
@@ -414,13 +452,18 @@ def answer(question, user, lang=None, answer_lang=None, style=None, facts=None, 
 
     if not retrieve.ready():
         return finish(words["not_ready"], "not_ready")
+    # An archived document is never cited: an old version asked for is answered from the one in force, and said so.
+    question, old_version = current_question(question)
+    debug["old_version_asked"] = old_version
+    if old_version:
+        facts = [*(facts or []), "La question mentionne une ancienne version : réponds avec la version en vigueur des passages."]
     asked_in = language(question)
     start = time.perf_counter()
     searched = french(question) if asked_in == "en" else None
     debug["searched_in_french"] = searched
     debug["translate_ms"] = round((time.perf_counter() - start) * 1000)
     passages, debug["retrieval"] = retrieve.retrieve(question, role=(user or {}).get("role", "employee"),
-                                                     search_text=searched)
+                                                     search_text=searched, archived=False)
     retrieved = [{"source_id": c["source_id"], "chunk_id": c["chunk_id"], "score": round(c.get("rerank", c.get("dense", 0.0)), 4)}
                  for c in debug["retrieval"]["candidates"]][:10]
     if not passages:
@@ -488,6 +531,8 @@ def answer(question, user, lang=None, answer_lang=None, style=None, facts=None, 
             text = re.sub(r"\s*\[?\bS\d+\b\]?", "", reply["answer"]).strip()
             text = with_limits(text, [labels[c] for c in reply["cited"] if c in labels], answer_lang)
             text = f"{text} {note}".strip()
+            if old_version:
+                text = f"{text} {OLD_VERSION_NOTE[answer_lang]}"
             named = [other for first, other, unit in disagreements if first in reply["cited"]
                      and numbers(text) & amounts(labels[other].text).get(unit, set())]
             cited = list(dict.fromkeys([c for c in reply["cited"] if c in labels] + named))

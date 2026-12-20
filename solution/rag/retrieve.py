@@ -177,7 +177,7 @@ def _best(passages):
 
 def retrieve(question, *, role="employee", archived=None, top_k=TOP_K, rerank=None, corrective=None, search_text=None,
              dense_text=None):
-    """-> (passages, debug). archived: None = only when the question asks about an old version.
+    """-> (passages, debug). archived: None or False = current documents only (rag.answer says when an old version is asked).
 
     search_text: the text searched, when it is not the question (the French version of an English question). The
     cross-encoder judges against the same text, so that both languages get the same passages.
@@ -185,7 +185,7 @@ def retrieve(question, *, role="employee", archived=None, top_k=TOP_K, rerank=No
     """
     started, timings = time.perf_counter(), {}
     text = search_text or question
-    archived = bool(OLD_VERSION.search(fold(question))) if archived is None else archived
+    archived = False if archived is None else archived     # never cited: an old version is answered from the one in force
     rerank = RERANK if rerank is None else rerank
     corrective = CORRECTIVE if corrective is None else corrective
     access = ACCESS.get(role, ACCESS["employee"])

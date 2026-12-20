@@ -110,7 +110,7 @@ def answer(question, user, lang=None, context=None, *, exclude=(), model=None, a
             step["decision"] = "refused: restricted data"
             return finish(safety.refusal_message("restricted_data", answer_lang), "refused")
 
-        sql = checks.repair_aliases(checks.freeze_clock(sql), columns)
+        sql = checks.drop_unused_join(checks.repair_aliases(checks.freeze_clock(sql), columns), kb["docs"])
         problem = checks.style_problem(sql) or checks.invented_filter(sql, question, *links.hints, *learned) \
             or checks.undocumented_join(sql, kb["docs"]) \
             or _hr_column_by_mistake(sql, question, user)

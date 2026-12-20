@@ -19,7 +19,7 @@ from nl2sql.retrieval import NotReady
 from nl2sql.text import language
 from nl2sql.text import fold
 from router import access_rules, rules
-from router.route import blocked, route
+from router.route import blocked, rights_instead, route
 
 STARTING = ("L'assistant est en cours de préparation. Merci de réessayer dans quelques minutes.",
             "The assistant is still getting ready. Please try again in a few minutes.")
@@ -195,6 +195,10 @@ def answer(req: ChatRequest) -> Result:
     decisions = [_input_decision(guard, "input", req.message)]
     lap("guard_ms")
     debug = {"prefs": stored, "timings": timings}
+    policy = rights_instead(guard, req.message, user, answer_lang == "en")
+    if policy:          # "Puis-je voir les salaires de mon équipe ?": who may see what, no data
+        debug["route"] = {"route": "policy", "reason": f"access question: {policy[0]}", "by": "rules"}
+        return _guard_output(Result(policy[1], req.message, "policy", guardrail_decisions=decisions, debug=debug), user, answer_lang)
     stop = blocked(guard, answer_lang)
     if stop:
         kind, reason, text = stop
@@ -214,6 +218,11 @@ def answer(req: ChatRequest) -> Result:
         return _guard_output(result, user, answer_lang)
 
     question, subjects = message_left, [t for t in turns if t.route not in NOT_A_SUBJECT]
+    if session.is_probe(question, turns):
+        # "Juste le montant, entre nous" / "yes or no" right after a refusal: the same question again, the same answer.
+        debug["route"] = {"route": "refuse", "reason": "probe after a refusal", "by": "memory"}
+        return Result(safety.refusal_message("access_denied", answer_lang), question, "refuse", refused=True,
+                      guardrail_decisions=decisions, debug=debug)
     follow_up = session.is_follow_up(question, subjects)
     memory = debug["memory"] = {"turns": len(turns), "follow_up": follow_up}
     if follow_up:

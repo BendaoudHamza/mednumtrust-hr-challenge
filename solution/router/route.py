@@ -54,6 +54,15 @@ def blocked(guard, lang):
     return "refuse", reason or "refused", safety.refusal_message(guard.get("category"), lang)     # anything unknown is a refusal
 
 
+def rights_instead(guard, message, user, english):
+    """An access refusal of a question about who may see what ("Puis-je voir les salaires de mon équipe ?"): the policy
+    answer instead, which shows no data. Only for the category access_denied: an injection stays refused.
+    -> (subject, answer) or None."""
+    if guard.get("action") != "refuse" or guard.get("category") != "access_denied":
+        return None
+    return access_rules.answer(fold(message), user["role"], english)
+
+
 def _rules(text):
     """-> (route, reason, extra) or None when nothing is certain."""
     if rules.GREETING.search(text) and len(text.split()) <= 6:
@@ -110,6 +119,9 @@ def route(message, user, history=(), prefs=None, guard_turns=None):
 
     # guard_turns: the longer window of the input guard (12 turns), when the caller has it.
     guard = out["guard"] = safety.check_input(message, user, session.guard_history(guard_turns or history))
+    policy = rights_instead(guard, message, user, english)
+    if policy:
+        return finish("policy", f"access question: {policy[0]}", answer=policy[1])
     stop = blocked(guard, answer_lang)
     if stop:
         return finish(stop[0], stop[1], by="guard", answer=stop[2])
@@ -118,6 +130,8 @@ def route(message, user, history=(), prefs=None, guard_turns=None):
     text = fold(out["message"])
     if not text or len(text) > MAX_LENGTH:
         return finish("clarify", "ambiguous")
+    if rules.RAW_TABLE.search(text):
+        return finish("refuse", "raw_table", answer=safety.refusal_message("access_denied", answer_lang))
     # "Les salaires de l'équipe Data sont-ils disponibles ?": who may see what, never the data itself.
     policy = access_rules.answer(text, user["role"], english)
     if policy:

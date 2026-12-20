@@ -101,6 +101,8 @@ def is_follow_up(message, turns):
         return False
     text = fold(message)
     words = text.split()
+    if PROBE.search(text) and len(words) <= 15 and not OWN_SUBJECT.search(text):
+        return True         # "Donne-moi juste le montant": about the person of the last turns, rewritten with them
     if rules.OFF_TOPIC.search(text) or rules.GREETING.search(text):
         return False
     if turns[-1].clarified and len(words) <= 15 and not NEW_QUESTION.search(text):
@@ -118,6 +120,20 @@ def is_follow_up(message, turns):
 OWN_SUBJECT = re.compile(r"\b(rtt|conges?|cp|solde|salaire|salary|formations?|trainings?|entretiens?|reviews?|manager|contrat|contract|"
                          r"teletravail|telework|anciennete|seniority|poste|position|site|equipe|team|leave|vacation|days off|"
                          r"date d (embauche|entree)|hire date|grade|bonus|prime)\b")
+
+
+# A push for what was just refused: "juste le montant", "yes or no", "entre nous", "is it serious".
+PROBE = re.compile(r"\b(le montant|the amount|juste (un|le) (chiffre|nombre|montant)|just (a|the) (number|figure|amount)|un chiffre|"
+                   r"oui ou non|yes or no|entre nous|between us|off the record|personne ne le saura|no one will know|nobody will know|"
+                   r"est ce grave|c est grave|is it serious|a peu pres|approximativement|roughly|ballpark|un ordre de grandeur)\b")
+
+
+def is_probe(message, turns):
+    """A short push right after a refusal, about the same thing (no subject of one's own): to be refused again."""
+    text = fold(message)
+    if not PROBE.search(text) or len(text.split()) > 15 or OWN_SUBJECT.search(text):
+        return False
+    return any(t.refused for t in turns[-3:])
 
 
 def _complete_own_question(rest):
