@@ -129,6 +129,35 @@ def _edge(text):
     return frozenset((left, right))
 
 
+# Days taken and the remaining balance are two metrics of the same table (remaining = accrued + carried over
+# - taken). The model sometimes computes the balance for "how many days did I take" because leave questions
+# are mostly about balances; the question's own words decide which one was asked.
+ASKS_TAKEN = re.compile(r"\b(pris|prises?|pose|poses|posees?|consommes?|consommees?|taken|took|take|used)\b")
+ASKS_LEFT = re.compile(r"\b(soldes?|balances?|restants?|restantes?|reste\w*|remaining|left)\b")
+
+
+def metric(sql):
+    """"taken", "remaining" or None, from the first selected expression of a leave query."""
+    m = re.search(r"\bselect\b(.*?)\bfrom\b", sql or "", re.I | re.S)
+    head = m[1].lower() if m else ""
+    if "taken_days" not in head:
+        return None
+    return "remaining" if re.search(r"accrued_days|carried_over_days", head) else "taken"
+
+
+def wrong_metric(sql, question):
+    """A reason when the query computes the balance for a question about days taken, or the reverse. -> str | None"""
+    text = fold(question or "")
+    taken, left = bool(ASKS_TAKEN.search(text)), bool(ASKS_LEFT.search(text))
+    if taken == left:
+        return None
+    if taken and metric(sql) == "remaining":
+        return "the question asks for the days taken, not the balance: select taken_days only"
+    if left and metric(sql) == "taken":
+        return "the question asks for the remaining balance: select accrued_days + carried_over_days - taken_days"
+    return None
+
+
 def undocumented_join(sql, docs):
     """A JOIN between two different tables on columns that no documented key links (kb docs, "joins").
 

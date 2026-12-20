@@ -112,7 +112,7 @@ def answer(question, user, lang=None, context=None, *, exclude=(), model=None, a
 
         sql = checks.drop_unused_join(checks.repair_aliases(checks.freeze_clock(sql), columns), kb["docs"])
         problem = checks.style_problem(sql) or checks.invented_filter(sql, question, *links.hints, *learned) \
-            or checks.undocumented_join(sql, kb["docs"]) \
+            or checks.undocumented_join(sql, kb["docs"]) or checks.wrong_metric(sql, question) \
             or _hr_column_by_mistake(sql, question, user)
         # Our own checks are always "sql": a mistake of the model, worth a correction.
         verdict = {"ok": False, "reason": problem, "category": "sql"} if problem else safety.validate_sql(sql, user)

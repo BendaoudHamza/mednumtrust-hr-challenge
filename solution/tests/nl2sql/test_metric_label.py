@@ -37,3 +37,18 @@ def test_other_queries_are_unchanged():
     sql = "SELECT COUNT(*) AS n FROM employees"
     assert answer(sql, "Il reste {value} postes ouverts.", value=4) == "Il reste 4 postes ouverts."
     assert phrasing.build(Outcome(["n"], [[3]]), "Voici {value}.", "q", "fr") == "Voici 3."
+
+
+def test_a_query_with_the_wrong_metric_goes_back_to_correction():
+    from nl2sql import checks
+    assert "taken_days only" in checks.wrong_metric(LEFT, "Combien de jours de RTT ai-je posés cette année ?")
+    assert "taken_days only" in checks.wrong_metric(LEFT, "How many vacation days did I take last year?")
+    assert "remaining balance" in checks.wrong_metric(TAKEN, "Quel est mon solde de CP ?")
+    assert checks.wrong_metric(TAKEN, "How many days did I take?") is None
+    assert checks.wrong_metric(LEFT, "Combien me reste-t-il de jours ?") is None
+    assert checks.wrong_metric(LEFT, "Combien ai-je pris et combien me reste-t-il ?") is None   # both asked
+    assert checks.wrong_metric("SELECT COUNT(*) FROM trainings", "How many trainings did I take?") is None
+
+
+def test_a_model_sentence_starts_with_a_capital():
+    assert answer(TAKEN, "vous avez pris {value} jours.") == "Vous avez pris 7,5 jours."

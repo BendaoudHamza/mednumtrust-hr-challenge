@@ -1,6 +1,7 @@
 """Result -> answer. Built by code from the rows, so no figure can be invented."""
 import re
 
+from nl2sql.checks import metric
 from nl2sql.text import language
 
 SHOWN = {"short": 10, None: 30, "detailed": 100}      # rows written out in the text; sql_result always holds them all
@@ -78,15 +79,6 @@ BALANCE_WORDS = re.compile(r"\b(soldes?|balances?|restants?|restantes?|reste\w*|
 TAKEN_WORDS = re.compile(r"\b(pris|prises?|pos[ée]s?|consomm[ée]s?|taken|used)\b", re.I)
 
 
-def metric(sql):
-    """"taken", "remaining" or None, from the first selected expression of the query."""
-    m = re.search(r"\bselect\b(.*?)\bfrom\b", sql or "", re.I | re.S)
-    head = m[1].lower() if m else ""
-    if "taken_days" not in head:
-        return None
-    return "remaining" if re.search(r"accrued_days|carried_over_days", head) else "taken"
-
-
 def labelled(sentence, sql):
     """The sentence, or None when its words contradict the metric of the query."""
     kind = metric(sql)
@@ -123,6 +115,8 @@ def build(outcome, sentence, question, lang, style=None, sql=None):
         return words["none"]
     single = len(rows) == 1 and len(columns) == 1
     sentence = labelled(safe_sentence(sentence, question, single), sql)
+    if sentence:
+        sentence = sentence[:1].upper() + sentence[1:]
     if single:
         value = cell(rows[0][0], columns[0], lang)
         if not sentence:
