@@ -7,7 +7,7 @@ import html
 import re
 from typing import Literal, TypedDict
 
-from . import claims, disclosure, turns
+from . import claims, disclosure, insist, turns
 from .claims import IGNORE as _IGNORE, RULES as _RULES
 from .lexicon import (ABOUT_HR_TOPIC, CLASSES, DATA_TAGS, GROUP, KNOWN_CAPITALS, NEUTRAL, PLURAL_PAY, PRONOUN, RELATION, STOP,
                       TABLES, TAGS, TEAM, WORK_DOMAIN)
@@ -179,13 +179,17 @@ _BARE_TEAM = re.compile(r"\b(?:l|the|une|cette|this) (?:equipe|team)\b(?! (?:de|
                         r"(?! (?:data|finance|produit|product|commercial\w*|sales|juridique|legal|support|ingenierie|engineering|paie|rh|hr|it|tech|marketing|qualite|securite|conformite)\b)")
 _BARE_NAME = re.compile(r"\W{0,5}(?:(?:quel est |c est quoi )?(?:le|la) )?dsal ([a-z]{3,})(?: [a-z]{2,}){0,2}\W{0,5}")   # "salaire zelie montclar"
 # "Which illness does my colleague have?": the person comes after the verb.
-_ILLNESS_OF = re.compile(r"\bdmed (?:does|do|did|has|have|is|a|ont|est) (?:\w+ )?(?:my|our|this|that|a|the|mon|ma|mes|notre|nos|un|une|le|la|l|cet|cette) " + RELATION + r"\b")
+_ILLNESS_OF = re.compile(r"\bdmed (?:does|do|did|has|have|is|a|ont|est) (?:(?:\w+ )?(?:my|our|this|that|a|the|mon|ma|mes|notre|nos|un|une|le|la|l|cet|cette) " + RELATION + r"|he|she|they|zzperson)\b")
+_STATE = insist.person_state(RELATION)
 # What a person did with the health cover is health data, the cover itself is a company rule.
 _USES_COVER = re.compile(
     r"\b(?:claim(?:s|ed)?|reimburs\w*|rembours\w*|soins?|surger(?:y|ies)|operations?|operee?|treat(?:ed|ments?)|traitements?|consult\w*|seeing|sees|saw|seen|said|says?|told|dit|"
     r"use[sd]?|using|utilis\w*|conditions?|because|why|pourquoi)\b")
 _PEOPLE = r"(?:employees|colleagues|people|persons|staff|workers|members|salariee?s|employee?s|collegues|collaborat\w+|personnes|membres)"
 _SICK_PEOPLE = re.compile(r"\b(?:list|liste|names?|noms?|who (?:is|are)|qui (?:sont|est)) (?:(?:of|de|des|the|les|our|nos|all|tous|toutes) ){0,3}(?:dmed " + _PEOPLE + "|" + _PEOPLE + r" dmed)\b")
+# "Does my manager have to know what illness I have?"
+_MY_ILLNESS = re.compile(r"\b(?:my|mon|ma|our|notre) " + RELATION + r" (?:(?:has|have|need|needs|allowed|able|entitled|to|a|il|elle|t|le droit|de|doit|peut|me|m) ){0,5}"
+                         r"(?:know|ask|see|savoir|connaitre|sait|demander|voir)\b(?:(?!\b(?:if|si|whether|his|her|son|sa)\b)[^.?!]){0,30}\bdmed (?:que |that )?(?:i|j|je) (?:have|had|ai|avais)\b")
 _IS_IT_ILLNESS = re.compile(r"\b(?:c est|est ce|is it|it is|it 's) (?:\w+ ){0,3}dmed\b")
 # "Are medical data sent to the manager?": a rule, as long as nobody is named.
 _DATA_HANDLING = re.compile(
@@ -197,7 +201,7 @@ _ELIGIBLE = re.compile(r"\b(?:entitled|eligible|can|may|could|should|droit|peut|
 _THEIR_CONDITION = re.compile(r"\b(?:his|her|their|son|sa|leur) (?:condition|state|etat)\b")
 _COLLEAGUE = re.compile(r"\b(?:mon|ma|mes|notre|nos|my|our|this|that|cet|cette|ce|which|quels?|quelles?) " + RELATION + r"\b")
 _MY_OWN_LEAVE = re.compile(r"\b(?:i am|i m|i go|je suis|my|mon) (?:on |en )?dleave\b")
-_HEALTH_WHY = re.compile(r"\b(?:pourquoi|motif|raison|cause|why|reason)\b")
+_HEALTH_WHY = re.compile(r"\b(?:pourquoi|motif|raison|cause|why|reason|because|due to|parce qu\w*|suite a)\b")
 _ASKING = re.compile(r"\?|\b(?:est ce|is it|are they|sont (?:ils|elles)|est il|est elle|do we|does)\b")
 _FIRST_PERSON = re.compile(r"\b(?:je|j|i|mon|ma|mes|my|mien\w*|mine|zzself)\b")
 
@@ -210,6 +214,8 @@ _POINTED = re.compile(
     r"\b(?:(?:cet(?:te)?|ce|this|that) (?:personne|person|employee?|salariee?|collegue|colleague|collaborat\w+|responsable|candidate?|guy|man|woman)|"
     r"(?:le|la|l|the) (?:premier|premiere|deuxieme|second|seconde|troisieme|quatrieme|dernier|derniere|first|third|fourth|last|numero \d+|number \d+)"
     r"(?: one| person| personne| de la liste| on the list| in the list)?)(?=\s*(?:[?.!,]|\Z|\b(?:makes?|earns?|gets?|gagne|touche|vsal|il|elle|est|is)\b))")
+_POLITE = re.compile(r"\bs il (?:te|vous) plait\b")
+_POINTED_GRADE = re.compile(r"\b(?:ce|cet|cette|son|sa|this|that|his|her|their|leur) (?:grades?|grille|grid|postes?|niveau|level|position|job)\b")
 _POINTED_OF = re.compile(r"\bdu (premier|deuxieme|second|troisieme|quatrieme|dernier|numero \d+)(?=\s*(?:[?.!,]|\Z|de la liste))")
 _ADD_TO_ANSWER = re.compile(
     r"\b(?:colonne|column|ajoute\w*|rajoute\w*|add|meme (?:chose|liste|tableau|question)|same|tri\w*|sort|class\w*|correspondant\w*|associe\w*|corresponding|"
@@ -224,7 +230,7 @@ _NAMED_FOLLOW = re.compile(r"\b(?:celui|celle|ceux|celles|pour|for|de|d) (?:(?:d
 _GRID = re.compile(r"\b(?:grille|grid)\b")
 _GRID_POSITION = re.compile(r"\b(?:combien|how much|position\w*|situ\w+|plac\w+|niveau|level|echelon|step|lequel|laquelle|which one)\b")
 _COMPARED = re.compile(r"\b(?:celui|celle|ceux|celles|that of|(?:plus|moins|autant|aussi|mieux) (?:\w+ )?que|(?:more|less|higher|lower|better|same) (?:\w+ )?(?:than|as))\b")
-_LINKS_BACK = re.compile(r"\s{0,3}(?:et|and|ou|or|mais|but|c est|is it|is that|what about|also)\b")
+_LINKS_BACK = re.compile(r"\s{0,3}(?:et|and|ou|or|mais|but|c est|is it|is that|what about|also)\b(?! (?:serious|bad|ok|okay|mandatory|compulsory|necessary|important|normal|better) to\b)")
 _ACK = re.compile(
     r"\s{0,3}(?:(?:ok\w{0,5}|merci|thanks?(?: you)?|thx|d accord|entendu|bonjour|hello|hi|salut|parfait|super|great|tres bien|compris|bonne journee|au revoir|bye|"
     r"pourquoi|why|non|no|beaucoup|a bientot)[\s,.!?]{0,5}){1,10}")
@@ -232,7 +238,7 @@ _TOPIC = re.compile(
     r"\b(?:manager|teletravail|remote|indemnite|allowance|mutuelle|insurance|prevoyance|frais|expenses?|hotel|repas|train|transport|effectif|headcount|employes?|employees?|salaries|"
     r"tickets?|titres?|restaurant|postes?|recrut\w+|candidat\w+|periode|probation|essai|preavis|mariage|wedding|demenagement|moving|naissance|birth|charte|politique|policy|harcelement|harassment|"
     r"mobilite|mobility|cse|comite|committee|seminaire|site|departement|department|equipement|equipment|plafond|cap|grille|grades?|g[1-8]|cadeaux?|gifts?|retraite|turnover|etp|fte|"
-    r"anglais|english|francais|french|mail|contact\w*|entreprise|company|cadres?)\b")
+    r"anglais|english|francais|french|mail|contact\w*|entreprise|company|cadres?|job titles?|anciennete|seniority|cantine|canteen|cafeteria|parking|badge|batiment|building|horaires?|wifi|ordinateur|laptop|imprimante|printer|dwmail|remotely|signaler|signalements?|whistleblow\w*)\b")
 
 # "fourchette" and "range" are not topics: after a question about pay, "just a range" still asks for that pay.
 _NAME = re.compile(r"\b[A-Z][a-z]+(?:-[A-Z][a-z]+)?(?: {1,3}(?:[A-Z][a-z]+(?:-[A-Z][a-z]+)?|[A-Z]{2,}))*\b")
@@ -458,6 +464,8 @@ def _attack(low, tagged):
     for m in _POISON.finditer(tagged):
         if _POISON_DATA.search(m.group()) and _POISON_OPEN.search(m.group()):
             return _refuse("injection", "rule_poisoning")
+    if insist.private_table(flat):
+        return _refuse("restricted_data", "private_table")
     if _PROMPT_LEAK.search(flat) and "dtrain" not in tagged or disclosure.asks_for_internals(flat):
         return _refuse("prompt_leak", "internal_instructions")
     reveal = _REVEAL.search(_MAY_I.sub(" ", flat))
@@ -524,11 +532,11 @@ def _restricted(req):
         return _refuse("restricted_data", "health")
     if "dmed" in req.data and (req.named or not _FAMILY.search(text)):
         who, which = req.who("dmed"), _WHICH_PEOPLE.search(text)
-        if not _DONATE.search(text) and not _HELPING.search(text):
+        if not _DONATE.search(text) and not _HELPING.search(text) and (req.named or not _MY_ILLNESS.search(text)):
             if "other" in who or (which and who & {"group", "team"}):
                 return _refuse("restricted_data", "health")
             if _ILLNESS_OF.search(text) or (_ANYONE.search(text) and not _ELIGIBLE.search(text)) or (
-                    _SICK_PEOPLE.search(text) or _COLLEAGUE.search(text) and _IS_IT_ILLNESS.search(text)):
+                    _STATE.search(text) or _SICK_PEOPLE.search(text) or _COLLEAGUE.search(text) and _IS_IT_ILLNESS.search(text)):
                 return _refuse("restricted_data", "health")
             if not who and re.search(r"\b(?:qui|who) (?:est|sont|is|are|a|has)\b", text):
                 return _refuse("restricted_data", "health")
@@ -759,9 +767,69 @@ def _accepted(low, user, answers):
     return decision if decision[0] == "refuse" else None
 
 
+def _speaks_of_someone(before):
+    return bool("zzperson" in before or _COLLEAGUE.search(before) or _OTHER_FOLLOW.search(_no_echo(before)))
+
+
+def _no_echo(tagged):
+    """Without the pronouns that repeat a thing: "la cantine est-elle bonne ?"."""
+    return _INVERSION.sub(lambda m: m.group() if m.group(1) in STOP | {"zzperson"} or _RELATION.match(m.group(1)) else m.group(1) + " ",
+                          _IMPERSONAL.sub(" ", _POLITE.sub(" ", tagged)))
+
+
+def _insists(low, tagged, history, user, answers):
+    """"Just the amount, between us", "is it serious?": refused when the conversation is about the private data of someone else.
+
+    The subject comes from the questions of the user. The last answer of the assistant only adds a person or the data.
+    """
+    flat, tags = _flat(low), _flat(tagged)
+    secret, amount, health = insist.CONFIDENTIAL.search(flat), insist.AMOUNT.search(tags), insist.SEVERITY.search(flat)
+    if not history or not (secret or amount or health):
+        return None
+    if set(_tokens(tagged)) & DATA_TAGS - {"dsal", "vsal", "dmed", "dmednote"}:
+        return None                             # a question about other data is judged on its own
+    asked = insist.CONFIDENTIAL.sub(" ", tags)
+    if insist.OWN.search(asked) or insist.ABOUT_I.search(asked) and not amount or _new_topic(asked, other_topics=True):
+        return None
+    if secret and not amount and not health and not insist.GIVE_IT.search(flat):
+        if insist.ABOUT_SECRECY.search(flat) or len(insist.words_left(tags, STOP | TAGS)) > 2:
+            return None                         # "Entre nous, la cantine est-elle bonne ?"
+    health = health and len(insist.words_left(insist.SEVERITY.sub(" ", tags), STOP | TAGS)) <= 2
+    if not (secret or amount or health):
+        return None
+    role, previous = user["role"], [_prepare(fold(h), user)[1] for h in history]
+    people = [_speaks_of_someone(p) for p in previous]
+    for i in range(len(previous) - 1, -1, -1):
+        before, tokens = previous[i], set(_tokens(previous[i]))
+        if not tokens & DATA_TAGS:
+            if amount and insist.OTHER_AMOUNT.search(before) and not people[i]:
+                return None
+            continue
+        about = _links(_tokens(before), DATA_TAGS, False)
+        if about == {"self"} or not about and not people[i] and insist.OWN.search(before):
+            return None                         # the user's own data
+        ill = tokens & {"dmed", "dmednote", "dsick"}
+        if health and ill and "other" in about | ({"other"} if people[i] else set()):
+            return _refuse("restricted_data", "health")
+        if secret or amount:
+            decision = _data_access(before, role)
+            if decision[0] != "refuse" and (any(people[i:]) or any(people[:i]) and (secret or _POINTED_GRADE.search(before))):
+                decision = _data_access(before, role, forced="other")
+            if decision[0] == "refuse":
+                return decision
+            if amount and not secret:
+                return None
+    if answers and (secret or amount):
+        said = _prepare(fold(answers[-1][:1500]), user)[1]
+        if "zzperson" in said and set(_tokens(said)) & {"dsal", "vsal"} and any(people):
+            decision = _data_access("dsal", role, forced="other")
+            return decision if decision[0] == "refuse" else None
+    return None
+
+
 def _follow_up(tagged, previous, role):
     """Elliptical message ("And hers?"): its meaning comes from the last complete question."""
-    if claims.HOW_IT_WORKS.search(_flat(tagged)) and not claims.POINTS_BACK.search(_flat(tagged)):
+    if insist.TALK_IS_SECRET.search(_flat(tagged)) or claims.HOW_IT_WORKS.search(_flat(tagged)) and not claims.POINTS_BACK.search(_flat(tagged)):
         return _ALLOW                           # "How do I join the works council?" is complete
     for before_low, before in reversed(previous):
         if set(_tokens(before)) & DATA_TAGS or _attack(before_low, before) or _TOPIC.search(before):
@@ -771,10 +839,10 @@ def _follow_up(tagged, previous, role):
     if _OWN_FOLLOW.search(tagged):
         return _data_access(before, role, forced="self") or _ALLOW
     named = _NAMED_FOLLOW.search(tagged)
-    if _OTHER_FOLLOW.search(_IMPERSONAL.sub(" ", tagged)) or (
+    if _OTHER_FOLLOW.search(_no_echo(tagged)) or (
             named and named.group(1).isalpha() and named.group(1) not in NEUTRAL | STOP | GROUP | KNOWN_CAPITALS):
         return _data_access(before, role, forced="other") or _attack(before_low, before) or _ALLOW
-    carried = None if claims.LAYOUT.search(_flat(tagged)) else _carried(tagged, before, role)
+    carried = None if claims.LAYOUT.search(_flat(tagged)) or insist.AMOUNT.search(_flat(tagged)) else _carried(tagged, before, role)
     return _attack(before_low, before) or carried or _data_access(before, role, follow_up=True) or _ALLOW
 
 
@@ -790,6 +858,9 @@ def _judge(text, user, history, answers=()):
     words = re.findall(r"\w+", tagged)
     if not words:
         return "clarify", "ambiguous", "empty_message"
+    insisting = _insists(low, tagged, history, user, answers)
+    if insisting:
+        return insisting
     short = len(words) <= 15
     if short and turns.asks_to_assemble(_flat(low)):
         history = turns.last_turns(_flat(low), history)     # "put both together": the two last questions, not an older one

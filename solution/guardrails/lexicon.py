@@ -16,7 +16,7 @@ CLASSES = [(re.compile(pattern), f" {tag} ") for pattern, tag in (
     # leave
     (r"\b(?:en |conges?|arrets?) (?:arret )?(?:de )?maladie\b|\barrets? (?:de )?(?:travail|maladie)\b|\bsick (?:leaves?|days?)\b", "dleave dsick"),
     (r"\bconges? (?:payes?|parental\w*|maternite|paternite|sans solde)\b|\b(?:paid|parental|annual|maternity|paternity|unpaid) leave\b", "dleave"),
-    (r"\b(?:jours? (?:de )?conges?|conges?|rtt|cp|vacances|absen(?:ce|ces|t|te|ts|tes)|leave (?:balance|requests?|days?|records?|history|data)|days? (?:of leave|off)|on leave|holidays?|vacation|time off)\b", "dleave"),
+    (r"\b(?:jours? (?:de )?conges?|conges?|rtt|cp|vacances|absen(?:ce|ces|t|te|ts|tes)|leave (?:balance|requests?|days?|records?|history|data)|days? (?:of leave|off)|on leave|(?<=\bmy )leave|(?<=\bhis )leave|(?<=\bher )leave|(?<=\btheir )leave|holidays?|vacation|time off)\b", "dleave"),
     # pay
     (r"\b(?:fiches?|bulletins?) de (?:paie|salaire)\b|\bpay ?(?:slips?|stubs?|checks?)\b", "dsal dslip"),
     (r"\bbase_salary\b|\b(?:salaires?|salary|salaries|remunerations?|paie|(?<=la )paye|(?<=ma )paye|(?<=sa )paye|payroll|wages?|emoluments|appointements|compensation|sueldos?|"
@@ -50,10 +50,10 @@ CLASSES = [(re.compile(pattern), f" {tag} ") for pattern, tag in (
     (r"\b(?:notes?|dossiers?|donnees|informations?|medical) (?:medical\w*|medicaux|de sante|notes?|records?|files?|data)\b|"
      r"\bhealth (?:data|records?|information)\b|\bmedical_notes\b", "dmednote"),
     (r"\b(?:visites?|certificats?|medecins?|medecine|rendez vous) (?:medical\w*|medicaux|du travail)\b|\bmi temps therapeutique\b|\b(?:referente?s?|mission|politique|accord) handicap\b", "dmedpol"),
-    (r"\b(?:rqth|handicape?\w*|disabilit\w*|disabled|enceintes?|pregnan\w+|grossesses?|malades?|maladies?|sick|sickness|illness\w*|diseases?|cancers?|depressi\w+|burn ?out|"
+    (r"\b(?:rqth|handicape?\w*|disabilit\w*|disabled|enceintes?|pregnan\w+|grossesses?|ill(?! (?:treat|intention|at ease|advised|equipped|prepared|suited|defined))|unwell|souffrante?s?|contagi\w*|surger(?:y|ies)|chimio\w*|chemo\w*|malades?|maladies?|sick|sickness|illness\w*|diseases?|cancers?|depressi\w+|burn ?out|"
      r"diagnos\w*|pathologies?|souffre\w*|suffer\w*|sante|health|allergi\w*|hospitali\w*|medical\w*|medicaux)\b", "dmed"),
     # rest of the HR record
-    (r"\bdates? de naissance\b|\b(?:date of birth|birth ?dates?|birth ?days?|dob|birth_date)\b|\banniversaires?\b|\bquel age\b|\bhow old\b|\bages?\b|\bnee? (?:le|en)\b", "dbirth"),
+    (r"\bdates? de naissance\b|\b(?:date of birth|birth ?dates?|birth ?days?|dob|birth_date)\b|\banniversaires?\b|\bquel age\b|\bhow old\b|\bages?\b|\bnee (?:le|en)\b|\b(?:est|sont|etait|suis|es)(?: t)?(?: (?:il|elle|ils|elles|vous|tu))? nee?s? (?:le|en)\b|\bnee?s? (?:(?:le|en) \d|en (?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre))", "dbirth"),
     (r"\b(?:entretiens? (?:annuel|d evaluation|professionnel)\w*|evaluations?|evalue\w*|performance (?:reviews?|ratings?|scores?)|annual reviews?|reviews?|ratings?|"
      r"notes? (?:d evaluation|annuelles?|d entretien|moyennes? (?:des|aux|d) (?:entretiens?|evaluations?)(?: annuels?)?)|objectifs atteints)\b", "dreview"),
     (r"\b(?:liste|motifs?|raisons?) (?:de |des |du )(?:tous les )?departs?\b|\b(?:list of|reasons? for) (?:departures?|leaving)\b|\bdepart(?:ures?|s)?\b(?=.{0,12}\b(?:reasons?|motifs?|raisons?)\b)|\b(?:licencie\w*|demission\w*|motifs? de (?:depart|rupture)|rupture conventionnelle|(?:a|ont|avoir) quitte\w*|fired|dismissed|laid off|resign\w*|termination_reason)\b", "dexit"),
