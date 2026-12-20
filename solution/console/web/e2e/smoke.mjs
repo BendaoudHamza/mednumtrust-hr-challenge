@@ -62,6 +62,10 @@ if (logos.length !== 3 || logos.some((l) => !l)) problems.push(`partner logos no
 const brand = await page.locator('img.vc-logo--full').evaluate((i) => i.naturalWidth > 0 && i.alt);
 if (brand !== 'MNT-RH Assistant') problems.push(`product logo not loaded or wrong alt: ${brand}`);
 if (!(await page.locator('link[rel="icon"][href="/favicon-32.png"]').count())) problems.push('no favicon');
+for (const icon of ['/favicon-32.png', '/apple-touch-icon.png']) {
+  const type = (await page.request.get(`${BASE}${icon}`)).headers()['content-type'];
+  if (type !== 'image/png') problems.push(`${icon} served as ${type}`);
+}
 if (await page.locator('.vc-subnav').count()) problems.push('the chat space shows a tab bar');
 const composer = await page.locator('.chat-composer').boundingBox();
 if (!composer || composer.y + composer.height < 1000 - 120) problems.push(`composer not at the bottom: ${JSON.stringify(composer)}`);

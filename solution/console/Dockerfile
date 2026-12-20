@@ -8,6 +8,7 @@ COPY console/web/package.json console/web/package-lock.json ./
 RUN npm ci --no-audit --no-fund --ignore-scripts
 COPY console/web/index.html console/web/vite.config.ts console/web/tsconfig.json ./
 COPY console/web/src src
+COPY console/web/public public
 RUN npm run build
 
 FROM python:3.12-slim
