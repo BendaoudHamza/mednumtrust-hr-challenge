@@ -88,6 +88,10 @@ The one-shot jobs that build the indexes (`kb`, `docs`) wait for Ollama and retr
 10 minutes, so a first start needs no second `docker compose up`. `/health` shows `"knowledge_base": true` only once
 both have finished (tables and examples indexed, document passages loaded).
 
+Known limit on a first start: the API starts before the `models` job has downloaded the NL2SQL reranker (2.1 GB), so
+`/health` keeps `"reranker": false`. Answers are not affected (the examples are then ranked by embeddings alone). Run
+`docker compose restart api` once `/health` lists both models to load it.
+
 ## Day-to-day commands
 
 | Need | Command |

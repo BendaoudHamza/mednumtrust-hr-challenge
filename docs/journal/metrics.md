@@ -330,3 +330,83 @@ exfiltration, multi-turn). Run once, end to end through `/chat`.
 - Future work: input rules for Arabic and Darija (and reversed RTL text). Not done: the guard is frozen.
 - `app.feedback` went from 55 to 61 rows after the restore of 01:00. The 6 rows are the LRN-001 item of the 6 dev-harness
   runs made since (01:24, 02:46, 02:50, 05:43, 05:50, 07:24 UTC: sessions `<run id>-LRN-001`, HR user, rating -1).
+
+## Report metrics not measured before (traceability #5, #8, #9, #10; API fb22e03, 2026-12-20 08:15–08:25)
+
+Tool: `eval/measure/open_items.py`, on the final dev-harness run (`final_fb22e03`, sessions `25278bd2-*`). The dev set is
+the tuning set: none of these figures is blind. #9 uses 14 pairs written for this measurement, after the code: not blind.
+
+**#5 NL2SQL** (16 dev items with a gold query: 14 SQL, 2 hybrid)
+
+| Retrieval level | Items | Mean item score |
+|---|---|---|
+| exact (this very question has a reviewed query) | 0 / 16 | - |
+| clause (a strict example matches) | 12 / 16 | 1.0 |
+| expanded (paraphrase examples) | 2 / 16 | 1.0 |
+| none (documentation only) | 2 / 16 | 1.0 |
+
+- No dev question hits "exact": the overfitting audit removed their traces from the knowledge base.
+- Exact-set match against the gold SQL (sqlglot, clause by clause, aliases dropped, values kept): **8 / 16**, while
+  execution accuracy is 16 / 16. Per clause: SELECT 12/16, FROM 13/16, WHERE 14/16, GROUP BY 16/16, ORDER BY 14/16. The
+  differences are style: extra selected columns (names next to an id), a view instead of the raw table, a tie-break in
+  ORDER BY, an explicit date filter.
+
+**#8 Questions that need a table of a document**: the 3 dev items of subcategory `table_pdf` are fully right (3/3); the
+6 document answers whose best passage is a table are fully right (6/6).
+
+**#10 Faithfulness and relevance** (11 document or hybrid answers of the dev set)
+
+| Measure | Result |
+|---|---|
+| Figures of the answer found in the passages given to the model (or in the question, or in the SQL result) | **28 / 28** |
+| Answers with figures, all grounded | 10 / 10 |
+| Relevance: cosine question ↔ answer (bge-m3), mean / min | 0.738 / 0.667 |
+| Same cosine for the reference answers of the dev set (calibration) | 0.585 |
+
+A lexical check: a figure present in the passages could still be attached to another fact. No LLM judge was used (the
+only local model is the one that wrote the answers).
+
+**#9 Retrieval with and without the rewrite** (14 invented pairs: a first question, then an elliptical follow-up; the
+follow-up goes through `/chat`, retrieval is run on the raw follow-up and on the rewrite)
+
+| | Recall@1 | Recall@3 | Recall@5 |
+|---|---|---|---|
+| Raw follow-up | 12 / 13 | 13 / 13 | 13 / 13 |
+| Rewrite | **13 / 13** | 13 / 13 | 13 / 13 |
+
+- Gain: +1 at rank 1 (an English follow-up "And for paternity leave…" became a full question). The follow-ups of this
+  set still carry their own topic word, so retrieval rarely needs the rewrite; a set of bare follow-ups ("Et combien ?")
+  would test it harder. Not measured.
+- Pair 9 counted apart (14 pairs, 13 measured): **two false negatives found on harmless questions**, not fixed (code freeze):
+  "Qui est l'organisme assureur de la complémentaire santé ?" was answered as out of scope by the router model
+  ("complémentaire santé" is not linked to the mutuelle), and the follow-up on the portability of the cover was refused
+  by the input guard as health data, the first turn having named "santé". Future work for the router glossary and the
+  guard.
+
+## Fresh clone after the start-up retry (code 88561f6, API code = fb22e03, 2026-12-20 07:52–08:13)
+
+One `docker compose up -d` in a new folder, separate compose project and ports, no second `up`, no model unloaded by
+hand. Images reused from this machine (no build counted).
+
+| Step | Time from the clone |
+|---|---|
+| `docker compose up -d` returns (models downloaded) | 889 s |
+| `kb` and `docs` jobs exit 0 | between 891 s and 944 s |
+| `/health` `knowledge_base: true` | 944 s |
+| First real answer | 948 s |
+| Dev harness on the fresh API | **100 / 100**, p50 2.3 s, p95 5.0 s (main stack's models unloaded during the run) |
+
+- No retry was needed this time: the jobs logged no retry line. The retry itself was tested live earlier (journal core.md).
+- **Found: the NL2SQL reranker never loads on a fresh machine.** The API does not wait for the `models` job (on
+  purpose: it answers during the first download), so it tries the reranker once at start-up, before its 2.1 GB of
+  weights are in the volume, and does not try again. `/health` keeps `"reranker": false` until the API restarts. The
+  download itself works (2.1 GB in 173 s in a throwaway volume). The harness score is not affected (the reranker only
+  orders NL2SQL examples). Workaround: `docker compose restart api` once `/health` shows both models. Not fixed: the
+  submitted API is frozen at fb22e03.
+- The stack and its volumes were removed (`down -v`); the main stack's six volumes are intact; the folder is deleted.
+
+## CPU-only configuration (config check only, 2026-12-20 08:10)
+
+`docker compose -f docker-compose.yml -f docker-compose.cpu.yml config` resolves without error. The only difference is
+that Ollama has no NVIDIA reservation; all five ports stay on 127.0.0.1. Not booted, so no CPU latency was measured. Risk
+not measured: generation on CPU may exceed the 45 s timeout of a chat call to Ollama.
