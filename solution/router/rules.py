@@ -10,6 +10,7 @@ DATA = re.compile(
     r"e ?mails?|etp|fte|embauches?|hired|joined|promotions?|promoted|postes?|postings|positions?|job title|candidat\w*|applica\w*|formations?|"
     r"trainings?|entretiens?|reviews?|rating|notes?|fourchette|range|grades?|anciennete|seniority|departs?|responsables?|head of|"
     r"departements?|departments?|sites?|masse salariale|absents?|salaries|employees|employes|effectif|conges|leave requests?|vacation days|cdi|cdd|"
+    r"vacances?|conges? payes?|jours? off|holidays?|vacations?|days? off|time off|pto|paid leave|paid time off|"
     r"stagiaires?|interns?|alternants?|ecart|gap|age|rtt|collaborateurs|mon equipe|my team|work mode|mode de travail)\b")
 # Rules, amounts and procedures written in the HR documents.
 DOCUMENT = re.compile(

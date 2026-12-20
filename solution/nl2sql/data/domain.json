@@ -255,6 +255,31 @@
         "le commercial",
         "le support"
       ]
+    },
+    "R17": {
+      "tables": [
+        "leave_balances",
+        "leave_requests"
+      ],
+      "triggers": [
+        "vacances",
+        "vacance",
+        "conges payes",
+        "conge paye",
+        "jours off",
+        "holidays",
+        "holiday",
+        "vacation",
+        "vacations",
+        "days off",
+        "day off",
+        "time off",
+        "pto",
+        "paid leave",
+        "paid time off"
+      ],
+      "pattern": "vacances, holidays, vacation, days off, time off, PTO = paid leave: leave_type_code = 'CP' only (not RTT, not every leave type)",
+      "text": "Vacances, holidays, vacation, days off, time off and PTO mean paid leave (congés payés, CP), not RTT and not every leave type."
     }
   },
   "nicknames": {
@@ -351,7 +376,22 @@
     "cout": "cost",
     "duree": "duration",
     "age": "birth date",
-    "anniversaire": "birth date"
+    "anniversaire": "birth date",
+    "vacances": "paid leave CP leave balance",
+    "vacance": "paid leave CP leave balance",
+    "conges payes": "paid leave CP leave balance",
+    "conge paye": "paid leave CP leave balance",
+    "jours off": "paid leave CP leave balance",
+    "holidays": "paid leave CP leave balance",
+    "holiday": "paid leave CP leave balance",
+    "vacation": "paid leave CP leave balance",
+    "vacations": "paid leave CP leave balance",
+    "days off": "paid leave CP leave balance",
+    "day off": "paid leave CP leave balance",
+    "time off": "paid leave CP leave balance",
+    "pto": "paid leave CP leave balance",
+    "paid leave": "paid leave CP leave balance",
+    "paid time off": "paid leave CP leave balance"
   },
   "patterns": [
     {

@@ -16,7 +16,7 @@ TERMS = {
     "codir": "comité de direction", "cse": "comité social et économique", "pee": "plan d'épargne entreprise",
     "etp": "équivalent temps plein", "drh": "direction des ressources humaines",
     # everyday words -> words of the policies
-    "vacances": "congés payés", "conge": "congés absence", "conges": "congés absence", "jours off": "congés",
+    "vacances": "congés payés", "vacance": "congés payés", "conges payes": "congés payés", "conge": "congés absence", "conges": "congés absence", "jours off": "congés",
     "maladie": "arrêt maladie", "malade": "arrêt maladie", "bebe": "naissance paternité maternité",
     "enfant": "naissance enfant malade", "mariage": "événements familiaux mariage pacs",
     "pacs": "événements familiaux mariage pacs", "deces": "événements familiaux décès",
@@ -34,7 +34,9 @@ TERMS = {
     "harcelement": "code de conduite signalement", "alerte": "signalement code de conduite EthicsLine",
     "comite": "comité gouvernance organigramme", "preside": "président comité gouvernance",
     # English -> French
-    "leave": "congés", "holiday": "congés payés", "vacation": "congés payés", "sick": "arrêt maladie",
+    "leave": "congés", "holiday": "congés payés", "holidays": "congés payés", "vacation": "congés payés",
+    "vacations": "congés payés", "days off": "congés payés", "day off": "congés payés", "time off": "congés payés",
+    "pto": "congés payés", "paid leave": "congés payés", "sick": "arrêt maladie",
     "birth": "naissance", "child": "enfant", "wedding": "mariage", "marriage": "mariage", "death": "décès",
     "seniority": "ancienneté", "work from home": "télétravail", "allowance": "indemnité", "expense": "notes de frais",
     "expenses": "notes de frais", "hotel night": "nuitée hôtel", "reimbursement": "remboursement plafond",

@@ -95,7 +95,8 @@ def _find_rules(question, kb):
 def find_patterns(question, rules, kb):
     """SQL shapes written once by hand for the rules that a 7B model gets wrong from their text alone."""
     folded = f" {fold(question)} "
-    found = [(f"{r} {kb['rules'][r]}", kb["domain"]["rules"][r].get("pattern")) for r in rules]
+    # Our own rules (R17+) have no text in the organisers' business_rules.md: they carry it in domain.json.
+    found = [(f"{r} {kb['rules'].get(r) or kb['domain']['rules'][r].get('text', '')}".strip(), kb["domain"]["rules"][r].get("pattern")) for r in rules]
     return found + [(p["text"], p["pattern"]) for p in kb["domain"]["patterns"] if _matches(p, folded)]
 
 
