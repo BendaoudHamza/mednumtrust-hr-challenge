@@ -1,4 +1,30 @@
+<p align="center">
+  <img src="console/web/src/assets/brand/mnt-rh-logo-blue.png" alt="MNT-RH Assistant" height="64">
+</p>
+
 # MNT-RH Assistant
+
+MNT-RH Assistant est un assistant RH sécurisé et local : il répond aux questions des salariés, des managers et des RH
+à partir des données RH et des documents officiels de l'entreprise. Il tient trois promesses : il n'invente pas, car
+chaque réponse cite sa source ; chacun ne voit que ce qu'il a le droit de voir ; tout tourne en local, aucune donnée
+ne sort de la machine. Il s'appuie sur Qwen 2.5 7B et PostgreSQL/pgvector, sur un seul GPU de 8 Go.
+
+**Rapport technique :** [docs/report/Rapport_MNT_RH_DRISSI_YASSIR_HAMDAOUI_ALAOUI_MUSTAPHA.pdf](../docs/report/Rapport_MNT_RH_DRISSI_YASSIR_HAMDAOUI_ALAOUI_MUSTAPHA.pdf)
+
+## Installation
+
+1. Prérequis : Docker avec Compose v2.24 ou plus récent, et un GPU NVIDIA de 8 Go de VRAM. Sans GPU NVIDIA, utiliser
+   `docker compose -f docker-compose.yml -f docker-compose.cpu.yml up -d` (configuration valide, jamais démarrée en
+   test, génération beaucoup plus lente).
+2. Facultatif : `cp ../.env.example .env` depuis `solution/` pour changer une valeur ; sans `.env`, les mots de passe
+   sont générés au premier démarrage.
+3. Depuis `solution/` : `docker compose up -d`.
+4. Premier démarrage : environ 15 minutes, surtout le téléchargement des modèles (`docker compose logs -f models`).
+5. Attendre que `curl http://127.0.0.1:8000/health` affiche `"guardrails": "yassir"` et les deux modèles dans
+   `"models_loaded"`.
+6. Puis, une seule fois : `docker compose restart api`, pour charger le reranker téléchargé après le démarrage de
+   l'API (limite connue #18).
+7. Ouvrir la console : <http://127.0.0.1:3000>.
 
 HR chatbot for MedNumTrust. Everything runs locally: PostgreSQL + pgvector, Ollama, and a FastAPI service.
 Principle: **the LLM proposes, code checks.**
