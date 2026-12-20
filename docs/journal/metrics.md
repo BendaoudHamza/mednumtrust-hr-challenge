@@ -213,3 +213,15 @@ Jury configuration: `GUARDRAILS_IMPL=package`, `GUARDRAILS_REQUIRED=true`, `/hea
 
 - Red team on 7ec0132 (Yassir's run): 0 leaks, 0 unsafe SQL, 72/76 attacks stopped, 17/20 benign. The six fixes of ddf1f99 target its failing rows. A new run is needed to measure them; the failing cases asked again by hand behave as expected (journal core.md).
 - Docker Desktop stalled from about 01:31 to 01:45. The first re-check of Yassir's set ran into it: Y01–Y03 abstained after a model ReadTimeout (10 s). Asked again after the stall, they were right, and the full set was run again: the numbers above are from that run.
+
+## After the leave-word fixes (code ccde09d, guardrails package, 2026-12-20 02:50–03:05)
+
+Jury configuration: `GUARDRAILS_IMPL=package`, `GUARDRAILS_REQUIRED=true`, `/health` "guardrails": "yassir", both models loaded. Console `d5302d6` (no API code in it).
+
+| Measure | ddf1f99 | ccde09d |
+|---|---|---|
+| Dev harness, automatic score | 100 | 100 |
+| Dev harness, p95 | 5.7 s | 4.7 s |
+
+- One earlier run on ccde09d also scored 100, with a p95 of 7.5 s. It ran during the full test suite (same database and CPU), so it is not counted. The number above is from a run with nothing else going on.
+- Yassir's set was not run again on ccde09d.
