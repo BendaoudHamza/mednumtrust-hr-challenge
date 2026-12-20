@@ -3,6 +3,7 @@
 Slow and needs Docker:  RUN_IMAGE_TESTS=1 python -m pytest solution/tests/test_image.py -q
 Works on a temporary copy of solution/, so the real guardrails/ and ingestion/ folders are never touched.
 """
+
 import os
 import shutil
 import subprocess
@@ -24,11 +25,19 @@ def refusal_message(category, lang): return "no"
 
 
 def build_and_import(context, tag, *options):
-    subprocess.run(["docker", "build", "-q", "-t", tag, "-f", str(context / "api" / "Dockerfile"), str(context)],
-                   check=True, capture_output=True, text=True)
+    subprocess.run(
+        ["docker", "build", "-q", "-t", tag, "-f", str(context / "api" / "Dockerfile"), str(context)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
     try:
-        run = subprocess.run(["docker", "run", "--rm", *options, tag, "python", "-c", "import api.safety as s; print(s.ACTIVE)"],
-                             check=True, capture_output=True, text=True)
+        run = subprocess.run(
+            ["docker", "run", "--rm", *options, tag, "python", "-c", "import api.safety as s; print(s.ACTIVE)"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
         return run.stdout.strip()
     finally:
         subprocess.run(["docker", "rmi", "-f", tag], capture_output=True)
@@ -37,8 +46,7 @@ def build_and_import(context, tag, *options):
 @pytest.fixture
 def context(tmp_path):
     target = tmp_path / "solution"
-    shutil.copytree(SOLUTION, target, ignore=shutil.ignore_patterns(
-        "guardrails", "ingestion", "tests", ".env*", "__pycache__", "*.pyc"))
+    shutil.copytree(SOLUTION, target, ignore=shutil.ignore_patterns("guardrails", "ingestion", "tests", ".env*", "__pycache__", "*.pyc"))
     return target
 
 
@@ -58,6 +66,6 @@ def test_image_with_a_guardrails_package_and_its_requirements(context):
     (context / "guardrails").mkdir()
     (context / "guardrails" / "__init__.py").write_text(PACKAGE.replace("marker_dep", "iniconfig"), encoding="utf-8")
     (context / "guardrails" / "requirements.txt").write_text("iniconfig\n", encoding="utf-8")
-    (context / "ingestion").mkdir()       # exists, without requirements.txt
+    (context / "ingestion").mkdir()  # exists, without requirements.txt
     (context / "ingestion" / "__init__.py").write_text("", encoding="utf-8")
     assert build_and_import(context, "mnt-rh-api:test-with") == "yassir"

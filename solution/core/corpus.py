@@ -4,6 +4,7 @@ Never docs/ (PROJECT_SUMMARY.md quotes the injections hidden in the documents), 
 a README or a journal. Every indexing script goes through documents() or check().
 The NL2SQL knowledge base is not a document index: see KB_SOURCES.
 """
+
 import os
 from pathlib import Path
 

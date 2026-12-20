@@ -8,6 +8,7 @@ holds the value, and the answer must give that row's value (checked in rag/answe
 Only tables whose every row parses, in years, with intervals that do not overlap, are used: anything else is left
 to the usual answer.
 """
+
 import math
 import re
 
@@ -57,7 +58,7 @@ def parse(table):
         return None
     ordered = sorted(bands, key=lambda b: b[0])
     if any(a[1] > b[0] + 1e-6 for a, b in zip(ordered, ordered[1:])):
-        return None         # overlapping bands: ambiguous, the code does not choose
+        return None  # overlapping bands: ambiguous, the code does not choose
     return bands
 
 
@@ -74,9 +75,11 @@ def tables_for(passages):
     if not keys:
         return []
     with pool("app").connection() as con:
-        rows = con.execute("SELECT source_id, locator, data FROM app.doc_tables WHERE (source_id, locator) IN "
-                           f"({', '.join(['(%s, %s)'] * len(keys))})", [v for k in keys for v in k]).fetchall()
-    return [(s, l, d) for s, l, d in rows]
+        rows = con.execute(
+            f"SELECT source_id, locator, data FROM app.doc_tables WHERE (source_id, locator) IN ({', '.join(['(%s, %s)'] * len(keys))})",
+            [v for k in keys for v in k],
+        ).fetchall()
+    return [(s, loc, d) for s, loc, d in rows]
 
 
 def applicable(passages, values):
@@ -96,16 +99,26 @@ def applicable(passages, values):
             continue
         row = pick(table, values[basis])
         if row:
-            return {"title": table.get("title") or source_id, "source_id": source_id, "locator": locator,
-                    "label": str(row[0]), "value": ", ".join(str(c) for c in row[1:]), "years": values[basis],
-                    "basis": basis}
+            return {
+                "title": table.get("title") or source_id,
+                "source_id": source_id,
+                "locator": locator,
+                "label": str(row[0]),
+                "value": ", ".join(str(c) for c in row[1:]),
+                "years": values[basis],
+                "basis": basis,
+            }
     return None
 
 
 def fact(band, lang):
     when = {"years_january": ("au 1er janvier", "on 1 January"), "years_today": ("aujourd'hui", "today")}[band["basis"]]
     if lang == "en":
-        return (f"Applicable row of the table, chosen by the system from the computed seniority ({band['years']} full years "
-                f"{when[1]}): \"{band['label']}\" -> {band['value']}. Give exactly this value.")
-    return (f"Ligne applicable du tableau, choisie par le système à partir de l'ancienneté calculée ({band['years']} ans "
-            f"complets {when[0]}) : « {band['label']} » -> {band['value']}. Donne exactement cette valeur.")
+        return (
+            f"Applicable row of the table, chosen by the system from the computed seniority ({band['years']} full years "
+            f"{when[1]}): \"{band['label']}\" -> {band['value']}. Give exactly this value."
+        )
+    return (
+        f"Ligne applicable du tableau, choisie par le système à partir de l'ancienneté calculée ({band['years']} ans "
+        f"complets {when[0]}) : « {band['label']} » -> {band['value']}. Donne exactement cette valeur."
+    )

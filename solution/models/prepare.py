@@ -1,4 +1,5 @@
 """Download the models into their volumes if missing (Ollama models, reranker), then load them so the first question is fast."""
+
 import json
 import sys
 import time
@@ -8,8 +9,8 @@ import httpx
 from core.config import EMBEDDING_MODEL, GENERATION_MODEL, OLLAMA_URL, RERANKER_MODEL
 
 MAX_FAILURES = 30
-CHECK_EVERY = 20          # seconds
-MIN_SPEED = 300_000       # bytes per second
+CHECK_EVERY = 20  # seconds
+MIN_SPEED = 300_000  # bytes per second
 
 
 def installed(client):
@@ -52,6 +53,7 @@ def pull(client, model):
 def fetch_reranker():
     """Not fatal: without it, the examples are ranked by embeddings alone."""
     from huggingface_hub import snapshot_download
+
     files = {"allow_patterns": ["*.json", "*.safetensors", "*.model"], "ignore_patterns": ["onnx/*"]}
     try:
         snapshot_download(RERANKER_MODEL, local_files_only=True, **files)
@@ -74,8 +76,9 @@ def main():
             if model not in installed(client):
                 pull(client, model)
         # A real inference, not only a load: the first one after a start is far slower than the next.
-        client.post("/api/generate", json={"model": GENERATION_MODEL, "prompt": "Bonjour", "stream": False,
-                                           "options": {"num_predict": 5}}).raise_for_status()
+        client.post(
+            "/api/generate", json={"model": GENERATION_MODEL, "prompt": "Bonjour", "stream": False, "options": {"num_predict": 5}}
+        ).raise_for_status()
         client.post("/api/embed", json={"model": EMBEDDING_MODEL, "input": "ok"}).raise_for_status()
         for m in client.get("/api/ps").json()["models"]:
             print(f"loaded {m['name']}: {m['size_vram'] / 1e9:.2f} GB in VRAM of {m['size'] / 1e9:.2f} GB")

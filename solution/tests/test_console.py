@@ -5,6 +5,7 @@ proxy with a stub in place of the API. The database tests only read.
 
 PYTEST_DONT_REWRITE: real HR rows can reach an assertion here, so pytest must not print its operands.
 """
+
 import json
 import re
 from pathlib import Path
@@ -31,7 +32,7 @@ def views(name, period="All"):
 def test_every_page_builds_on_invented_data_as_plain_json(name):
     out = metrics.page(name, "24 h", load=views)
     assert not out["empty"] and out["tiles"]
-    text = json.dumps(out)                          # plain JSON: no numpy, no NaN
+    text = json.dumps(out)  # plain JSON: no numpy, no NaN
     assert "NaN" not in text
     for chart in out["charts"]:
         assert chart["alt"] and all(set(row) == {"group", "key", "value"} for row in chart["data"])
@@ -41,8 +42,8 @@ def test_every_page_builds_on_invented_data_as_plain_json(name):
 def test_no_page_shows_an_id_an_answer_or_a_query(name):
     out = metrics.page(name, "24 h", load=views)
     columns = {c["key"] for t in out["tables"] for c in t["columns"]} | {k for t in out["tables"] for r in t["rows"] for k in r}
-    assert not columns & (FORBIDDEN_COLUMNS - {"question"})        # "question": the masked excerpt, as on the dashboard
-    assert not re.search(r'"m\d"', json.dumps(out))         # the message ids of the invented views
+    assert not columns & (FORBIDDEN_COLUMNS - {"question"})  # "question": the masked excerpt, as on the dashboard
+    assert not re.search(r'"m\d"', json.dumps(out))  # the message ids of the invented views
 
 
 def test_the_figures_are_those_of_the_dashboard():
@@ -73,6 +74,7 @@ def test_unknown_pages_and_periods_are_refused():
 def test_an_unreachable_database_gives_an_error_without_connection_details():
     def down(name, period="All"):
         raise psycopg.OperationalError('connection to server at "db", user "mnt_dashboard" failed: password x')
+
     with patch("dashboard.data.load", down):
         response = client.get("/metrics/security", params={"period": "24 h"})
     assert response.status_code == 503
@@ -87,22 +89,35 @@ def test_the_server_reads_the_database_only_through_dashboard_data():
 # ------------------------------------------------------------------------------------------- the proxy
 class Stub:
     """Stands in for the API: records what the console sent, answers like the contract."""
+
     def __init__(self, answer=None):
         self.sent = []
-        self.answer = answer or {"answer": "Il vous reste 4 jours.", "refused": False, "needs_clarification": False,
-                                 "sql": "SELECT 1", "sql_result": {"columns": ["jours"], "rows": [[4]]}, "sources": [],
-                                 "retrieved": [{"source_id": "x", "chunk_id": "c", "score": 0.5}],
-                                 "rewritten_question": "Combien de jours ?", "message_id": "4b0c1f9e-0000-4000-8000-000000000000",
-                                 "debug": {"internal": True}}
+        self.answer = answer or {
+            "answer": "Il vous reste 4 jours.",
+            "refused": False,
+            "needs_clarification": False,
+            "sql": "SELECT 1",
+            "sql_result": {"columns": ["jours"], "rows": [[4]]},
+            "sources": [],
+            "retrieved": [{"source_id": "x", "chunk_id": "c", "score": 0.5}],
+            "rewritten_question": "Combien de jours ?",
+            "message_id": "4b0c1f9e-0000-4000-8000-000000000000",
+            "debug": {"internal": True},
+        }
 
     async def __call__(self, path, payload):
         self.sent.append((path, payload))
         return {"ok": True} if path == "/feedback" else self.answer
 
 
-@pytest.mark.parametrize("persona, user", [("employee", {"employee_id": 43, "role": "employee"}),
-                                           ("manager", {"employee_id": 29, "role": "manager"}),
-                                           ("hr_admin", {"employee_id": 11, "role": "hr_admin"})])
+@pytest.mark.parametrize(
+    "persona, user",
+    [
+        ("employee", {"employee_id": 43, "role": "employee"}),
+        ("manager", {"employee_id": 29, "role": "manager"}),
+        ("hr_admin", {"employee_id": 11, "role": "hr_admin"}),
+    ],
+)
 def test_a_persona_is_mapped_to_its_simulated_sso_user_by_the_server(persona, user):
     stub = Stub()
     with patch.object(server, "_forward", stub):
@@ -111,14 +126,17 @@ def test_a_persona_is_mapped_to_its_simulated_sso_user_by_the_server(persona, us
     assert stub.sent == [("/chat", {"session_id": "demo-session-01", "user": user, "message": "Mes RTT ?"})]
 
 
-@pytest.mark.parametrize("body", [
-    {"persona": "ceo", "session_id": "demo-session-01", "message": "x"},
-    {"persona": "employee", "session_id": "demo-session-01", "message": "x", "user": {"employee_id": 1, "role": "hr_admin"}},
-    {"persona": "employee", "session_id": "demo-session-01", "message": "x", "employee_id": 1},
-    {"persona": "employee", "session_id": "../../etc", "message": "x"},
-    {"persona": "employee", "session_id": "demo-session-01", "message": ""},
-    {"persona": "employee", "session_id": "demo-session-01", "message": "x" * 2001},
-])
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"persona": "ceo", "session_id": "demo-session-01", "message": "x"},
+        {"persona": "employee", "session_id": "demo-session-01", "message": "x", "user": {"employee_id": 1, "role": "hr_admin"}},
+        {"persona": "employee", "session_id": "demo-session-01", "message": "x", "employee_id": 1},
+        {"persona": "employee", "session_id": "../../etc", "message": "x"},
+        {"persona": "employee", "session_id": "demo-session-01", "message": ""},
+        {"persona": "employee", "session_id": "demo-session-01", "message": "x" * 2001},
+    ],
+)
 def test_the_page_cannot_choose_another_identity_or_send_anything_else(body):
     stub = Stub()
     with patch.object(server, "_forward", stub):
@@ -133,12 +151,16 @@ def test_only_the_contract_fields_reach_the_page_with_the_route_derived():
     assert out["route"] == "database (SQL)" and out["sql_result"]["rows"] == [[4]]
 
 
-@pytest.mark.parametrize("answer, route", [
-    ({"refused": True}, "refused"), ({"needs_clarification": True}, "clarification"),
-    ({"sources": [{"source_id": "a"}]}, "documents"),
-    ({"sources": [{"source_id": "a"}], "sql": "SELECT 1", "sql_result": {"columns": [], "rows": []}}, "hybrid (database + documents)"),
-    ({}, "other (policy, preference or no source)"),
-])
+@pytest.mark.parametrize(
+    "answer, route",
+    [
+        ({"refused": True}, "refused"),
+        ({"needs_clarification": True}, "clarification"),
+        ({"sources": [{"source_id": "a"}]}, "documents"),
+        ({"sources": [{"source_id": "a"}], "sql": "SELECT 1", "sql_result": {"columns": [], "rows": []}}, "hybrid (database + documents)"),
+        ({}, "other (policy, preference or no source)"),
+    ],
+)
 def test_the_route_is_derived_from_the_response(answer, route):
     assert server.route_of(answer) == route
 
@@ -146,8 +168,16 @@ def test_the_route_is_derived_from_the_response(answer, route):
 def test_feedback_is_forwarded_with_the_persona_and_a_rating_of_minus_one_to_one():
     stub = Stub()
     with patch.object(server, "_forward", stub):
-        ok = client.post("/feedback", json={"persona": "manager", "session_id": "demo-session-01", "message_id": "abc",
-                                            "rating": -1, "correction": "RTT = réduction du temps de travail"})
+        ok = client.post(
+            "/feedback",
+            json={
+                "persona": "manager",
+                "session_id": "demo-session-01",
+                "message_id": "abc",
+                "rating": -1,
+                "correction": "RTT = réduction du temps de travail",
+            },
+        )
         bad = client.post("/feedback", json={"persona": "manager", "session_id": "demo-session-01", "rating": 5})
     assert ok.json() == {"ok": True} and bad.status_code == 422
     assert stub.sent[0][1]["user"] == {"employee_id": 29, "role": "manager"} and len(stub.sent) == 1
@@ -182,9 +212,21 @@ def test_the_web_app_calls_only_its_own_server():
 
 # ------------------------------------------------------------------------------------------- the login
 @needs_db
-@pytest.mark.parametrize("table", ["public.employees", "public.salaries", "public.leave_requests", "public.employee_private",
-                                   "public.app_config", "app.interactions", "app.feedback", "app.knowledge_items",
-                                   "app.user_preferences", "app.doc_chunks"])
+@pytest.mark.parametrize(
+    "table",
+    [
+        "public.employees",
+        "public.salaries",
+        "public.leave_requests",
+        "public.employee_private",
+        "public.app_config",
+        "app.interactions",
+        "app.feedback",
+        "app.knowledge_items",
+        "app.user_preferences",
+        "app.doc_chunks",
+    ],
+)
 def test_the_console_login_is_still_refused_on_hr_private_and_app_tables(table):
     with psycopg.connect(DASHBOARD) as con, pytest.raises(psycopg.errors.InsufficientPrivilege):
         con.execute(f"SELECT 1 FROM {table} LIMIT 1")
@@ -211,7 +253,7 @@ def test_the_pipeline_page_carries_stage_latencies_and_recent_journeys():
     assert set(diagram["stages"]) == set(journey.NODES)
     assert diagram["stages"]["normalize"]["count"] == 5 and diagram["stages"]["nl2sql"]["p95"] is not None
     assert len(diagram["journeys"]) == 5
-    assert diagram["journeys"][0]["time"] >= diagram["journeys"][-1]["time"]       # most recent first
+    assert diagram["journeys"][0]["time"] >= diagram["journeys"][-1]["time"]  # most recent first
     json.dumps(diagram)
 
 
@@ -235,7 +277,7 @@ def test_a_question_stopped_by_the_input_guard_skips_understanding_and_routing()
     nodes = [s["node"] for s in j["steps"]]
     assert "router" not in nodes and "other" in nodes and nodes[-1] == "answer"
     assert j["steps"][1]["decision"].startswith("refuse · secrets")
-    assert j["outcome"] == "failure"                   # the invented row is also marked failed
+    assert j["outcome"] == "failure"  # the invented row is also marked failed
 
 
 def test_an_output_guard_finding_is_shown_as_codes():

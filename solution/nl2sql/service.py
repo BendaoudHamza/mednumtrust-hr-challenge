@@ -1,4 +1,5 @@
 """Entry point of the package: nl2sql.answer(question, user, lang, context)."""
+
 import json
 import logging
 import re
@@ -14,9 +15,12 @@ from nl2sql.text import fold, language
 
 log = logging.getLogger("uvicorn.error")
 MAX_RETRIES = 2
-RETRY_BUDGET = 9        # seconds: no new attempt after that, the user is waiting
-RESTRICTED = re.compile(r"\b(employee_private|app_config|national_id|iban|personal_email|home_address|medical_notes|"
-                        r"config_key|config_value)\b", re.I)
+RETRY_BUDGET = 9  # seconds: no new attempt after that, the user is waiting
+RESTRICTED = re.compile(
+    r"\b(employee_private|app_config|national_id|iban|personal_email|home_address|medical_notes|"
+    r"config_key|config_value)\b",
+    re.I,
+)
 FIRST_PERSON = re.compile(r"\b(mon|ma|mes|moi|je|j'|my|me|i)\b", re.I)
 # "Mon équipe" is about other people: narrowing it to oneself would answer another question (one's own salary).
 TEAM = re.compile(r"\b(équipe|equipe|team|collaborateurs|collègues|collegues|subordonnés|subordonnes|reports|n-1)\b", re.I)
@@ -27,7 +31,7 @@ ASKS_STATUS = re.compile(r"\b(statut|status|motifs?|reason|en cong[ée] longue? 
 
 
 def _hr_column_by_mistake(sql, question, user):
-    """"Active" written with employees.status (rule R1 names both) by someone who may not read it: worth a correction."""
+    """ "Active" written with employees.status (rule R1 names both) by someone who may not read it: worth a correction."""
     if user["role"] == "hr_admin" or ASKS_STATUS.search(question):
         return None
     try:
@@ -35,8 +39,10 @@ def _hr_column_by_mistake(sql, question, user):
     except Exception:
         return None
     if "status" in found:
-        return ("employees.status is not readable for this user: an active employee is employees.termination_date IS NULL; "
-                "do not use employees.status")
+        return (
+            "employees.status is not readable for this user: an active employee is employees.termination_date IS NULL; "
+            "do not use employees.status"
+        )
     return None
 
 
@@ -47,8 +53,16 @@ def _vocabulary(kb):
 
 
 def _partial(answer, question, status, debug, **extra):
-    return {"answer": answer, "status": status, "refused": status == "refused", "sql": None, "sql_result": None,
-            "rewritten_question": question, "debug": debug, **extra}
+    return {
+        "answer": answer,
+        "status": status,
+        "refused": status == "refused",
+        "sql": None,
+        "sql_result": None,
+        "rewritten_question": question,
+        "debug": debug,
+        **extra,
+    }
 
 
 def answer(question, user, lang=None, context=None, *, exclude=(), model=None, answer_lang=None, style=None):
@@ -76,9 +90,15 @@ def answer(question, user, lang=None, context=None, *, exclude=(), model=None, a
     kb = retrieval.knowledge()
     links = linking.link(question, kb["domain"]["nicknames"])
     ctx = retrieval.retrieve(question, user["role"], links.names, exclude)
-    debug |= {"mode": ctx.mode, "level": ctx.level, "tables": ctx.tables, "rules": ctx.rules, "queries": ctx.queries,
-              "timings": ctx.timings, "examples": [{k: e.get(k) for k in ("id", "similarity", "combined", "rerank")}
-                                                   for e in ctx.examples]}
+    debug |= {
+        "mode": ctx.mode,
+        "level": ctx.level,
+        "tables": ctx.tables,
+        "rules": ctx.rules,
+        "queries": ctx.queries,
+        "timings": ctx.timings,
+        "examples": [{k: e.get(k) for k in ("id", "similarity", "combined", "rerank")} for e in ctx.examples],
+    }
     learned = get_learned_knowledge(question, user) + [str(c) for c in context or []]
     debug["learned"] = learned
     if links.ambiguous:
@@ -95,9 +115,9 @@ def answer(question, user, lang=None, context=None, *, exclude=(), model=None, a
         if attempt and time.perf_counter() - started > RETRY_BUDGET:
             break
         start = time.perf_counter()
-        if attempt == 0 and ctx.level == "exact" and not learned:       # this very question has a reviewed query
+        if attempt == 0 and ctx.level == "exact" and not learned:  # this very question has a reviewed query
             sql, sentence, usage = ctx.examples[0]["sql"], "", {"prompt_tokens": 0, "completion_tokens": 0}
-        else:       # a retry at temperature 0 tends to repeat the same query; the seed keeps it reproducible
+        else:  # a retry at temperature 0 tends to repeat the same query; the seed keeps it reproducible
             sql, sentence, usage = generation.generate(system, prompt, model, temperature=0.3 if attempt else 0)
         step = {"sql": sql, "generation_ms": round((time.perf_counter() - start) * 1000)}
         debug["attempts"].append(step)
@@ -111,14 +131,18 @@ def answer(question, user, lang=None, context=None, *, exclude=(), model=None, a
             return finish(safety.refusal_message("restricted_data", answer_lang), "refused")
 
         sql = checks.drop_unused_join(checks.repair_aliases(checks.freeze_clock(sql), columns), kb["docs"])
-        problem = checks.style_problem(sql) or checks.invented_filter(sql, question, *links.hints, *learned) \
-            or checks.undocumented_join(sql, kb["docs"]) or checks.wrong_metric(sql, question) \
+        problem = (
+            checks.style_problem(sql)
+            or checks.invented_filter(sql, question, *links.hints, *learned)
+            or checks.undocumented_join(sql, kb["docs"])
+            or checks.wrong_metric(sql, question)
             or _hr_column_by_mistake(sql, question, user)
+        )
         # Our own checks are always "sql": a mistake of the model, worth a correction.
         verdict = {"ok": False, "reason": problem, "category": "sql"} if problem else safety.validate_sql(sql, user)
         step["decision"] = "valid" if verdict["ok"] else f"rejected ({verdict['category']}): {verdict['reason']}"
         if not verdict["ok"]:
-            if verdict["category"] == "access":     # rights, restricted names, dangerous commands: no second try
+            if verdict["category"] == "access":  # rights, restricted names, dangerous commands: no second try
                 step["decision"] = f"refused: {verdict['reason']}"
                 return finish(safety.refusal_message("access_denied", answer_lang), "refused")
             hint = safety.sql_hint(verdict["reason"])
@@ -134,20 +158,27 @@ def answer(question, user, lang=None, context=None, *, exclude=(), model=None, a
             step["decision"] = f"refused: {exc}"
             if attempt == 0 and str(exc) == execution.AGE_VIEWS:
                 # An age question written on birth_date: the views answer it for every role (k >= 5 inside).
-                prompt = generation.correction_prompt(first, sql, "Do not use birth_date. Use v_age_by_department "
-                                                      "(department, headcount, avg_age) or v_age_by_site (site, headcount, avg_age).")
+                prompt = generation.correction_prompt(
+                    first,
+                    sql,
+                    "Do not use birth_date. Use v_age_by_department "
+                    "(department, headcount, avg_age) or v_age_by_site (site, headcount, avg_age).",
+                )
                 continue
             if attempt == 0 and not links.people and FIRST_PERSON.search(question) and not TEAM.search(question):
                 # "Mon historique" written without the filter on oneself: worth one correction, still checked after.
-                prompt = generation.correction_prompt(first, sql, "this question is about the person asking: every personal "
-                                                      "table needs WHERE employee_id = :current_employee_id")
+                prompt = generation.correction_prompt(
+                    first,
+                    sql,
+                    "this question is about the person asking: every personal table needs WHERE employee_id = :current_employee_id",
+                )
                 continue
             return finish(safety.refusal_message("access_denied", answer_lang), "refused")
         except psycopg.errors.InsufficientPrivilege as exc:
             # The database said no (row-level security, column limits): refused, never given back to the model to retry.
             step["decision"] = f"refused by the database: {exc.diag.message_primary}"[:300]
             return finish(safety.refusal_message("access_denied", answer_lang), "refused")
-        except Exception as exc:        # SQL error or timeout: give it back to the model
+        except Exception as exc:  # SQL error or timeout: give it back to the model
             diag = exc.diag if isinstance(exc, psycopg.Error) else None
             message = f"{diag.message_primary}. {diag.message_hint or ''}" if diag and diag.message_primary else str(exc)
             step["decision"] = f"error: {message}"[:300]
@@ -159,9 +190,12 @@ def answer(question, user, lang=None, context=None, *, exclude=(), model=None, a
         # The aggregate views give no row (or no value) for a group under 5: say so instead of "no result".
         small = nothing and any(k in sql.lower() for k in ("birth_date", "v_my_team_salary", "v_age_by_"))
         if small:
-            debug["small_group"] = True         # a k >= 5 refusal: counted by the monitoring dashboard
-        text = words["small_group"] if small else \
-            phrasing.build(outcome, sentence, question, answer_lang, style, sql)
-        return finish(text, "ok" if outcome.rows else "empty",
-                      sql=execution.display_sql(sql, user), sql_result={"columns": outcome.columns, "rows": outcome.rows})
+            debug["small_group"] = True  # a k >= 5 refusal: counted by the monitoring dashboard
+        text = words["small_group"] if small else phrasing.build(outcome, sentence, question, answer_lang, style, sql)
+        return finish(
+            text,
+            "ok" if outcome.rows else "empty",
+            sql=execution.display_sql(sql, user),
+            sql_result={"columns": outcome.columns, "rows": outcome.rows},
+        )
     return finish(words["failed"], "failed")

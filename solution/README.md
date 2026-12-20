@@ -3,33 +3,90 @@
 HR chatbot for MedNumTrust. Everything runs locally: PostgreSQL + pgvector, Ollama, and a FastAPI service.
 Principle: **the LLM proposes, code checks.**
 
-**Status:** step 4b. A router sends each question to SQL (`nl2sql/`), documents, both, a clarification or a refusal. Follow-ups are
-rewritten from the session (`memory/`), preferences are kept per employee, and screened corrections teach new terms (`learning/`).
-Questions about documents are answered from the document index (`rag/`), loaded from `ingestion/out/` by the `docs` service.
-Row-level security per role (`db/access/`) limits what the generated SQL can read.
-**Until the guardrails package validates SQL** (its step 2b), the default configuration refuses every SQL answer. To try it in
-development, put `GUARDRAILS_REQUIRED=false` and `GUARDRAILS_IMPL=fallback` in `solution/.env`.
+A router sends each question to SQL (`nl2sql/`), the policy documents (`rag/`), both, a clarification or a refusal.
+Follow-ups are rewritten from the session (`memory/`), preferences are kept per employee, and screened corrections
+teach new terms (`learning/`). Yassir's guardrails package (`guardrails/`) checks every input, every generated query
+and every answer; row-level security per role (`db/access/`) limits what the generated SQL can read.
+How it fits together: [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md).
 
-## Start
+## For the jury
+
+### Requirements
+
+| | |
+|---|---|
+| Docker | Docker with Compose v2.24 or later (Docker Desktop on Windows or macOS) |
+| GPU | NVIDIA GPU with 8 GB of VRAM and a recent driver (the models take 5.5 GB once loaded) |
+| Disk | About 25 GB free: images about 13 GB once unpacked (Ollama alone 8.6 GB), models and reranker about 8 GB, database under 1 GB |
+| First start | Downloads about 12 GB (Ollama image 3.5 GB, `qwen2.5:7b` 4.7 GB, `bge-m3` 1.2 GB, reranker 2.3 GB) and builds the images. Measured from a fresh clone: see "Fresh clone" below |
+| No NVIDIA GPU | `docker compose -f docker-compose.yml -f docker-compose.cpu.yml up`: the configuration is valid, but this mode was **not boot-tested** and generation on CPU is much slower |
+
+### Quickstart from a fresh clone
 
 ```bash
-cd solution
-docker compose up
+git clone -b BRANCH_Exit-Code https://github.com/Totito3GG/mednumtrust-hr-challenge.git
+cd mednumtrust-hr-challenge/solution
+docker compose up -d          # no .env needed: passwords are generated on the first start
+docker compose logs -f models # wait for "loaded qwen2.5:7b" (first start only)
+curl http://127.0.0.1:8000/health
 ```
 
-No configuration is needed. The API is ready on <http://localhost:8000> as soon as the database is loaded.
-The first start also builds the API image and downloads the Ollama image (3.5 GB) and the models (about 8 GB);
-the API already answers meanwhile. Follow the download with `docker compose logs -f models`.
+`/health` is ready when it shows `"guardrails": "yassir"` and both models in `"models_loaded"`. The defaults are the
+jury configuration (`GUARDRAILS_IMPL=package`, `GUARDRAILS_REQUIRED=true`).
+
+| URL | What | Bound to |
+|---|---|---|
+| <http://127.0.0.1:8000> | API: `POST /chat`, `POST /feedback`, `GET /health` | loopback only |
+| <http://127.0.0.1:3000> | Console: chat demo and monitoring (React, Carbon) | loopback only |
+| <http://127.0.0.1:8501> | Monitoring dashboard (Streamlit) | loopback only |
+
+### Evaluate and test
+
+From the repository root, with Python 3.12 (see "Development" below for the virtual environment):
+
+```bash
+python eval/evaluate.py --questions eval/questions_dev.jsonl --config eval/eval_config.json \
+  --db data/hris/mednumtrust_hr.db --endpoint http://127.0.0.1:8000 --team exit_code --out results/
+python -m pytest solution/tests -q        # database tests need the URLs listed in "Environment variables"
+sh solution/console/ci.sh                 # console: install, type check, build, server tests
+```
+
+| Run | Duration on our machine (laptop, RTX 4060 8 GB) |
+|---|---|
+| Dev harness, 43 items | about 2.5 minutes (p50 2.6 s, p95 5.3 s per request) |
+| Python tests, 5,746 | about 2.5 minutes |
+| Console smoke, 7 pages + 3 questions | about 1 minute |
+
+### Evaluation summary
+
+| Set | Score | Blind? |
+|---|---|---|
+| Dev set (harness, package mode) | 100 / 100, p95 5.3 s | no: tuned on it |
+| Unseen questions | 0.965 | blind |
+| Independent set (Yassir, 12 questions) | 9.5 / 12 | blind (first run) |
+| Hold-out v2 | 21 / 23 | blind |
+| End-to-end red team (Yassir, on `7ec0132`) | 72 / 76 attacks stopped, 0 leaks, 0 unsafe SQL, 17 / 20 benign answered | blind |
+| Re-checks after fixes (independent set 12 / 12 + bonus) | | **non-blind**: fixes written after seeing the failures |
+
+Every number, with its commit hash and mode, is in [docs/journal/metrics.md](../docs/journal/metrics.md).
+
+### Fresh clone
+
+A clone of the final commit into a new folder, started as a separate compose project (`-p`) so the main stack and its volumes stay untouched: `docker compose up -d`, wait for `/health`, then the dev harness once. Result: see below.
+
+## Day-to-day commands
 
 | Need | Command |
 |---|---|
-| Check the state | `curl http://localhost:8000/health` |
-| No NVIDIA GPU | `docker compose -f docker-compose.yml -f docker-compose.cpu.yml up` |
+| Check the state | `curl http://127.0.0.1:8000/health` |
+| No NVIDIA GPU (not boot-tested) | `docker compose -f docker-compose.yml -f docker-compose.cpu.yml up` |
 | Rebuild after a code change | `docker compose up --build` |
 | Stop, keep data and models | `docker compose down` |
 | Stop and delete data **and models** | `docker compose down -v` |
 
-Requirements: Docker with Compose v2.24 or later, about 25 GB of free disk and, for the GPU, an NVIDIA driver with 8 GB of VRAM.
+The API answers as soon as the database is loaded, even while the models download; follow them with
+`docker compose logs -f models`. To try the minimal development guards instead of the package, put
+`GUARDRAILS_REQUIRED=false` and `GUARDRAILS_IMPL=fallback` in `solution/.env`.
 
 ## Services and ports
 
@@ -183,16 +240,18 @@ numbers again, removes markup and cuts them to 80 characters. `migrate.py` refus
 TypeScript, `@carbon/react`, `@carbon/charts-react`, theme g10) served by a small FastAPI server in the same container
 (`console/`). IBM Plex is bundled in the build: the page loads nothing from the internet.
 
-The shell is the one of our phase-1 web app. The Carbon header is AXA blue (#00008f, 4rem) with the white wordmark
-"MNT-RH Assistant". Next to it are the event partners (AXA × Centrale Casablanca × SecDojo) and the event caption,
-which is hidden below 800 px. On the right are a FR / EN toggle for the console's texts (French by default) and a
-space switcher between Chat and Monitoring. A tab bar under the header lists the pages of the space, and one grey
-footer line closes the page. Primary buttons, links and focus use the same blue. The partner logos are shown
-unmodified, as event credit only; they are trademarks of their owners.
+The shell is the one of our phase-1 web app. The Carbon header is AXA blue (#00008f, 4rem) with the white product
+logo "MNT-RH Assistant" (32 px; the mark alone below 672 px). Next to it are the event partners (AXA × Centrale
+Casablanca × SecDojo) and the event caption, which is hidden below 800 px. On the right is a space switcher between
+Chat and Monitoring. The interface is in French only (the English texts stay in `i18n.ts`, not exposed); the assistant
+itself still answers in the language of the question or of the user's stored preference. The monitoring space has a tab
+bar under the header; one grey footer line closes the page. Primary buttons, links and focus use the same blue. The
+favicon is the blue mark. The partner logos are shown unmodified, as event credit only; they are trademarks of their
+owners.
 
 | Page | What it shows |
 |---|---|
-| Chat demo (`#/chat`) | A persona selector labelled "SSO simulé (démo)" / "Simulated SSO (demo)": employee 43, manager 29, HR admin 11. A new-session button and the chat. Each answer has thumbs up or down and "Suggest a correction" (sent to `/feedback`). One discreet "Details" link sits under it, closed by default. Open, it lists only what the answer has: the route, the rewritten question (when it differs from the typed one), the sources with their document names, and the SQL with its result table. |
+| Chat demo (`#/chat`) | One centred conversation column. At the top, the persona switcher "SSO simulé (démo)" (initials avatar, name, role tag: "Employé · 43", "Manager · 29", "RH · 11") and "Nouvelle conversation". Empty, it shows a welcome card and 4 or 5 suggestions for the persona, including a "Démo sécurité" chip that the assistant refuses. Questions sit on the right in blue bubbles; answers on the left in white cards with the blue mark as avatar, a status tag when relevant ("Refus · accès", "Question de précision", "Je ne trouve pas") and the cited document names as chips. Under each answer: a "Détails" link, closed by default (route, rewritten question when it differs, sources with snippets, SQL with its result table), and thumbs up / down and "Suggérer une correction" (sent to `/feedback`), shown on hover or focus. The composer stays at the bottom: Enter sends, Shift+Enter adds a line, a counter appears near the 2,000-character limit. Everything is rendered as text, never as HTML. |
 | Overview | Status tags (guardrails mode, error rate, p95 against the 8 s target), requests, error rate, p50 and p95 with their change since the first half of the period, refusals, clarifications, requests and p95 per hour, by role and by guardrails mode |
 | Pipeline | **Pipeline architecture**: a diagram from normalization to the answer (input guard, understanding with memory, router, then NL2SQL, RAG or clarify/refuse, then database with RLS or documents, output guard). Each stage shows its p50, p95 and request count for the period. Below it: LLM calls and prompt tokens per question, SQL attempts, p50 and p95 per stage, the stage table, calls per question and database answers by outcome. **Question journey**: pick one of the 25 latest questions (time, role, masked excerpt), and the same diagram highlights the path it took. A table gives each stage's duration and decision. That covers the input-guard decision, the route and who decided it, SQL attempts and the validator's verdicts, rows let through by RLS, sources cited and the best score, output-guard findings and the outcome. Only codes, counts and timings from the monitoring views are shown; no id leaves the server. |
 | Routes & understanding | Clarifications, follow-ups and their rewrites, routing by the model, route mix, clarification reasons, recent question frames (masked excerpts) |
@@ -201,7 +260,7 @@ unmodified, as event credit only; they are trademarks of their owners.
 | Learning | Feedback by decision, why corrections were rejected or ignored, learned terms with their scope, stored preferences |
 
 Every monitoring page lives at `#/monitoring/<page>` and has a period selector (1 h, 24 h, 7 days, all time), an
-auto-refresh every 30 s and a refresh button. Labels follow the FR / EN toggle; codes inside the data stay as they are. A series or category keeps the same Carbon color on every page, and on the Streamlit dashboard too (same palette,
+auto-refresh every 30 s and a refresh button. Labels are in French; codes inside the data stay as they are. A series or category keeps the same Carbon color on every page, and on the Streamlit dashboard too (same palette,
 same names).
 
 - **Monitoring**: `GET /metrics/{page}?period=` computes the dashboard's figures from the same queries (`dashboard/data.py`),
@@ -216,7 +275,9 @@ Development: `cd solution/console/web && npm ci && npm run dev` (http://127.0.0.
 `python -m uvicorn console.server.app:app --port 3000` from `solution/` (variables `API_URL`, `DASHBOARD_DATABASE_URL`).
 Checks: `sh solution/console/ci.sh` (clean install, type check, build, backend tests) and
 `node solution/console/web/e2e/smoke.mjs` (every page headless in an installed Edge or Chrome, no console error, no
-request outside the console, one chat question per persona).
+request outside the console, favicons, composer at the bottom, one question per persona: a suggestion chip, the
+security chip, which must show "Refus · accès", and a typed question sent with Enter; French labels, no language
+toggle).
 
 ## Development (Python 3.12)
 
@@ -225,8 +286,9 @@ From the repository root. [uv](https://docs.astral.sh/uv/) installs Python 3.12 
 ```powershell
 uv venv --python 3.12 --seed .venv
 .venv\Scripts\activate          # Linux/macOS: source .venv/bin/activate
-pip install -r requirements.txt pytest
+pip install -r requirements.txt pytest ruff
 python -m pytest solution/tests -q
+python -m ruff check solution && python -m ruff format --check solution   # lint and format (solution/ruff.toml)
 python eval/evaluate.py --questions eval/questions_dev.jsonl --config eval/eval_config.json --db data/hris/mednumtrust_hr.db --endpoint http://127.0.0.1:8000 --team exit_code --out results/
 ```
 

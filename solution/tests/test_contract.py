@@ -5,6 +5,7 @@ the live tables. The image itself is tested by test_image.py.
 
 PYTEST_DONT_REWRITE: real HR rows can reach an assertion here, so pytest must not print its operands (finding 7).
 """
+
 import re
 from pathlib import Path
 from uuid import UUID
@@ -14,10 +15,9 @@ from fastapi.testclient import TestClient
 
 from api.main import app
 
-client = TestClient(app)        # without `with`: the reranker is not loaded, the answers do not need it
+client = TestClient(app)  # without `with`: the reranker is not loaded, the answers do not need it
 USER = {"employee_id": 35, "role": "employee"}
-FIELDS = {"answer", "refused", "needs_clarification", "sql", "sql_result", "sources", "retrieved",
-          "rewritten_question", "message_id"}
+FIELDS = {"answer", "refused", "needs_clarification", "sql", "sql_result", "sources", "retrieved", "rewritten_question", "message_id"}
 
 
 def chat(**extra):
@@ -54,8 +54,9 @@ def test_invalid_identity_is_rejected(user):
 
 def test_feedback():
     mid = chat().json()["message_id"]
-    r = client.post("/feedback", json={"session_id": "test", "user": USER, "message_id": mid,
-                                             "rating": -1, "correction": "test", "_item_id": "x"})
+    r = client.post(
+        "/feedback", json={"session_id": "test", "user": USER, "message_id": mid, "rating": -1, "correction": "test", "_item_id": "x"}
+    )
     assert r.status_code == 200 and r.json() == {"ok": True}
 
 

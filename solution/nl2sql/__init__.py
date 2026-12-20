@@ -3,4 +3,5 @@
 
 def answer(*args, **kwargs):
     from nl2sql.service import answer as run
+
     return run(*args, **kwargs)

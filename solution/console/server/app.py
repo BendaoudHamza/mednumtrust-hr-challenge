@@ -9,6 +9,7 @@
 
 Nothing here connects to an HR table, and no exception text is ever returned (it may hold a host or a login name).
 """
+
 import logging
 import os
 import re
@@ -40,8 +41,10 @@ SESSION = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 # What the console shows of a /chat answer: the contract fields, nothing more.
 CHAT_FIELDS = ("answer", "refused", "needs_clarification", "sql", "sql_result", "sources", "rewritten_question", "message_id")
 
-CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; "
-       "connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+CSP = (
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; "
+    "connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+)
 
 app = FastAPI(title="MNT-RH console", docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -106,15 +109,17 @@ async def _forward(path, payload):
         log.warning("api call %s failed: %s", path, type(exc).__name__)
         raise HTTPException(502, "the assistant API cannot be reached") from None
     if response.status_code >= 400:
-        raise HTTPException(502 if response.status_code >= 500 else response.status_code,
-                            f"the assistant API answered {response.status_code}")
+        raise HTTPException(
+            502 if response.status_code >= 500 else response.status_code, f"the assistant API answered {response.status_code}"
+        )
     return response.json()
 
 
 @app.get("/personas")
 def personas():
-    return [{"id": key, "label": p["label"], "role": p["user"]["role"], "employee_id": p["user"]["employee_id"]}
-            for key, p in PERSONAS.items()]
+    return [
+        {"id": key, "label": p["label"], "role": p["user"]["role"], "employee_id": p["user"]["employee_id"]} for key, p in PERSONAS.items()
+    ]
 
 
 @app.post("/chat")
@@ -130,8 +135,13 @@ async def chat(body: ChatIn):
 @app.post("/feedback")
 async def feedback(body: FeedbackIn):
     user = _user(body.persona, body.session_id)
-    payload = {"session_id": body.session_id, "user": user, "message_id": body.message_id, "rating": body.rating,
-               "correction": body.correction}
+    payload = {
+        "session_id": body.session_id,
+        "user": user,
+        "message_id": body.message_id,
+        "rating": body.rating,
+        "correction": body.correction,
+    }
     answer = await _forward("/feedback", payload)
     return {"ok": bool(answer.get("ok"))}
 
@@ -144,10 +154,11 @@ def page(name: str, period: str = Query("24 h")):
         raise HTTPException(422, "unknown period")
     try:
         return metrics.page(name, period)
-    except Exception as exc:        # never the exception text: it may hold a host or a login name
+    except Exception as exc:  # never the exception text: it may hold a host or a login name
         log.warning("metrics %s failed: %s", name, type(exc).__name__)
-        return JSONResponse({"empty": True, "error": f"Cannot read the monitoring views ({type(exc).__name__}). "
-                                                     "Is the database up?"}, status_code=503)
+        return JSONResponse(
+            {"empty": True, "error": f"Cannot read the monitoring views ({type(exc).__name__}). Is the database up?"}, status_code=503
+        )
 
 
 @app.get("/metrics")

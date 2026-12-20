@@ -3,6 +3,7 @@
 Two independent layers: the filter added here on every sensitive table, and the row-level security of
 db/access/*.sql, which reads app.employee_id and app.role.
 """
+
 import datetime
 import re
 from dataclasses import dataclass, field
@@ -25,8 +26,10 @@ HR_TABLES = {"applications"}
 MANAGER_VIEWS = {"v_my_team_salary"}
 AGE_VIEWS = "birth_date is HR only: use v_age_by_department or v_age_by_site"
 # The columns chatbot_ro may read (db/access/010_row_level_security.sql).
-DIRECTORY = ("employee_id, employee_code, first_name, last_name, work_email, gender, hire_date, termination_date, "
-             "contract_type, department_id, position_id, manager_id, site_id, work_mode, fte")
+DIRECTORY = (
+    "employee_id, employee_code, first_name, last_name, work_email, gender, hire_date, termination_date, "
+    "contract_type, department_id, position_id, manager_id, site_id, work_mode, fte"
+)
 PARAMETER = "current_employee_id"
 
 REPORTS = """WITH RECURSIVE team AS (
@@ -58,8 +61,9 @@ def _is_me(node, columns):
     if not isinstance(node, exp.EQ):
         return False
     sides = (node.left, node.right), (node.right, node.left)
-    return any(isinstance(a, exp.Column) and a.name.lower() in columns
-               and isinstance(b, exp.Placeholder) and b.name == PARAMETER for a, b in sides)
+    return any(
+        isinstance(a, exp.Column) and a.name.lower() in columns and isinstance(b, exp.Placeholder) and b.name == PARAMETER for a, b in sides
+    )
 
 
 def _own_rows(table):
@@ -92,13 +96,14 @@ def check_birth_dates(tree):
         return
     for select in tree.find_all(exp.Select):
         for shown in select.expressions:
-            personal = any(c.name.lower() in IDENTITY | {"birth_date"} and not c.find_ancestor(exp.AggFunc)
-                           for c in shown.find_all(exp.Column))
+            personal = any(
+                c.name.lower() in IDENTITY | {"birth_date"} and not c.find_ancestor(exp.AggFunc) for c in shown.find_all(exp.Column)
+            )
             if personal:
                 raise AccessDenied("birth date of a person")
 
 
-WITH_STATUS = {"leave_requests", "training_enrollments", "job_postings"}     # their own status column
+WITH_STATUS = {"leave_requests", "training_enrollments", "job_postings"}  # their own status column
 
 
 def _hr_columns(tree):
@@ -110,8 +115,11 @@ def _hr_columns(tree):
         if name not in HR_COLUMNS:
             continue
         table = aliases.get(c.table.lower()) if c.table else None
-        if name != "status" or table == "employees" or (not c.table and not set(aliases.values()) & WITH_STATUS
-                                                        and "employees" in aliases.values()):
+        if (
+            name != "status"
+            or table == "employees"
+            or (not c.table and not set(aliases.values()) & WITH_STATUS and "employees" in aliases.values())
+        ):
             found.add(name)
     return found
 

@@ -8,6 +8,7 @@ Each query login can take only its own chatbot role: from chatbot_ro, SET ROLE c
 is not a member of it (Yassir's RLS review, finding 2). The pool is chosen from the authenticated role, never from the
 message. URLs: core.secrets.
 """
+
 from contextlib import contextmanager
 from functools import lru_cache
 
@@ -30,8 +31,9 @@ def pool(name):
 
 @lru_cache(maxsize=None)
 def _pool(name):
-    return ConnectionPool(secrets.url(LOGINS[name]), name=name, min_size=1, max_size=8, open=True,
-                          timeout=5, check=ConnectionPool.check_connection)
+    return ConnectionPool(
+        secrets.url(LOGINS[name]), name=name, min_size=1, max_size=8, open=True, timeout=5, check=ConnectionPool.check_connection
+    )
 
 
 def query_pool(role):
@@ -45,8 +47,9 @@ def check_logins():
     for name, own in CHATBOT.items():
         other = CHATBOT["query_hr" if name == "query_staff" else "query_staff"]
         with pool(name).connection() as con:
-            mine, theirs = con.execute("SELECT pg_has_role(current_user, %s, 'SET'), pg_has_role(current_user, %s, 'SET')",
-                                       (own, other)).fetchone()
+            mine, theirs = con.execute(
+                "SELECT pg_has_role(current_user, %s, 'SET'), pg_has_role(current_user, %s, 'SET')", (own, other)
+            ).fetchone()
         if not mine:
             problems.append(f"{name} cannot take {own}")
         if theirs:
@@ -70,7 +73,9 @@ def reader(employee_id, role, timeout="3s"):
     name = query_pool(role)
     with pool(name).connection() as con, con.transaction(force_rollback=True):
         con.execute("SET TRANSACTION READ ONLY")
-        con.execute("SELECT set_config('app.employee_id', %s, true), set_config('app.role', %s, true), "
-                    "set_config('statement_timeout', %s, true)", (str(int(employee_id)), role, timeout))
+        con.execute(
+            "SELECT set_config('app.employee_id', %s, true), set_config('app.role', %s, true), set_config('statement_timeout', %s, true)",
+            (str(int(employee_id)), role, timeout),
+        )
         con.execute(f"SET LOCAL ROLE {CHATBOT[name]}")
         yield con

@@ -4,6 +4,7 @@ handle_feedback(payload, user)          called by POST /feedback
 get_learned_knowledge(question, user)   called before each SQL generation
 judge(text, user)                       the decision alone, without writing anything
 """
+
 from learning.service import handle_feedback, judge
 from learning.store import get_learned_knowledge
 

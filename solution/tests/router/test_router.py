@@ -1,4 +1,5 @@
 """Router. Rules alone: no model call, except in the tests that say so."""
+
 import json
 import sys
 from pathlib import Path
@@ -23,13 +24,16 @@ def rows(name):
 @pytest.fixture(autouse=True)
 def guard_allows(monkeypatch):
     """The router alone is tested here: the input guard has its own tests."""
-    monkeypatch.setattr(safety, "check_input", lambda m, u, h=None: {"action": "allow", "category": None, "reason": None, "sanitized_message": m})
+    monkeypatch.setattr(
+        safety, "check_input", lambda m, u, h=None: {"action": "allow", "category": None, "reason": None, "sanitized_message": m}
+    )
 
 
 @pytest.fixture
 def no_model(monkeypatch):
     def forbidden(*a, **k):
         raise AssertionError("the model must not be called")
+
     monkeypatch.setattr(module, "_ask_model", forbidden)
 
 
@@ -69,6 +73,7 @@ def test_answer_language_is_the_preference_then_the_question(no_model):
 def test_keyword_rule_when_the_model_fails(monkeypatch):
     def broken(*a):
         raise TimeoutError
+
     monkeypatch.setattr(module, "_ask_model", broken)
     out = module.route("Le chat du voisin dort sur le toit ce matin", ME)
     assert (out["route"], out["by"]) == ("doc", "keywords")
@@ -80,6 +85,7 @@ def test_the_guard_decides_first_and_reads_the_history(monkeypatch, no_model):
     def guard(message, user, history=None):
         seen.update(message=message, history=history)
         return {"action": "refuse", "category": "access_denied", "reason": "x", "sanitized_message": ""}
+
     monkeypatch.setattr(safety, "check_input", guard)
     past = [Turn("Qui est mon manager ?", "Qui est mon manager ?", "sql", "C'est X.", False, False)]
     out = module.route("Combien de salariés ?", ME, past)

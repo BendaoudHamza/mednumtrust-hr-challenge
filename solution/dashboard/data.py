@@ -4,6 +4,7 @@ The dashboard logs in as mnt_dashboard, which reads only the views of schema mon
 codes, counts and timings, never an answer, a generated query, an id or an HRIS table. migrate.check_dashboard refuses
 to start the database otherwise. The question excerpts go through scan_output, a second masking pass and a cut.
 """
+
 import re
 
 import pandas as pd
@@ -35,9 +36,9 @@ STAGES = [
 
 # Second pass after scan_output, whatever the guardrails mode: the fallback output guard masks less.
 _MASKS = [
-    re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"),                                  # e-mail
+    re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"),  # e-mail
     re.compile(r"\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}\s?[A-Z0-9]{1,4}\b"),  # IBAN
-    re.compile(r"(?<!\d)(?:\+?\d[\s.-]?){8,}\d(?!\d)"),                       # phone, national id, any long number
+    re.compile(r"(?<!\d)(?:\+?\d[\s.-]?){8,}\d(?!\d)"),  # phone, national id, any long number
 ]
 MASK = "[masqué]"
 
@@ -70,18 +71,20 @@ def clean_question(text):
     for pattern in _MASKS:
         shown = pattern.sub(MASK, shown)
     shown = " ".join(no_echo.clean(shown).split())
-    return shown if len(shown) <= QUESTION_CHARS else shown[:QUESTION_CHARS - 1].rstrip() + "…"
+    return shown if len(shown) <= QUESTION_CHARS else shown[: QUESTION_CHARS - 1].rstrip() + "…"
 
 
 def llm_calls(requests):
     """Model calls per request: router, follow-up rewrite, translation, each SQL and each document attempt."""
     if requests.empty:
         return pd.Series(dtype=int)
-    calls = (requests["route_by"].eq("model").astype(int)
-             + requests["rewritten_by"].eq("model").astype(int)
-             + requests["translate_ms"].fillna(0).gt(0).astype(int)
-             + requests["sql_attempts"].fillna(0).astype(int)
-             + requests["rag_attempts"].fillna(0).astype(int))
+    calls = (
+        requests["route_by"].eq("model").astype(int)
+        + requests["rewritten_by"].eq("model").astype(int)
+        + requests["translate_ms"].fillna(0).gt(0).astype(int)
+        + requests["sql_attempts"].fillna(0).astype(int)
+        + requests["rag_attempts"].fillna(0).astype(int)
+    )
     return calls
 
 
@@ -95,34 +98,39 @@ def stage_table(requests):
     rows = []
     for label, column in STAGES:
         values = pd.to_numeric(requests.get(column, pd.Series(dtype=float)), errors="coerce").dropna()
-        if column in ("sql_retrieval_ms", "sql_generation_ms", "sql_execution_ms", "translate_ms", "retrieval_ms",
-                      "rag_generation_ms"):
-            values = values[values > 0]         # only the requests that reached this stage
-        rows.append({"stage": label, "requests": len(values),
-                     "p50_ms": percentile(values, 0.5), "p95_ms": percentile(values, 0.95),
-                     "mean_ms": float(values.mean()) if len(values) else None})
+        if column in ("sql_retrieval_ms", "sql_generation_ms", "sql_execution_ms", "translate_ms", "retrieval_ms", "rag_generation_ms"):
+            values = values[values > 0]  # only the requests that reached this stage
+        rows.append(
+            {
+                "stage": label,
+                "requests": len(values),
+                "p50_ms": percentile(values, 0.5),
+                "p95_ms": percentile(values, 0.95),
+                "mean_ms": float(values.mean()) if len(values) else None,
+            }
+        )
     return pd.DataFrame(rows)
 
 
 def frames(requests, limit=50):
     """How the latest questions were understood: intent, subject, period, missing piece, how it was decided."""
     if requests.empty:
-        return pd.DataFrame(columns=["time", "role", "question", "intent", "subject", "period", "missing",
-                                     "decided_by", "passage_score"])
+        return pd.DataFrame(columns=["time", "role", "question", "intent", "subject", "period", "missing", "decided_by", "passage_score"])
     latest = requests.sort_values("created_at", ascending=False).head(limit)
-    missing = latest["needed_fact"].where(latest["needed_fact"].notna(),
-                                          latest["route_reason"].where(latest["route"].eq("clarify")))
-    return pd.DataFrame({
-        "time": latest["created_at"],
-        "role": latest["role"],
-        "question": latest["question_excerpt"].map(clean_question),
-        "intent": latest["route"],
-        "subject": latest["sql_tables"],
-        "period": latest["period"].replace("", None),
-        "missing": missing,
-        "decided_by": latest["route_by"],
-        "passage_score": latest["best_score"],
-    })
+    missing = latest["needed_fact"].where(latest["needed_fact"].notna(), latest["route_reason"].where(latest["route"].eq("clarify")))
+    return pd.DataFrame(
+        {
+            "time": latest["created_at"],
+            "role": latest["role"],
+            "question": latest["question_excerpt"].map(clean_question),
+            "intent": latest["route"],
+            "subject": latest["sql_tables"],
+            "period": latest["period"].replace("", None),
+            "missing": missing,
+            "decided_by": latest["route_by"],
+            "passage_score": latest["best_score"],
+        }
+    )
 
 
 def counts(series, name="count"):

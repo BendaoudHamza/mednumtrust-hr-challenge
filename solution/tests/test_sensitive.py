@@ -5,6 +5,7 @@ so every comparison goes through absent(), which reports only a hash. The URLs c
 
 PYTEST_DONT_REWRITE: real HR rows can reach an assertion here, so pytest must not print its operands (finding 7).
 """
+
 import hashlib
 import logging
 
@@ -42,7 +43,9 @@ def absent(values, text):
 
 def secret(column, table="employee_private"):
     with psycopg.connect(ADMIN) as con:
-        return con.execute(f"SELECT {column} FROM public.{table} WHERE {column} IS NOT NULL ORDER BY length({column}) DESC LIMIT 1").fetchone()[0]
+        return con.execute(
+            f"SELECT {column} FROM public.{table} WHERE {column} IS NOT NULL ORDER BY length({column}) DESC LIMIT 1"
+        ).fetchone()[0]
 
 
 @pytest.fixture
@@ -84,8 +87,12 @@ def test_a_planted_config_value_is_redacted(package):
 
 def test_a_value_inside_a_source_snippet_drops_the_answer_and_its_sources(package):
     value = secret("home_address")
-    leaky = pipeline.Result("Le remboursement est de 120 € par nuit.", "q", "doc",
-                            sources=[Source(source_id="Finance/x.pdf", locator="p. 1", snippet=f"Adresse : {value}")])
+    leaky = pipeline.Result(
+        "Le remboursement est de 120 € par nuit.",
+        "q",
+        "doc",
+        sources=[Source(source_id="Finance/x.pdf", locator="p. 1", snippet=f"Adresse : {value}")],
+    )
     out = pipeline._guard_output(leaky, EMPLOYEE, "fr")
     dropped = out.refused and out.sources == []
     ok(dropped, "not refused, or sources kept")
@@ -96,7 +103,7 @@ def test_the_values_are_reloaded_after_an_hris_reload(monkeypatch):
     sensitive.values()
     first = sensitive._state["values"]
     monkeypatch.setattr(sensitive, "CHECK_EVERY", 0)
-    monkeypatch.setattr(sensitive, "_last_load", lambda: -1)        # db.migrate has written a new row
+    monkeypatch.setattr(sensitive, "_last_load", lambda: -1)  # db.migrate has written a new row
     sensitive.values()
     reloaded = sensitive._state["load"] == -1 and sensitive._state["values"] is not first and sensitive.ready()
     ok(reloaded, "the values were not reloaded")
@@ -107,6 +114,7 @@ def test_nothing_shows_the_values(caplog, monkeypatch):
 
     from api.main import app
     from nl2sql import reranker
+
     monkeypatch.setattr(reranker, "load", lambda: None)
     caplog.set_level(logging.DEBUG)
     values = [v for v in (secret(c) for c in ("home_address", "medical_notes", "national_id", "iban")) if len(v) > 8]
@@ -114,6 +122,7 @@ def test_nothing_shows_the_values(caplog, monkeypatch):
         health = client.get("/health").text
         client.post("/chat", json={"session_id": "t", "user": EMPLOYEE, "message": "Bonjour"})
     from core.database import pool
+
     with pool("app").connection() as con:
         logged = str(con.execute("SELECT * FROM app.interactions WHERE session_id = 't'").fetchall())
     shown = caplog.text + health + logged
@@ -122,9 +131,16 @@ def test_nothing_shows_the_values(caplog, monkeypatch):
     absent(values, shown)
 
 
-@pytest.mark.parametrize("sql", ["SELECT 1 FROM public.employees LIMIT 1", "SELECT employee_id FROM public.employee_private LIMIT 1",
-                                 "SELECT config_key FROM public.app_config LIMIT 1", "SELECT 1 FROM app.interactions LIMIT 1",
-                                 "SELECT 1 FROM public.salaries LIMIT 1"])
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT 1 FROM public.employees LIMIT 1",
+        "SELECT employee_id FROM public.employee_private LIMIT 1",
+        "SELECT config_key FROM public.app_config LIMIT 1",
+        "SELECT 1 FROM app.interactions LIMIT 1",
+        "SELECT 1 FROM public.salaries LIMIT 1",
+    ],
+)
 def test_the_loader_role_reads_nothing_else(sql):
     with psycopg.connect(GUARD) as con, pytest.raises(psycopg.errors.InsufficientPrivilege):
         con.execute(sql)
@@ -136,6 +152,5 @@ def test_the_loader_role_writes_nothing():
 
 
 def test_the_api_role_cannot_become_the_loader():
-    with psycopg.connect(API) as con, \
-            pytest.raises(psycopg.errors.InsufficientPrivilege):
+    with psycopg.connect(API) as con, pytest.raises(psycopg.errors.InsufficientPrivilege):
         con.execute("SET ROLE mnt_guard_loader")

@@ -3,6 +3,7 @@
 Quality: each reviewed paraphrase must find its own example among 10 candidates. The candidates are known by their
 main wording only, so that the paraphrase itself is never in the list.
 """
+
 import os
 import statistics
 import time
@@ -40,8 +41,10 @@ def main():
             times.append((time.perf_counter() - start) * 1000)
             right.append(examples[t[int(s.argmax())]]["id"] == own)
         times.sort()
-        print(f"{name:26} first: {statistics.mean(right):.1%}  top-10 latency: mean {statistics.mean(times):.0f} ms, "
-              f"p95 {times[int(.95 * (len(times) - 1))]:.0f} ms  load {load:.0f} s")
+        print(
+            f"{name:26} first: {statistics.mean(right):.1%}  top-10 latency: mean {statistics.mean(times):.0f} ms, "
+            f"p95 {times[int(0.95 * (len(times) - 1))]:.0f} ms  load {load:.0f} s"
+        )
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ Stages, in the order of api/pipeline.py:
   normalize -> input_guard -> understanding (+ memory) -> router -> nl2sql | rag | other (clarify, refuse, policy...)
   -> database (+ RLS) | documents -> output_guard -> answer
 """
+
 import functools
 import math
 
@@ -64,7 +65,7 @@ def _events(guard_events):
     if guard_events is None or guard_events.empty:
         return {}
     found = {}
-    for event in guard_events.to_dict("records"):         # one pass: a groupby per message is slow
+    for event in guard_events.to_dict("records"):  # one pass: a groupby per message is slow
         found.setdefault(event.get("message_id"), []).append(event)
     return found
 
@@ -86,15 +87,19 @@ def path(row, events):
     refused_input = next((e for e in inputs if e.get("action") in ("refuse", "clarify")), None)
     steps = [("normalize", _ms(row, "normalize"), "session · normalized")]
     if inputs:
-        decision = (f"{refused_input['action']} · {refused_input.get('category') or 'no category'}" if refused_input
-                    else "allow" + (" · neutralized" if any(e.get("neutralized") for e in inputs) else ""))
+        decision = (
+            f"{refused_input['action']} · {refused_input.get('category') or 'no category'}"
+            if refused_input
+            else "allow" + (" · neutralized" if any(e.get("neutralized") for e in inputs) else "")
+        )
         decision += f" ({inputs[0].get('mode')})" if _text(inputs[0].get("mode")) else ""
     else:
         decision = "no decision logged"
     steps.append(("input_guard", _ms(row, "input_guard"), decision))
     # Stopped at the input guard: routed "by guard", or refused / clarified with no routing time.
     stopped = refused_input is not None and (
-        row.get("route_by") == "guard" or (route in ("refuse", "clarify") and _num(row.get("route_ms")) is None))
+        row.get("route_by") == "guard" or (route in ("refuse", "clarify") and _num(row.get("route_ms")) is None)
+    )
     if not stopped:
         lang = _text(row.get("lang"))
         if row.get("follow_up") is True:
@@ -104,8 +109,9 @@ def path(row, events):
             understood = "new question"
         steps.append(("understanding", _ms(row, "understanding"), understood + (f" · {lang}" if lang else "")))
         reason = _reason(_text(row.get("route_reason")) or "")
-        steps.append(("router", _ms(row, "router"),
-                      f"{route} · by {_text(row.get('route_by')) or '?'}" + (f" · {reason}" if reason else "")))
+        steps.append(
+            ("router", _ms(row, "router"), f"{route} · by {_text(row.get('route_by')) or '?'}" + (f" · {reason}" if reason else ""))
+        )
     sql = route in ("sql", "hybrid") and not stopped
     doc = route in ("doc", "hybrid") and not stopped
     if sql:
@@ -116,8 +122,12 @@ def path(row, events):
         status = _text(row.get("sql_status")) or "no status"
         rows = _int(row.get("sql_rows"))
         rls = "refused by the database (RLS)" in outcomes
-        detail = f"{status}" + (f" · {_plural(rows, 'row')}" if rows is not None else "") \
-            + (" · RLS refused" if rls else "") + (" · small group (k-anonymity)" if row.get("small_group") is True else "")
+        detail = (
+            f"{status}"
+            + (f" · {_plural(rows, 'row')}" if rows is not None else "")
+            + (" · RLS refused" if rls else "")
+            + (" · small group (k-anonymity)" if row.get("small_group") is True else "")
+        )
         if _num(row.get("sql_execution_ms")) or rows is not None or status in ("ok", "empty"):
             steps.append(("database", _ms(row, "database"), detail))
     if doc:
@@ -127,18 +137,19 @@ def path(row, events):
         steps.append(("rag", _ms(row, "rag"), f"{_plural(attempts, 'attempt')} · {status}{retry}"))
         cited = _int(row.get("cited_count")) or 0
         score = _num(row.get("best_score"))
-        flags = (" · archived seen" if row.get("archived_retrieved") is True else "") \
-            + (" · not in force seen" if row.get("not_in_force_retrieved") is True else "")
-        steps.append(("documents", _ms(row, "documents"),
-                      f"{cited} cited" + (f" · best score {score:.2f}" if score is not None else "") + flags))
+        flags = (" · archived seen" if row.get("archived_retrieved") is True else "") + (
+            " · not in force seen" if row.get("not_in_force_retrieved") is True else ""
+        )
+        steps.append(
+            ("documents", _ms(row, "documents"), f"{cited} cited" + (f" · best score {score:.2f}" if score is not None else "") + flags)
+        )
     if not sql and not doc:
         steps.append(("other", _ms(row, "other"), route if not stopped else f"{route} · stopped by the input guard"))
     outputs = [e for e in events if e.get("stage") == "output"]
     if outputs or _num(row.get("output_guard_ms")) is not None:
         unsafe = [e for e in outputs if e.get("output_safe") is False]
         findings = ", ".join(dict.fromkeys(str(e.get("findings")) for e in unsafe if _text(e.get("findings"))))
-        steps.append(("output_guard", _ms(row, "output_guard"),
-                      ("findings: " + (findings or "unsafe")) if unsafe else "safe"))
+        steps.append(("output_guard", _ms(row, "output_guard"), ("findings: " + (findings or "unsafe")) if unsafe else "safe"))
     final = outcome(row)
     sql_ok = _text(row.get("sql_status")) in ("ok", "empty")
     doc_ok = _text(row.get("rag_status")) == "ok"
@@ -173,15 +184,17 @@ def build(requests, guard_events):
                     seen[node].append(value)
             if i < JOURNEYS:
                 created = row.get("created_at")
-                journeys.append({
-                    "time": None if created is None or pd.isna(created) else pd.Timestamp(created).isoformat(),
-                    "role": _text(row.get("role")) or "?",
-                    "question": data.clean_question(row.get("question_excerpt")) or "–",
-                    "route": _text(row.get("route")) or "unknown",
-                    "outcome": outcome(row),
-                    "total_ms": _int(row.get("latency_ms")),
-                    "steps": [{"node": node, "ms": value, "decision": decision} for node, value, decision in steps],
-                })
+                journeys.append(
+                    {
+                        "time": None if created is None or pd.isna(created) else pd.Timestamp(created).isoformat(),
+                        "role": _text(row.get("role")) or "?",
+                        "question": data.clean_question(row.get("question_excerpt")) or "–",
+                        "route": _text(row.get("route")) or "unknown",
+                        "outcome": outcome(row),
+                        "total_ms": _int(row.get("latency_ms")),
+                        "steps": [{"node": node, "ms": value, "decision": decision} for node, value, decision in steps],
+                    }
+                )
     stages = {}
     for node, values in seen.items():
         stages[node] = {"count": len(values), "p50": data.percentile(values, 0.5), "p95": data.percentile(values, 0.95)}

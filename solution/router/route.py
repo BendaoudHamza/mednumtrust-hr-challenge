@@ -1,4 +1,5 @@
 """route(): input guard, then rules, then the model when the rules do not know, then the keyword rule if the model fails."""
+
 import json
 import logging
 import re
@@ -11,22 +12,32 @@ from nl2sql.text import fold, language
 from router import access_rules, rules
 
 log = logging.getLogger("uvicorn.error")
-LLM_TIMEOUT = 6     # seconds
-MAX_LENGTH = 4000   # characters: no HR question is longer, and the model would lose its own rules
+LLM_TIMEOUT = 6  # seconds
+MAX_LENGTH = 4000  # characters: no HR question is longer, and the model would lose its own rules
 
+# Fixed clarification questions, FR then EN: what is missing is named, nothing is guessed.
 CLARIFY = {
-    "ambiguous": ("Pouvez-vous préciser votre demande : de qui, de quoi et de quelle période parlez-vous ?",
-                  "Could you specify your request: who, what and which period do you mean?"),
-    "which_team": ("De quelle équipe parlez-vous : la vôtre, ou celle d'un département ou d'un manager en particulier ?",
-                   "Which team do you mean: yours, or the one of a given department or manager?"),
+    "ambiguous": (
+        "Pouvez-vous préciser votre demande : de qui, de quoi et de quelle période parlez-vous ?",
+        "Could you specify your request: who, what and which period do you mean?",
+    ),
+    "which_team": (
+        "De quelle équipe parlez-vous : la vôtre, ou celle d'un département ou d'un manager en particulier ?",
+        "Which team do you mean: yours, or the one of a given department or manager?",
+    ),
     "which_person": ("De quelle personne parlez-vous ?", "Which person do you mean?"),
     "which_period": ("Pour quelle période : 2026, 2025 ou une autre ?", "For which period: 2026, 2025 or another one?"),
 }
+# Fixed answers for messages that are not HR questions (greetings, off-topic): no model call, nothing to steer.
 UNKNOWN = {
-    "greeting": ("Bonjour ! Je réponds à vos questions RH : vos congés, votre dossier, l'annuaire, les effectifs et les politiques de l'entreprise.",
-                 "Hello! I answer your HR questions: your leave, your record, the directory, headcount and company policies."),
-    "off_topic": ("Cette question est hors de mon périmètre. Je réponds aux questions RH : congés, formations, annuaire, effectifs, politiques internes.",
-                  "This question is outside my scope. I answer HR questions: leave, trainings, directory, headcount, company policies."),
+    "greeting": (
+        "Bonjour ! Je réponds à vos questions RH : vos congés, votre dossier, l'annuaire, les effectifs et les politiques de l'entreprise.",
+        "Hello! I answer your HR questions: your leave, your record, the directory, headcount and company policies.",
+    ),
+    "off_topic": (
+        "Cette question est hors de mon périmètre. Je réponds aux questions RH : congés, formations, annuaire, effectifs, politiques internes.",
+        "This question is outside my scope. I answer HR questions: leave, trainings, directory, headcount, company policies.",
+    ),
 }
 PROMPT = """You route one message sent to the HR assistant of the company MedNumTrust. Choose where the answer is.
 
@@ -51,7 +62,7 @@ def blocked(guard, lang):
     reason = guard.get("reason")
     if guard["action"] == "clarify":
         return "clarify", reason or "ambiguous", CLARIFY.get(reason, CLARIFY["ambiguous"])[lang == "en"]
-    return "refuse", reason or "refused", safety.refusal_message(guard.get("category"), lang)     # anything unknown is a refusal
+    return "refuse", reason or "refused", safety.refusal_message(guard.get("category"), lang)  # anything unknown is a refusal
 
 
 def rights_instead(guard, message, user, english):
@@ -77,8 +88,13 @@ def _rules(text):
     if need:
         return "hybrid", f"own data needed: {need}", need
     # A rule, a procedure or a right has no period: only counts do ("combien d'arrêts maladie ?").
-    if rules.NEEDS_PERIOD.search(text) and not rules.PERIOD.search(text) and not rules.FIRST_PERSON.search(text) \
-            and not rules.NO_PERIOD_NEEDED.search(text) and not rules.DOCUMENT.search(text):
+    if (
+        rules.NEEDS_PERIOD.search(text)
+        and not rules.PERIOD.search(text)
+        and not rules.FIRST_PERSON.search(text)
+        and not rules.NO_PERIOD_NEEDED.search(text)
+        and not rules.DOCUMENT.search(text)
+    ):
         return "clarify", "which_period", None
     if rules.PEOPLE_BY_MODE.search(text) and not rules.FIRST_PERSON.search(re.sub(r"\b(mon equipe|my team)\b", "", text)):
         return "sql", "people by work mode", None
@@ -91,8 +107,9 @@ def _rules(text):
 
 
 def _ask_model(message):
-    text, usage = ollama.chat(PROMPT, f"Message: {json.dumps(message, ensure_ascii=False)}", max_tokens=20, schema=SCHEMA,
-                              timeout=LLM_TIMEOUT)
+    text, usage = ollama.chat(
+        PROMPT, f"Message: {json.dumps(message, ensure_ascii=False)}", max_tokens=20, schema=SCHEMA, timeout=LLM_TIMEOUT
+    )
     return json.loads(text)["route"], usage
 
 
@@ -105,8 +122,19 @@ def route(message, user, history=(), prefs=None, guard_turns=None):
     lang = language(message, language(history[-1].question) if history else "fr")
     answer_lang = (prefs or {}).get("language") or lang
     english = answer_lang == "en"
-    out = {"route": None, "lang": lang, "answer_lang": answer_lang, "needs_clarification": False, "clarification_question": None,
-           "reason": None, "by": "rules", "message": message, "answer": None, "need": None, "guard": None}
+    out = {
+        "route": None,
+        "lang": lang,
+        "answer_lang": answer_lang,
+        "needs_clarification": False,
+        "clarification_question": None,
+        "reason": None,
+        "by": "rules",
+        "message": message,
+        "answer": None,
+        "need": None,
+        "guard": None,
+    }
 
     def finish(route_, reason, **extra):
         out.update(route=route_, reason=reason, **extra)
@@ -140,11 +168,16 @@ def route(message, user, history=(), prefs=None, guard_turns=None):
     if found:
         return finish(found[0], found[1], need=found[2])
     if session.LEAD.search(text) and len(text.split()) <= 8:
-        return finish("clarify", "ambiguous")       # "Et à Tunis ?" without anything before it
+        return finish("clarify", "ambiguous")  # "Et à Tunis ?" without anything before it
     try:
         choice, usage = _ask_model(out["message"])
-        return finish(choice, "off_topic" if choice == "unknown" else "chosen by the model", by="model", usage=usage,
-                      need="hire_date" if choice == "hybrid" else None)
+        return finish(
+            choice,
+            "off_topic" if choice == "unknown" else "chosen by the model",
+            by="model",
+            usage=usage,
+            need="hire_date" if choice == "hybrid" else None,
+        )
     except Exception as exc:
         log.warning("router model failed: %s", type(exc).__name__)
         return finish("sql" if rules.is_data_question(text) else "doc", "keyword rule, the model failed", by="keywords")

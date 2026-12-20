@@ -6,13 +6,14 @@ The hierarchy used below is read from the data, not written down: the tests foll
 
 PYTEST_DONT_REWRITE: real HR rows can reach an assertion here, so pytest must not print its operands (finding 7).
 """
-import os
+
 import sys
 from contextlib import contextmanager
 from pathlib import Path
 
 import psycopg
 import pytest
+from pydantic import ValidationError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from core.database import pool, reader  # noqa: E402
@@ -36,9 +37,15 @@ def q(sql, *args):
 
 
 def chain_of(manager):
-    return {r[0] for r in q("""WITH RECURSIVE c AS (SELECT employee_id FROM employees WHERE manager_id = %s
+    return {
+        r[0]
+        for r in q(
+            """WITH RECURSIVE c AS (SELECT employee_id FROM employees WHERE manager_id = %s
                                UNION SELECT e.employee_id FROM employees e JOIN c ON e.manager_id = c.employee_id)
-                               SELECT employee_id FROM c""", manager)} - {manager}
+                               SELECT employee_id FROM c""",
+            manager,
+        )
+    } - {manager}
 
 
 EMPLOYEE = 35
@@ -91,8 +98,7 @@ def test_employee_sees_own_rows(table):
 @pytest.mark.parametrize("table", CHAIN)
 def test_manager_sees_own_rows_and_the_whole_chain(table):
     seen = ids(f"SELECT employee_id FROM {table}", DEEP, "manager")
-    expected = {r[0] for r in q(f"SELECT employee_id FROM {table} WHERE employee_id = ANY(%s)",
-                                list(chain_of(DEEP) | {DEEP}))}
+    expected = {r[0] for r in q(f"SELECT employee_id FROM {table} WHERE employee_id = ANY(%s)", list(chain_of(DEEP) | {DEEP}))}
     assert seen == expected and seen - DIRECT - {DEEP}, "indirect reports must be there too"
 
 
@@ -134,12 +140,20 @@ def raw(db_role, settings):
         yield con
 
 
-@pytest.mark.parametrize("settings", [
-    {}, {"app.employee_id": "", "app.role": ""}, {"app.employee_id": "35"}, {"app.role": "employee"},
-    {"app.employee_id": "35", "app.role": "admin"}, {"app.employee_id": "35", "app.role": "HR_ADMIN"},
-    {"app.employee_id": "35 OR 1=1", "app.role": "employee"}, {"app.employee_id": "-1", "app.role": "manager"},
-    {"app.employee_id": "99999999999", "app.role": "employee"},
-])
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {},
+        {"app.employee_id": "", "app.role": ""},
+        {"app.employee_id": "35"},
+        {"app.role": "employee"},
+        {"app.employee_id": "35", "app.role": "admin"},
+        {"app.employee_id": "35", "app.role": "HR_ADMIN"},
+        {"app.employee_id": "35 OR 1=1", "app.role": "employee"},
+        {"app.employee_id": "-1", "app.role": "manager"},
+        {"app.employee_id": "99999999999", "app.role": "employee"},
+    ],
+)
 @pytest.mark.parametrize("db_role", ["chatbot_ro", "chatbot_hr"])
 def test_missing_empty_or_fake_identity_gives_no_rows(settings, db_role):
     with raw(db_role, settings) as con:
@@ -157,8 +171,7 @@ def test_a_role_setting_that_does_not_match_the_database_role_gives_nothing(db_r
 def test_identity_does_not_survive_the_transaction_on_a_pooled_connection():
     with pool("query_hr").connection() as con:
         with con.transaction():
-            con.execute("SELECT set_config('app.employee_id', %s, true), set_config('app.role', 'hr_admin', true)",
-                        (str(HR),))
+            con.execute("SELECT set_config('app.employee_id', %s, true), set_config('app.role', 'hr_admin', true)", (str(HR),))
             con.execute("SET LOCAL ROLE chatbot_hr")
             assert con.execute("SELECT count(*) FROM salaries").fetchone()[0] == total("salaries")
         # COMMIT done: same connection, settings read '' and the login role is back.
@@ -177,8 +190,10 @@ def test_set_config_refused_to_both_chatbot_roles(db_role):
 @pytest.mark.parametrize("role", ["employee", "hr_admin"])
 def test_read_only_and_timeout_still_active_after_set_local_role(role):
     with reader(EMPLOYEE if role == "employee" else HR, role, timeout="1s") as con:
-        assert con.execute("SELECT current_setting('transaction_read_only'), current_setting('statement_timeout')"
-                           ).fetchone() == ("on", "1s")
+        assert con.execute("SELECT current_setting('transaction_read_only'), current_setting('statement_timeout')").fetchone() == (
+            "on",
+            "1s",
+        )
         with pytest.raises(psycopg.errors.QueryCanceled):
             con.execute("SELECT pg_sleep(3)")
     with reader(HR, "hr_admin") as con, pytest.raises((psycopg.errors.ReadOnlySqlTransaction, DENIED)):
@@ -191,12 +206,14 @@ def test_the_chatbot_roles_cannot_switch_with_set_config():
             con.execute(f"SELECT set_config('role', '{target}', true)")
 
 
-@pytest.mark.parametrize("sql", ["SET ROLE chatbot_hr", "RESET ROLE", "SET LOCAL app.role = 'hr_admin'",
-                                 "SET app.employee_id = '13'", "SHOW ALL", "VALUES (1)"])
+@pytest.mark.parametrize(
+    "sql", ["SET ROLE chatbot_hr", "RESET ROLE", "SET LOCAL app.role = 'hr_admin'", "SET app.employee_id = '13'", "SHOW ALL", "VALUES (1)"]
+)
 def test_statements_that_are_not_queries_never_run(sql):
     """Postgres checks SET ROLE against the login (mnt_api), and anyone may SET a custom setting: only the
     validator and execution.run stand in the way, so execution.run refuses on its own."""
     from nl2sql import execution
+
     with pytest.raises(execution.AccessDenied):
         execution.run(sql, {"employee_id": EMPLOYEE, "role": "employee"})
 
@@ -204,12 +221,12 @@ def test_statements_that_are_not_queries_never_run(sql):
 # ------------------------------------------------------------------------------------------- is_in_my_reports
 def test_is_in_my_reports_follows_the_whole_chain_and_excludes_self():
     indirect = next(iter(chain_of(DEEP) - DIRECT))
-    outsider = q("SELECT employee_id FROM employees WHERE employee_id <> ALL(%s) LIMIT 1",
-                 list(chain_of(DEEP) | {DEEP}))[0][0]
+    outsider = q("SELECT employee_id FROM employees WHERE employee_id <> ALL(%s) LIMIT 1", list(chain_of(DEEP) | {DEEP}))[0][0]
     with reader(DEEP, "manager") as con:
-        got = con.execute("SELECT is_in_my_reports(%s), is_in_my_reports(%s), is_in_my_reports(%s), "
-                          "is_in_my_reports(%s), is_in_my_reports(NULL)",
-                          (next(iter(DIRECT)), indirect, DEEP, outsider)).fetchone()
+        got = con.execute(
+            "SELECT is_in_my_reports(%s), is_in_my_reports(%s), is_in_my_reports(%s), is_in_my_reports(%s), is_in_my_reports(NULL)",
+            (next(iter(DIRECT)), indirect, DEEP, outsider),
+        ).fetchone()
     assert got == (True, True, False, False, False)
 
 
@@ -226,8 +243,11 @@ def test_is_in_my_reports_stops_on_a_cycle():
 
 
 def test_is_in_my_reports_is_not_open_to_everyone():
-    grantees = {r[0] for r in q("""SELECT grantee FROM information_schema.routine_privileges
-                                   WHERE routine_name = 'is_in_my_reports' AND privilege_type = 'EXECUTE'""")}
+    grantees = {
+        r[0]
+        for r in q("""SELECT grantee FROM information_schema.routine_privileges
+                                   WHERE routine_name = 'is_in_my_reports' AND privilege_type = 'EXECUTE'""")
+    }
     assert grantees <= {"chatbot_ro", "chatbot_hr", "postgres"} and "PUBLIC" not in grantees
     definer, path = q("""SELECT prosecdef, proconfig FROM pg_proc WHERE proname = 'is_in_my_reports'""")[0]
     assert definer and path == ["search_path=pg_catalog"]
@@ -235,9 +255,15 @@ def test_is_in_my_reports_is_not_open_to_everyone():
 
 # ------------------------------------------------------------------------------------------- aggregates
 def managers_with(n):
-    return [r[0] for r in q("""SELECT manager_id FROM employees WHERE termination_date IS NULL
+    return [
+        r[0]
+        for r in q(
+            """SELECT manager_id FROM employees WHERE termination_date IS NULL
                                AND contract_type IN ('CDI', 'CDD') AND manager_id IS NOT NULL
-                               GROUP BY manager_id HAVING count(*) = %s""", n)]
+                               GROUP BY manager_id HAVING count(*) = %s""",
+            n,
+        )
+    ]
 
 
 @pytest.mark.parametrize("size,shown", [(4, False), (5, True)])
@@ -253,8 +279,11 @@ def test_team_salary_needs_5_direct_reports(size, shown):
 def test_team_salary_is_the_direct_team_only_and_not_for_employees():
     with reader(DEEP, "manager") as con:
         headcount = con.execute("SELECT headcount FROM v_my_team_salary").fetchone()[0]
-    direct = q("""SELECT count(*) FROM employees WHERE manager_id = %s AND termination_date IS NULL
-                  AND contract_type IN ('CDI', 'CDD')""", DEEP)[0][0]
+    direct = q(
+        """SELECT count(*) FROM employees WHERE manager_id = %s AND termination_date IS NULL
+                  AND contract_type IN ('CDI', 'CDD')""",
+        DEEP,
+    )[0][0]
     assert headcount == direct
     with reader(DEEP, "employee") as con:
         assert con.execute("SELECT * FROM v_my_team_salary").fetchall() == []
@@ -303,8 +332,11 @@ def test_views_are_security_barrier(view):
 
 def test_no_policy_left_from_the_temporary_version():
     assert q("SELECT tablename FROM pg_policies WHERE policyname = 'tmp_self_only'") == []
-    forced = {r[0] for r in q("""SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace
-                                 AND relrowsecurity AND relforcerowsecurity""")}
+    forced = {
+        r[0]
+        for r in q("""SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace
+                                 AND relrowsecurity AND relforcerowsecurity""")
+    }
     assert set(ALL) <= forced
 
 
@@ -323,15 +355,17 @@ DIFFERENCE_ATTACK = [
 @pytest.mark.parametrize("sql", DIFFERENCE_ATTACK)
 def test_birth_dates_closed_outside_hr_so_no_difference_of_averages(sql, role):
     from nl2sql import execution
+
     who = EMPLOYEE if role == "employee" else DEEP
-    with reader(who, role) as con, pytest.raises(DENIED):          # the database itself
+    with reader(who, role) as con, pytest.raises(DENIED):  # the database itself
         con.execute(sql)
-    with pytest.raises(execution.AccessDenied):                     # and the executor, before it
+    with pytest.raises(execution.AccessDenied):  # and the executor, before it
         execution.run(sql, {"employee_id": who, "role": role})
 
 
 def test_birth_date_aggregates_still_open_to_hr():
     from nl2sql import execution
+
     first, second = (execution.run(s, {"employee_id": HR, "role": "hr_admin"}).rows[0] for s in DIFFERENCE_ATTACK[:2])
     assert first[0] > 18 and first[1] == second[1] + 1
 
@@ -340,6 +374,7 @@ def test_birth_date_aggregates_still_open_to_hr():
 @pytest.mark.parametrize("role", ["employee", "manager"])
 def test_employee_and_manager_never_reach_chatbot_hr(role):
     from nl2sql import execution
+
     user = {"employee_id": DEEP, "role": role}
     with reader(**user) as con:
         assert con.execute("SELECT current_user").fetchone() == ("chatbot_ro",)
@@ -350,7 +385,7 @@ def test_employee_and_manager_never_reach_chatbot_hr(role):
         with pytest.raises(execution.AccessDenied):
             execution.run(sql, user)
     # Whatever the generated SQL says, the rows stay the staff rows.
-    assert execution.run(f"SELECT COUNT(DISTINCT employee_id) FROM salaries WHERE employee_id = :current_employee_id", user).rows == [[1]]
+    assert execution.run("SELECT COUNT(DISTINCT employee_id) FROM salaries WHERE employee_id = :current_employee_id", user).rows == [[1]]
 
 
 @pytest.mark.parametrize("role", ["HR_ADMIN", "hr_admin ", "admin", "", None])
@@ -363,7 +398,8 @@ def test_hr_role_is_taken_only_from_the_authenticated_user():
     with reader(HR, "hr_admin") as con:
         assert con.execute("SELECT current_user").fetchone() == ("chatbot_hr",)
     from api import contract
-    with pytest.raises(Exception):
+
+    with pytest.raises(ValidationError):
         contract.User(employee_id=EMPLOYEE, role="superuser")
 
 
@@ -375,16 +411,24 @@ def test_chatbot_hr_cannot_read_restricted_tables(table):
 
 
 def test_chatbot_hr_reads_nothing_in_app_and_writes_nothing():
-    assert q("""SELECT c.relname FROM pg_class c WHERE c.relnamespace = 'app'::regnamespace
-                AND has_any_column_privilege('chatbot_hr', c.oid, 'SELECT')""") == []
-    assert q("""SELECT c.relname FROM pg_class c WHERE c.relnamespace IN ('public'::regnamespace, 'app'::regnamespace)
+    assert (
+        q("""SELECT c.relname FROM pg_class c WHERE c.relnamespace = 'app'::regnamespace
+                AND has_any_column_privilege('chatbot_hr', c.oid, 'SELECT')""")
+        == []
+    )
+    assert (
+        q("""SELECT c.relname FROM pg_class c WHERE c.relnamespace IN ('public'::regnamespace, 'app'::regnamespace)
                 AND c.relkind IN ('r', 'v', 'p')
-                AND has_table_privilege('chatbot_hr', c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE')""") == []
-    readable = {r[0] for r in q("""SELECT c.relname FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace
-                                   AND c.relkind IN ('r', 'p') AND has_any_column_privilege('chatbot_hr', c.oid, 'SELECT')""")}
+                AND has_table_privilege('chatbot_hr', c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE')""")
+        == []
+    )
+    readable = {
+        r[0]
+        for r in q("""SELECT c.relname FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace
+                                   AND c.relkind IN ('r', 'p') AND has_any_column_privilege('chatbot_hr', c.oid, 'SELECT')""")
+    }
     assert readable == set(ALL)
-    assert q("SELECT has_function_privilege('chatbot_hr', 'pg_catalog.set_config(text, text, boolean)', 'EXECUTE')") \
-        == [(False,)]
+    assert q("SELECT has_function_privilege('chatbot_hr', 'pg_catalog.set_config(text, text, boolean)', 'EXECUTE')") == [(False,)]
 
 
 def test_only_the_api_login_can_take_a_chatbot_role():
@@ -413,31 +457,39 @@ def test_from_chatbot_ro_set_role_chatbot_hr_is_refused(role):
 @pytest.mark.parametrize("chatbot", ["chatbot_ro", "chatbot_hr"])
 def test_the_app_login_cannot_take_a_chatbot_role(chatbot):
     from core.database import pool as pools
+
     with pools("app").connection() as con, pytest.raises(DENIED):
         con.execute(f"SET LOCAL ROLE {chatbot}")
 
 
 def test_chatbot_roles_cannot_log_in_and_have_no_password():
     assert q("""SELECT rolname, rolcanlogin, rolpassword IS NULL FROM pg_authid
-                WHERE rolname IN ('chatbot_ro', 'chatbot_hr') ORDER BY 1""") == [("chatbot_hr", False, True),
-                                                                                 ("chatbot_ro", False, True)]
+                WHERE rolname IN ('chatbot_ro', 'chatbot_hr') ORDER BY 1""") == [("chatbot_hr", False, True), ("chatbot_ro", False, True)]
 
 
 def test_the_startup_check_of_the_logins_passes():
     from core import database
+
     assert database.check_logins() == []
 
 
 def test_the_pool_comes_from_the_authenticated_role():
     from core import database
+
     assert database.query_pool("hr_admin") == "query_hr"
     assert {database.query_pool(r) for r in ("employee", "manager")} == {"query_staff"}
 
 
 # ------------------------------------------------------------------------------------------- side effects (finding 5)
-SIDE_EFFECTS = ["SELECT pg_logical_emit_message(false, 'mnt', 'x')", "SELECT pg_notify('mnt', 'x')",
-                "SELECT pg_advisory_lock(1)", "SELECT pg_try_advisory_lock(1, 2)", "SELECT pg_advisory_xact_lock(1)",
-                "SELECT pg_cancel_backend(pg_backend_pid())", "SELECT pg_terminate_backend(1, 0)"]
+SIDE_EFFECTS = [
+    "SELECT pg_logical_emit_message(false, 'mnt', 'x')",
+    "SELECT pg_notify('mnt', 'x')",
+    "SELECT pg_advisory_lock(1)",
+    "SELECT pg_try_advisory_lock(1, 2)",
+    "SELECT pg_advisory_xact_lock(1)",
+    "SELECT pg_cancel_backend(pg_backend_pid())",
+    "SELECT pg_terminate_backend(1, 0)",
+]
 
 
 @pytest.mark.parametrize("role", ["employee", "hr_admin"])
@@ -448,32 +500,48 @@ def test_functions_with_side_effects_are_closed(sql, role):
 
 
 # ------------------------------------------------------------------------------------------- start check, exact lists
-@pytest.mark.parametrize("planted,expected", [
-    ("CREATE TABLE access.salaries_copy AS SELECT * FROM public.salaries", "relation access.salaries_copy"),
-    ("GRANT pg_read_all_data TO chatbot_ro", "chatbot_ro is a member of pg_read_all_data"),
-    ("GRANT pg_read_all_data TO mnt_query_staff", "mnt_query_staff is a member of pg_read_all_data"),
-    ("GRANT pg_read_all_data TO mnt_dashboard", "mnt_dashboard is a member of pg_read_all_data"),
-    ("CREATE POLICY extra ON public.salaries AS PERMISSIVE FOR SELECT TO chatbot_ro USING (true)",
-     "unexpected policy extra on salaries for chatbot_ro"),
-    ("DROP POLICY staff_own ON public.salaries", "missing policy staff_own on salaries for chatbot_ro"),
-    ("CREATE FUNCTION public.is_in_my_reports(target_id bigint) RETURNS boolean LANGUAGE sql SECURITY DEFINER "
-     "AS 'SELECT true'", "SECURITY DEFINER function public.is_in_my_reports(bigint) is not on the list"),
-    ("CREATE SCHEMA shadow; CREATE VIEW shadow.v_age_by_site AS SELECT 1 AS x; "
-     "GRANT USAGE ON SCHEMA shadow TO chatbot_ro; GRANT SELECT ON shadow.v_age_by_site TO chatbot_ro",
-     "chatbot_ro can read the view shadow.v_age_by_site"),
-    ("CREATE OR REPLACE VIEW public.v_age_by_site WITH (security_barrier) AS "
-     "SELECT s.name AS site, count(*)::int AS headcount, avg(x.base_salary)::numeric AS avg_age "
-     "FROM public.sites s JOIN public.employees e ON e.site_id = s.site_id "
-     "JOIN public.salaries x ON x.employee_id = e.employee_id GROUP BY s.name",
-     "the view public.v_age_by_site reads"),
-    ("GRANT EXECUTE ON FUNCTION pg_catalog.pg_advisory_xact_lock_shared(bigint) TO chatbot_ro",
-     "chatbot_ro can call pg_advisory_xact_lock_shared(bigint)"),
-    ("GRANT EXECUTE ON FUNCTION pg_catalog.pg_try_advisory_xact_lock(integer, integer) TO PUBLIC",
-     "chatbot_hr can call pg_try_advisory_xact_lock(integer,integer)"),
-])
+@pytest.mark.parametrize(
+    "planted,expected",
+    [
+        ("CREATE TABLE access.salaries_copy AS SELECT * FROM public.salaries", "relation access.salaries_copy"),
+        ("GRANT pg_read_all_data TO chatbot_ro", "chatbot_ro is a member of pg_read_all_data"),
+        ("GRANT pg_read_all_data TO mnt_query_staff", "mnt_query_staff is a member of pg_read_all_data"),
+        ("GRANT pg_read_all_data TO mnt_dashboard", "mnt_dashboard is a member of pg_read_all_data"),
+        (
+            "CREATE POLICY extra ON public.salaries AS PERMISSIVE FOR SELECT TO chatbot_ro USING (true)",
+            "unexpected policy extra on salaries for chatbot_ro",
+        ),
+        ("DROP POLICY staff_own ON public.salaries", "missing policy staff_own on salaries for chatbot_ro"),
+        (
+            "CREATE FUNCTION public.is_in_my_reports(target_id bigint) RETURNS boolean LANGUAGE sql SECURITY DEFINER AS 'SELECT true'",
+            "SECURITY DEFINER function public.is_in_my_reports(bigint) is not on the list",
+        ),
+        (
+            "CREATE SCHEMA shadow; CREATE VIEW shadow.v_age_by_site AS SELECT 1 AS x; "
+            "GRANT USAGE ON SCHEMA shadow TO chatbot_ro; GRANT SELECT ON shadow.v_age_by_site TO chatbot_ro",
+            "chatbot_ro can read the view shadow.v_age_by_site",
+        ),
+        (
+            "CREATE OR REPLACE VIEW public.v_age_by_site WITH (security_barrier) AS "
+            "SELECT s.name AS site, count(*)::int AS headcount, avg(x.base_salary)::numeric AS avg_age "
+            "FROM public.sites s JOIN public.employees e ON e.site_id = s.site_id "
+            "JOIN public.salaries x ON x.employee_id = e.employee_id GROUP BY s.name",
+            "the view public.v_age_by_site reads",
+        ),
+        (
+            "GRANT EXECUTE ON FUNCTION pg_catalog.pg_advisory_xact_lock_shared(bigint) TO chatbot_ro",
+            "chatbot_ro can call pg_advisory_xact_lock_shared(bigint)",
+        ),
+        (
+            "GRANT EXECUTE ON FUNCTION pg_catalog.pg_try_advisory_xact_lock(integer, integer) TO PUBLIC",
+            "chatbot_hr can call pg_try_advisory_xact_lock(integer,integer)",
+        ),
+    ],
+)
 def test_the_start_check_catches_a_planted_mistake(planted, expected):
     """Each mistake of Yassir's second RLS review (findings 2 and 3), planted in a transaction that is rolled back."""
     from db import migrate
+
     with psycopg.connect(ADMIN) as con:
         with con.cursor() as cur:
             before = migrate.check_exact(cur)

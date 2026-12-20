@@ -1,7 +1,7 @@
 """Fills the knowledge base at startup. Idempotent: does nothing when the sources and the model are unchanged."""
+
 import hashlib
 import json
-from pathlib import Path
 
 import psycopg
 from psycopg.types.json import Jsonb
@@ -11,13 +11,30 @@ from core.config import EMBEDDING_MODEL
 from nl2sql import source
 from nl2sql.text import main_clause, normalize
 
-VERSION = 2     # bump when the way of building the KB changes
+VERSION = 2  # bump when the way of building the KB changes
 # Columns whose few distinct values the model must know, read from the database itself.
-CATEGORIES = ["sites.name", "sites.city", "departments.code", "departments.name", "job_positions.job_family",
-              "employees.contract_type", "employees.work_mode", "employees.status", "employees.gender",
-              "employees.termination_reason", "salaries.change_reason", "leave_types.leave_type_code", "leave_types.label",
-              "leave_requests.status", "trainings.category", "training_enrollments.status", "job_postings.status",
-              "applications.source", "applications.stage", "salary_grid.status_label"]
+CATEGORIES = [
+    "sites.name",
+    "sites.city",
+    "departments.code",
+    "departments.name",
+    "job_positions.job_family",
+    "employees.contract_type",
+    "employees.work_mode",
+    "employees.status",
+    "employees.gender",
+    "employees.termination_reason",
+    "salaries.change_reason",
+    "leave_types.leave_type_code",
+    "leave_types.label",
+    "leave_requests.status",
+    "trainings.category",
+    "training_enrollments.status",
+    "job_postings.status",
+    "applications.source",
+    "applications.stage",
+    "salary_grid.status_label",
+]
 # Codes shown with their label: "les congés payés" must lead to 'CP'.
 LABELS = {"departments.code": "name", "leave_types.leave_type_code": "label"}
 
@@ -82,14 +99,30 @@ def main():
         con.execute("DELETE FROM app.kb_meta")
         with con.cursor() as cur:
             cur.executemany("INSERT INTO app.kb_tables VALUES (%s, %s)", [(n, Jsonb(d)) for n, d in docs.items()])
-            cur.executemany("INSERT INTO app.kb_examples VALUES (%s, %s, %s, %s, %s)", [
-                (e["id"], e["question"], e["sql"], e["roles"],
-                 Jsonb({k: v for k, v in e.items() if k not in ("id", "question", "sql", "roles")})) for e in examples])
-            cur.executemany("INSERT INTO app.kb_embeddings VALUES (%s, %s, %s, %s, %s::vector)",
-                            [(*t, vector(v)) for t, v in zip(texts, vectors, strict=True)])
-            cur.executemany("INSERT INTO app.kb_meta VALUES (%s, %s)", [
-                (k, Jsonb(v)) for k, v in {"fingerprint": fingerprint, "rules": rules, "domain": domain,
-                                           "thresholds": thresholds}.items()])
+            cur.executemany(
+                "INSERT INTO app.kb_examples VALUES (%s, %s, %s, %s, %s)",
+                [
+                    (
+                        e["id"],
+                        e["question"],
+                        e["sql"],
+                        e["roles"],
+                        Jsonb({k: v for k, v in e.items() if k not in ("id", "question", "sql", "roles")}),
+                    )
+                    for e in examples
+                ],
+            )
+            cur.executemany(
+                "INSERT INTO app.kb_embeddings VALUES (%s, %s, %s, %s, %s::vector)",
+                [(*t, vector(v)) for t, v in zip(texts, vectors, strict=True)],
+            )
+            cur.executemany(
+                "INSERT INTO app.kb_meta VALUES (%s, %s)",
+                [
+                    (k, Jsonb(v))
+                    for k, v in {"fingerprint": fingerprint, "rules": rules, "domain": domain, "thresholds": thresholds}.items()
+                ],
+            )
     print(f"knowledge base built: {len(docs)} tables, {len(examples)} examples, {len(texts)} embeddings")
 
 

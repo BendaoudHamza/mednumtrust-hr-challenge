@@ -2,6 +2,7 @@
 
 PYTEST_DONT_REWRITE: real HR rows can reach an assertion here, so pytest must not print its operands (finding 7).
 """
+
 import sys
 from pathlib import Path
 

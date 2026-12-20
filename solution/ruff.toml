@@ -1,0 +1,15 @@
+# Lint and format settings for our own Python code. Yassir's packages (guardrails, ingestion) and their tests keep
+# their own style; the React console is checked by tsc and Prettier.
+line-length = 140
+target-version = "py312"
+extend-exclude = ["guardrails", "ingestion", "tests/guardrails", "tests/ingestion", "console/web"]
+
+[lint]
+select = ["E", "F", "W", "B"]
+# E501: the formatter owns line length. E731: short lambdas name small key functions on purpose.
+# B905: zip(strict=True) would turn a silent length mismatch into an exception, a behaviour change left for after
+# the freeze.
+ignore = ["E501", "E731", "B905"]
+
+[format]
+quote-style = "preserve"

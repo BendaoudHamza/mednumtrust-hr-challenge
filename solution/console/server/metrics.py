@@ -10,6 +10,7 @@ A page is {"empty": bool, "tags": [...], "tiles": [...], "charts": [...], "table
   chart {"id", "title", "kind": "bars" | "time_bars" | "time_line" | "grouped_bars", "unit"?, "data": [{group, key, value}], "alt", "caption"?}
   table {"id", "title", "columns": [{"key", "header"}], "rows": [{key: value}], "caption"?}
 """
+
 import math
 
 import pandas as pd
@@ -114,8 +115,14 @@ def _page(**parts):
 
 
 def _empty(what):
-    return {"empty": True, "message": f"No {what} in this period. Choose a longer period.", "tags": [], "tiles": [],
-            "charts": [], "tables": []}
+    return {
+        "empty": True,
+        "message": f"No {what} in this period. Choose a longer period.",
+        "tags": [],
+        "tiles": [],
+        "charts": [],
+        "tables": [],
+    }
 
 
 # ------------------------------------------------------------------------------------------------------ pages
@@ -139,10 +146,19 @@ def overview(load):
     p95_change = change(lambda r: data.percentile(r["latency_ms"], 0.95) or 0)
     tiles = [
         tile("Requests", f"{total:,}", None if first is None else f"{len(second) - len(first):+,} {trend}"),
-        tile("Error rate", share(requests["failed"].sum(), total), None if errors is None else f"{errors:+.1f} pt {trend}",
-             "up_bad", "Requests that ended in an internal failure (exception or a model not ready)."),
-        tile("Latency p50", ms(data.percentile(latency, 0.5)),
-             None if p50_change is None else f"{p50_change / 1000:+.1f} s {trend}", "up_bad"),
+        tile(
+            "Error rate",
+            share(requests["failed"].sum(), total),
+            None if errors is None else f"{errors:+.1f} pt {trend}",
+            "up_bad",
+            "Requests that ended in an internal failure (exception or a model not ready).",
+        ),
+        tile(
+            "Latency p50",
+            ms(data.percentile(latency, 0.5)),
+            None if p50_change is None else f"{p50_change / 1000:+.1f} s {trend}",
+            "up_bad",
+        ),
         tile("Latency p95", ms(p95), None if p95_change is None else f"{p95_change / 1000:+.1f} s {trend}", "up_bad"),
         tile("Refused", share(requests["refused"].sum(), total)),
         tile("Clarification asked", share(requests["needs_clarification"].sum(), total)),
@@ -150,25 +166,40 @@ def overview(load):
     ]
     span = requests["created_at"].max() - requests["created_at"].min()
     bucket = "1min" if span <= pd.Timedelta(hours=2) else "1h" if span <= pd.Timedelta(days=3) else "1D"
-    series = (requests.set_index("created_at").resample(bucket)
-              .agg(requests=("route", "size"), p95_s=("latency_ms", lambda v: v.quantile(0.95) / 1000 if len(v) else None))
-              .reset_index())
+    series = (
+        requests.set_index("created_at")
+        .resample(bucket)
+        .agg(requests=("route", "size"), p95_s=("latency_ms", lambda v: v.quantile(0.95) / 1000 if len(v) else None))
+        .reset_index()
+    )
     series = series[series["requests"] > 0]
     per = {"1min": "minute", "1h": "hour", "1D": "day"}[bucket]
     charts = [
-        {"id": "overview_requests", "title": f"Requests per {per}", "kind": "time_bars", "unit": "requests",
-         "data": [{"group": "Requests", "key": _py(t), "value": _py(v)} for t, v in zip(series["created_at"], series["requests"])],
-         "alt": f"Requests per {per}, {total} requests in this period"},
-        {"id": "overview_p95", "title": f"p95 latency per {per}", "kind": "time_line", "unit": "s",
-         "data": [{"group": "p95", "key": _py(t), "value": None if v is None or pd.isna(v) else round(float(v), 2)}
-                  for t, v in zip(series["created_at"], series["p95_s"])],
-         "alt": f"p95 latency per {per}; over the period {ms(p95)}"},
-        bars(data.counts(requests["role"], "requests"), "value", "requests", "overview_roles", "Requests by role",
-             "Requests by role"),
+        {
+            "id": "overview_requests",
+            "title": f"Requests per {per}",
+            "kind": "time_bars",
+            "unit": "requests",
+            "data": [{"group": "Requests", "key": _py(t), "value": _py(v)} for t, v in zip(series["created_at"], series["requests"])],
+            "alt": f"Requests per {per}, {total} requests in this period",
+        },
+        {
+            "id": "overview_p95",
+            "title": f"p95 latency per {per}",
+            "kind": "time_line",
+            "unit": "s",
+            "data": [
+                {"group": "p95", "key": _py(t), "value": None if v is None or pd.isna(v) else round(float(v), 2)}
+                for t, v in zip(series["created_at"], series["p95_s"])
+            ],
+            "alt": f"p95 latency per {per}; over the period {ms(p95)}",
+        },
+        bars(data.counts(requests["role"], "requests"), "value", "requests", "overview_roles", "Requests by role", "Requests by role"),
         bars(data.counts(modes, "requests"), "value", "requests", "overview_modes", "Guardrails mode", "Guardrails mode"),
     ]
-    return _page(tags=status_tags(latest.iloc[-1] if len(latest) else None, requests["failed"].sum() / total, p95),
-                 tiles=tiles, charts=charts)
+    return _page(
+        tags=status_tags(latest.iloc[-1] if len(latest) else None, requests["failed"].sum() / total, p95), tiles=tiles, charts=charts
+    )
 
 
 def pipeline(load):
@@ -179,14 +210,24 @@ def pipeline(load):
     calls = data.llm_calls(requests)
     answered = requests[requests["route"].isin(["sql", "doc", "hybrid"])]
     tiles = [
-        tile("LLM calls per question", f"{calls.mean():.2f}" if len(calls) else "–",
-             help="Router, follow-up rewrite, translation of English questions, each SQL attempt and each document attempt."),
-        tile("LLM calls, answered questions", f"{data.llm_calls(answered).mean():.2f}" if len(answered) else "–",
-             help="Only the questions routed to the database, the documents or both."),
-        tile("Prompt tokens per question", f"{requests['prompt_tokens'].dropna().mean():.0f}"
-             if requests["prompt_tokens"].notna().any() else "–"),
-        tile("SQL attempts per database question", f"{requests.loc[requests['sql_attempts'] > 0, 'sql_attempts'].mean():.2f}"
-             if (requests["sql_attempts"] > 0).any() else "–"),
+        tile(
+            "LLM calls per question",
+            f"{calls.mean():.2f}" if len(calls) else "–",
+            help="Router, follow-up rewrite, translation of English questions, each SQL attempt and each document attempt.",
+        ),
+        tile(
+            "LLM calls, answered questions",
+            f"{data.llm_calls(answered).mean():.2f}" if len(answered) else "–",
+            help="Only the questions routed to the database, the documents or both.",
+        ),
+        tile(
+            "Prompt tokens per question",
+            f"{requests['prompt_tokens'].dropna().mean():.0f}" if requests["prompt_tokens"].notna().any() else "–",
+        ),
+        tile(
+            "SQL attempts per database question",
+            f"{requests.loc[requests['sql_attempts'] > 0, 'sql_attempts'].mean():.2f}" if (requests["sql_attempts"] > 0).any() else "–",
+        ),
     ]
     shown = stages.dropna(subset=["p95_ms"])
     stage_rows = []
@@ -197,19 +238,37 @@ def pipeline(load):
     distribution = calls.value_counts().sort_index().rename_axis("calls").reset_index(name="questions")
     distribution["calls"] = distribution["calls"].astype(str) + " call(s)"
     charts = [
-        {"id": "pipeline_stages", "title": "Latency per stage", "kind": "grouped_bars", "unit": "s", "data": stage_rows,
-         "caption": "Each stage over the requests that reached it. The answer stages (SQL, documents) only run for "
-                    "questions routed there.",
-         "alt": "No stage in this period" if slowest is None else
-                f"Latency per pipeline stage, slowest at p95: {slowest['stage']} ({ms(slowest['p95_ms'])})"},
+        {
+            "id": "pipeline_stages",
+            "title": "Latency per stage",
+            "kind": "grouped_bars",
+            "unit": "s",
+            "data": stage_rows,
+            "caption": "Each stage over the requests that reached it. The answer stages (SQL, documents) only run for "
+            "questions routed there.",
+            "alt": "No stage in this period"
+            if slowest is None
+            else f"Latency per pipeline stage, slowest at p95: {slowest['stage']} ({ms(slowest['p95_ms'])})",
+        },
         bars(distribution, "calls", "questions", "pipeline_calls", "LLM calls per question", "LLM calls per question"),
-        bars(data.counts(requests["sql_status"], "questions"), "value", "questions", "pipeline_sql_status",
-             "Database answers by outcome", "Database answers by outcome"),
+        bars(
+            data.counts(requests["sql_status"], "questions"),
+            "value",
+            "questions",
+            "pipeline_sql_status",
+            "Database answers by outcome",
+            "Database answers by outcome",
+        ),
     ]
     stage_table = stages.assign(p50=stages["p50_ms"].map(ms), p95=stages["p95_ms"].map(ms), mean=stages["mean_ms"].map(ms))
-    tables = [table("pipeline_stage_table", "Latency per stage",
-                    [("stage", "Stage"), ("requests", "Requests"), ("p50", "p50"), ("p95", "p95"), ("mean", "Mean")],
-                    stage_table[["stage", "requests", "p50", "p95", "mean"]])]
+    tables = [
+        table(
+            "pipeline_stage_table",
+            "Latency per stage",
+            [("stage", "Stage"), ("requests", "Requests"), ("p50", "p50"), ("p95", "p95"), ("mean", "Mean")],
+            stage_table[["stage", "requests", "p50", "p95", "mean"]],
+        )
+    ]
     out = _page(tiles=tiles, charts=charts, tables=tables)
     out["diagram"] = journey.build(requests, load("guard_events"))
     return out
@@ -223,26 +282,52 @@ def routes(load):
     clarify = requests[requests["route"].eq("clarify")]
     tiles = [
         tile("Clarifications asked", f"{len(clarify):,}"),
-        tile("Follow-ups", f"{int(requests['follow_up'].fillna(False).astype(bool).sum()):,}",
-             help="Questions read as the continuation of an earlier one."),
+        tile(
+            "Follow-ups",
+            f"{int(requests['follow_up'].fillna(False).astype(bool).sum()):,}",
+            help="Questions read as the continuation of an earlier one.",
+        ),
         tile("Follow-ups rewritten by the model", f"{int(requests['rewritten_by'].eq('model').sum()):,}"),
-        tile("Routed by the model", share(requests["route_by"].eq("model").sum(), total),
-             help="The rest is routed by rules, or stopped earlier by the input guard."),
+        tile(
+            "Routed by the model",
+            share(requests["route_by"].eq("model").sum(), total),
+            help="The rest is routed by rules, or stopped earlier by the input guard.",
+        ),
     ]
     charts = [
         bars(data.counts(requests["route"], "requests"), "value", "requests", "routes_mix", "Route mix", "Route mix"),
-        bars(data.counts(clarify["route_reason"], "questions"), "value", "questions", "routes_clarify",
-             "Why a clarification was asked", "Clarification reasons"),
+        bars(
+            data.counts(clarify["route_reason"], "questions"),
+            "value",
+            "questions",
+            "routes_clarify",
+            "Why a clarification was asked",
+            "Clarification reasons",
+        ),
     ]
     frames = data.frames(requests)
     frames["time"] = frames["time"].map(lambda t: None if pd.isna(t) else pd.Timestamp(t).strftime("%d/%m %H:%M:%S"))
     frames["passage_score"] = frames["passage_score"].map(lambda v: None if v is None or pd.isna(v) else f"{v:.2f}")
-    tables = [table("routes_frames", "Recent question frames",
-                    [("time", "Time"), ("role", "Role"), ("question", "Question"), ("intent", "Intent (route)"),
-                     ("subject", "Subject (tables)"), ("period", "Period"), ("missing", "Missing piece"),
-                     ("decided_by", "Decided by"), ("passage_score", "Best passage score")], frames,
-                    caption=f"Questions are passed through the output guard (scan_output), masked again and cut to "
-                            f"{data.QUESTION_CHARS} characters.")]
+    tables = [
+        table(
+            "routes_frames",
+            "Recent question frames",
+            [
+                ("time", "Time"),
+                ("role", "Role"),
+                ("question", "Question"),
+                ("intent", "Intent (route)"),
+                ("subject", "Subject (tables)"),
+                ("period", "Period"),
+                ("missing", "Missing piece"),
+                ("decided_by", "Decided by"),
+                ("passage_score", "Best passage score"),
+            ],
+            frames,
+            caption=f"Questions are passed through the output guard (scan_output), masked again and cut to "
+            f"{data.QUESTION_CHARS} characters.",
+        )
+    ]
     return _page(tiles=tiles, charts=charts, tables=tables)
 
 
@@ -260,26 +345,49 @@ def security(load):
     unsafe = output[output["output_safe"].eq(False)]
     tiles = [
         tile("Input refusals", f"{len(refused_input):,}"),
-        tile("Neutralized inputs", f"{int(entry['neutralized'].fillna(False).astype(bool).sum()):,}",
-             help="Allowed, after markup or external links were taken out."),
+        tile(
+            "Neutralized inputs",
+            f"{int(entry['neutralized'].fillna(False).astype(bool).sum()):,}",
+            help="Allowed, after markup or external links were taken out.",
+        ),
         tile("SQL refused by the access check", f"{len(access):,}"),
         tile("SQL refused by the database (RLS)", f"{len(rls):,}"),
-        tile("k-anonymity refusals", f"{int(requests['small_group'].fillna(False).astype(bool).sum()):,}",
-             help="Statistics withheld because the group has fewer than 5 people."),
+        tile(
+            "k-anonymity refusals",
+            f"{int(requests['small_group'].fillna(False).astype(bool).sum()):,}",
+            help="Statistics withheld because the group has fewer than 5 people.",
+        ),
         tile("Output guard findings", f"{len(unsafe):,}"),
     ]
     rejected = sql[sql["sql_outcome"].isin(["rejected by the SQL validator", "refused by the access check"])]
     findings = unsafe["findings"].dropna().str.split(", ").explode() if len(unsafe) else pd.Series(dtype=str)
     charts = [
-        bars(data.counts(refused_input["category"], "refusals"), "value", "refusals", "security_input",
-             "Input guard refusals by category", "Input refusals"),
-        bars(data.counts(rejected["sql_reason"].fillna(rejected["sql_category"]), "queries"), "value", "queries",
-             "security_sql_reasons", "Rejected or refused SQL by reason", "SQL reasons"),
+        bars(
+            data.counts(refused_input["category"], "refusals"),
+            "value",
+            "refusals",
+            "security_input",
+            "Input guard refusals by category",
+            "Input refusals",
+        ),
+        bars(
+            data.counts(rejected["sql_reason"].fillna(rejected["sql_category"]), "queries"),
+            "value",
+            "queries",
+            "security_sql_reasons",
+            "Rejected or refused SQL by reason",
+            "SQL reasons",
+        ),
         bars(data.counts(sql["sql_outcome"], "checks"), "value", "checks", "security_sql", "SQL checks by outcome", "SQL checks"),
-        bars(data.counts(findings, "answers"), "value", "answers", "security_output", "Output guard findings by type",
-             "Output findings"),
-        bars(data.counts(entry.loc[entry["action"].eq("clarify"), "category"], "questions"), "value", "questions",
-             "security_clarify", "Input guard: clarification asked, by category", "Input clarifications"),
+        bars(data.counts(findings, "answers"), "value", "answers", "security_output", "Output guard findings by type", "Output findings"),
+        bars(
+            data.counts(entry.loc[entry["action"].eq("clarify"), "category"], "questions"),
+            "value",
+            "questions",
+            "security_clarify",
+            "Input guard: clarification asked, by category",
+            "Input clarifications",
+        ),
     ]
     return _page(tiles=tiles, charts=charts)
 
@@ -294,25 +402,42 @@ def rag(load):
     corrective = docs[docs["corrective_tried"].fillna(False).astype(bool)]
     tiles = [
         tile("Document answers", f"{len(docs):,}"),
-        tile("Abstentions", f"{int(abstained.sum()):,} ({share(abstained.sum(), len(docs))})",
-             help="\"I cannot find this in the documents\": no passage good enough, or no answer passed the checks."),
+        tile(
+            "Abstentions",
+            f"{int(abstained.sum()):,} ({share(abstained.sum(), len(docs))})",
+            help="\"I cannot find this in the documents\": no passage good enough, or no answer passed the checks.",
+        ),
         tile("CRAG-lite retries", f"{len(corrective):,}", help="One more search with glossary expansions before abstaining."),
         tile("Abstentions avoided", f"{int(corrective['rag_status'].eq('ok').sum()):,}", help="Retries that ended with an answer."),
         tile("Band rows chosen by code", f"{int(docs['band_used'].fillna(False).astype(bool).sum()):,}"),
-        tile("Cited archived", f"{int(cited['doc_status'].eq('archived').sum()) if len(cited) else 0:,}",
-             help="Archived documents are never cited: an old version is answered from the document in force."),
+        tile(
+            "Cited archived",
+            f"{int(cited['doc_status'].eq('archived').sum()) if len(cited) else 0:,}",
+            help="Archived documents are never cited: an old version is answered from the document in force.",
+        ),
         tile("Cited, not in force yet", f"{int(cited['not_in_force'].fillna(False).astype(bool).sum()) if len(cited) else 0:,}"),
         tile("Answers with an archived passage retrieved", f"{int(docs['archived_retrieved'].fillna(False).astype(bool).sum()):,}"),
-        tile("Answers with a not-in-force passage retrieved",
-             f"{int(docs['not_in_force_retrieved'].fillna(False).astype(bool).sum()):,}"),
+        tile("Answers with a not-in-force passage retrieved", f"{int(docs['not_in_force_retrieved'].fillna(False).astype(bool).sum()):,}"),
     ]
-    retries = corrective.assign(outcome=corrective["corrective_skipped"].fillna(
-        corrective["corrective_new_passages"].gt(0).map({True: "new passages found", False: "no new passage"})))
-    outcome = data.counts(retries["outcome"] + " → " + retries["rag_status"], "retries") if len(retries) \
+    retries = corrective.assign(
+        outcome=corrective["corrective_skipped"].fillna(
+            corrective["corrective_new_passages"].gt(0).map({True: "new passages found", False: "no new passage"})
+        )
+    )
+    outcome = (
+        data.counts(retries["outcome"] + " → " + retries["rag_status"], "retries")
+        if len(retries)
         else data.counts(pd.Series(dtype=str), "retries")
+    )
     charts = [
-        bars(data.counts(cited["source_id"], "citations").head(10) if len(cited) else data.counts(pd.Series(dtype=str), "citations"),
-             "value", "citations", "rag_sources", "Top cited sources", "Top cited source"),
+        bars(
+            data.counts(cited["source_id"], "citations").head(10) if len(cited) else data.counts(pd.Series(dtype=str), "citations"),
+            "value",
+            "citations",
+            "rag_sources",
+            "Top cited sources",
+            "Top cited source",
+        ),
         bars(data.counts(docs["rag_status"], "answers"), "value", "answers", "rag_status", "Document answers by outcome", "Outcomes"),
         bars(outcome, "value", "retries", "rag_crag", "CRAG-lite retries: what happened", "CRAG-lite retries"),
     ]
@@ -329,33 +454,49 @@ def learning(load):
         tile("Corrections accepted", f"{int(decided.eq('accepted').sum()):,}"),
         tile("Corrections rejected", f"{int(decided.eq('rejected').sum()):,}"),
         tile("Learned terms", f"{len(terms):,}"),
-        tile("Stored preferences", f"{int(preferences['people'].sum()) if len(preferences) else 0:,}",
-             help="Settings stored, all periods (one person may have several)."),
+        tile(
+            "Stored preferences",
+            f"{int(preferences['people'].sum()) if len(preferences) else 0:,}",
+            help="Settings stored, all periods (one person may have several).",
+        ),
     ]
     reasons = feedback.loc[decided.isin(["rejected", "ignored"]), "reason"] if len(feedback) else pd.Series(dtype=str)
     charts = [
         bars(data.counts(decided, "feedback"), "value", "feedback", "learn_decisions", "Feedback by decision", "Decisions"),
-        bars(data.counts(reasons, "corrections"), "value", "corrections", "learn_reasons",
-             "Why corrections were rejected or ignored", "Rejection reasons"),
+        bars(
+            data.counts(reasons, "corrections"),
+            "value",
+            "corrections",
+            "learn_reasons",
+            "Why corrections were rejected or ignored",
+            "Rejection reasons",
+        ),
     ]
     shown_terms = terms.sort_values("created_at", ascending=False) if len(terms) else terms
     if len(shown_terms):
-        shown_terms = shown_terms.assign(created_at=shown_terms["created_at"].map(
-            lambda t: None if pd.isna(t) else pd.Timestamp(t).strftime("%d/%m %H:%M")))
+        shown_terms = shown_terms.assign(
+            created_at=shown_terms["created_at"].map(lambda t: None if pd.isna(t) else pd.Timestamp(t).strftime("%d/%m %H:%M"))
+        )
     term_columns = [c for c in ("created_at", "kind", "term", "scope", "status", "author_role") if c in terms.columns]
-    headers = {"created_at": "Learned", "kind": "Kind", "term": "Term", "scope": "Scope", "status": "Status",
-               "author_role": "Author role"}
+    headers = {"created_at": "Learned", "kind": "Kind", "term": "Term", "scope": "Scope", "status": "Status", "author_role": "Author role"}
     tables = [
-        table("learn_terms", "Learned terms", [(c, headers[c]) for c in term_columns],
-              shown_terms[term_columns] if len(shown_terms) else shown_terms),
-        table("learn_prefs", "Preferences", [("setting", "Setting"), ("value", "Value"), ("people", "People")],
-              preferences[[c for c in ("setting", "value", "people") if c in preferences.columns]] if len(preferences) else preferences),
+        table(
+            "learn_terms",
+            "Learned terms",
+            [(c, headers[c]) for c in term_columns],
+            shown_terms[term_columns] if len(shown_terms) else shown_terms,
+        ),
+        table(
+            "learn_prefs",
+            "Preferences",
+            [("setting", "Setting"), ("value", "Value"), ("people", "People")],
+            preferences[[c for c in ("setting", "value", "people") if c in preferences.columns]] if len(preferences) else preferences,
+        ),
     ]
     return _page(tiles=tiles, charts=charts, tables=tables)
 
 
-BUILDERS = {"overview": overview, "pipeline": pipeline, "routes": routes, "security": security, "rag": rag,
-            "learning": learning}
+BUILDERS = {"overview": overview, "pipeline": pipeline, "routes": routes, "security": security, "rag": rag, "learning": learning}
 
 
 def page(name, period, load=None):

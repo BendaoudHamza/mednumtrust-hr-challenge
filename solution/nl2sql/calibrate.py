@@ -3,6 +3,7 @@
 Intra-group: two wordings of the same example. Inter-group: wordings of two different examples.
 The pairs "05/05-self", "08/08-self" and "18/18-self" ask the same thing about someone else: they are ignored.
 """
+
 import itertools
 import json
 
@@ -32,11 +33,14 @@ def main():
             elif a.split("-")[0] != b.split("-")[0]:
                 inter.append(sim[i, j])
         stats[name] = {"intra": percentiles(intra), "inter": percentiles(inter)}
-    out = {"normalized_p95_inter": stats["normalized"]["inter"]["p95"],
-           "clause_p99_inter": stats["normalized_and_clause"]["inter"]["p99"],
-           "expanded_p01_intra": stats["normalized"]["intra"]["p01"], "distributions": stats}
+    out = {
+        "normalized_p95_inter": stats["normalized"]["inter"]["p95"],
+        "clause_p99_inter": stats["normalized_and_clause"]["inter"]["p99"],
+        "expanded_p01_intra": stats["normalized"]["intra"]["p01"],
+        "distributions": stats,
+    }
     path = source.OURS / "thresholds.json"
-    if path.exists():       # keep what nl2sql.rerank_bench measured
+    if path.exists():  # keep what nl2sql.rerank_bench measured
         out = {**json.loads(path.read_text(encoding="utf-8")), **out}
     path.write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8", newline="\n")
     print(json.dumps(out, indent=1))

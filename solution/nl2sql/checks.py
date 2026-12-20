@@ -1,4 +1,5 @@
 """Corrections and rules of our own, applied before the guardrail validator."""
+
 import re
 
 import sqlglot
@@ -8,8 +9,12 @@ from core.config import REFERENCE_DATE
 from nl2sql.text import fold
 
 TODAY = f"DATE '{REFERENCE_DATE.isoformat()}'"
-CLOCK = tuple(getattr(exp, n) for n in ("CurrentDate", "CurrentTimestamp", "CurrentTime", "CurrentDatetime",
-                                        "Localtimestamp", "Localtime") if hasattr(exp, n))
+CLOCK = tuple(
+    getattr(exp, n)
+    for n in ("CurrentDate", "CurrentTimestamp", "CurrentTime", "CurrentDatetime", "Localtimestamp", "Localtime")
+    if hasattr(exp, n)
+)
+# Clock functions sqlglot does not give a class of their own. Every clock is replaced by the reference date 2026-12-01.
 CLOCK_NAMES = {"now", "clock_timestamp", "statement_timestamp", "transaction_timestamp", "timeofday"}
 
 
@@ -24,7 +29,7 @@ def freeze_clock(sql):
     try:
         tree = sqlglot.parse_one(sql, read="postgres")
     except sqlglot.errors.SqlglotError:
-        return sql      # the validator reports the syntax error
+        return sql  # the validator reports the syntax error
     changed = False
     for node in list(tree.find_all(*CLOCK, exp.Anonymous, exp.Literal)):
         if isinstance(node, exp.Anonymous):
@@ -35,8 +40,9 @@ def freeze_clock(sql):
                 continue
             if name not in CLOCK_NAMES:
                 continue
-        elif isinstance(node, exp.Literal) and not (node.is_string and node.this.lower() in ("now", "today")
-                                                    and isinstance(node.parent, exp.Cast)):
+        elif isinstance(node, exp.Literal) and not (
+            node.is_string and node.this.lower() in ("now", "today") and isinstance(node.parent, exp.Cast)
+        ):
             continue
         target = node.parent if isinstance(node, exp.Literal) else node
         if target is tree:
@@ -66,9 +72,9 @@ def repair_aliases(sql, columns):
         alias, name = column.table.lower(), column.name.lower()
         if alias in here:
             if here[alias] not in columns or name in columns[here[alias]]:
-                continue        # a CTE, or a correct column
+                continue  # a CTE, or a correct column
             owners = [a for a, t in here.items() if name in columns.get(t, ())]
-        else:                   # "salary_grid.grade" although the table was renamed "g"
+        else:  # "salary_grid.grade" although the table was renamed "g"
             owners = [a for a, t in here.items() if t == alias and name in columns.get(t, ())]
         if len(owners) == 1 and len(here) == len([s for s in sources if s is not None]):
             column.set("table", exp.to_identifier(owners[0]))
@@ -110,7 +116,8 @@ def invented_filter(sql, *known):
         if not isinstance(column, exp.Column):
             continue
         if column.name.lower() == "work_mode" and not re.search(
-                r" (teletravail\w*|remote\w*|hybrid\w*|presentiel|onsite|on site|sur site|distance|domicile|home|office|bureau|mode) ", text):
+            r" (teletravail\w*|remote\w*|hybrid\w*|presentiel|onsite|on site|sur site|distance|domicile|home|office|bureau|mode) ", text
+        ):
             return "the question does not mention the work mode: remove this filter"
         if column.name.lower() == "mandatory" and not re.search(r" (obligat|mandat|facultat|option|compuls|requi)", text):
             return "the question does not mention mandatory trainings: remove this filter and any join it needed"
@@ -137,7 +144,7 @@ ASKS_LEFT = re.compile(r"\b(soldes?|balances?|restants?|restantes?|reste\w*|rema
 
 
 def metric(sql):
-    """"taken", "remaining" or None, from the first selected expression of a leave query."""
+    """ "taken", "remaining" or None, from the first selected expression of a leave query."""
     m = re.search(r"\bselect\b(.*?)\bfrom\b", sql or "", re.I | re.S)
     head = m[1].lower() if m else ""
     if "taken_days" not in head:
@@ -189,9 +196,11 @@ def undocumented_join(sql, docs):
                 continue
             if _edge(f"{a}.{left.name} = {b}.{right.name}") not in documented:
                 keys = sorted(j for j in {j for doc in (docs[a], docs[b]) for j in doc.get("joins", [])})
-                return (f"undocumented join {a}.{left.name} = {b}.{right.name}: these two tables are not linked by a key. "
-                        f"Use only these joins: {'; '.join(keys)}. Join another table only if the question asks for "
-                        "its data, never to add a filter it did not ask for.")
+                return (
+                    f"undocumented join {a}.{left.name} = {b}.{right.name}: these two tables are not linked by a key. "
+                    f"Use only these joins: {'; '.join(keys)}. Join another table only if the question asks for "
+                    "its data, never to add a filter it did not ask for."
+                )
     return None
 
 
@@ -209,7 +218,7 @@ def unknown_columns(sql, columns):
     aliases = {}
     for table in tree.find_all(exp.Table):
         if table.name not in columns or table.name in ctes:
-            return ""                         # a CTE, a subquery or a view: its columns are not known here
+            return ""  # a CTE, a subquery or a view: its columns are not known here
         aliases[table.alias_or_name] = table.name
     if not aliases or tree.find(exp.Subquery):
         return ""
@@ -265,13 +274,16 @@ def drop_unused_join(sql, docs):
         if not undocumented:
             continue
         own = {c["name"] for c in docs[table.name].get("columns", [])}
-        elsewhere = [c for c in tree.find_all(exp.Column) if c.find_ancestor(exp.Join) is not join
-                     and (c.table == alias or (not c.table and c.name in own))]
+        elsewhere = [
+            c
+            for c in tree.find_all(exp.Column)
+            if c.find_ancestor(exp.Join) is not join and (c.table == alias or (not c.table and c.name in own))
+        ]
         if elsewhere:
             continue
         join.pop()
         changed = True
     if not changed:
         return sql
-    out = re.sub(r"%\((\w+)\)s", r":\1", tree.sql(dialect="postgres"))     # the placeholder as the rest of the code reads it
+    out = re.sub(r"%\((\w+)\)s", r":\1", tree.sql(dialect="postgres"))  # the placeholder as the rest of the code reads it
     return out if not undocumented_join(out, docs) else sql

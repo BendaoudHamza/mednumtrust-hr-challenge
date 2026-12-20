@@ -1,4 +1,5 @@
 """The live tables of the application, and their fingerprint: see conftest.py."""
+
 import os
 from contextlib import contextmanager
 
@@ -23,8 +24,9 @@ def fingerprint():
         out = {}
         for table in LIVE:
             if con.execute("SELECT to_regclass(%s)", (table,)).fetchone()[0]:
-                out[table] = con.execute(f"SELECT count(*), md5(coalesce(string_agg(t::text, '|' ORDER BY t::text), '')) "
-                                         f"FROM {table} t").fetchone()
+                out[table] = con.execute(
+                    f"SELECT count(*), md5(coalesce(string_agg(t::text, '|' ORDER BY t::text), '')) FROM {table} t"
+                ).fetchone()
         return out
 
 
@@ -41,15 +43,17 @@ class RolledBack:
     @contextmanager
     def connection(self, timeout=None):
         if self.con is None:
-            self.con = psycopg.connect(self.url or secrets.url("api"), connect_timeout=3)     # the API role by default: same rights as in production
-        self.con.execute("SAVEPOINT block")         # the first statement also opens the transaction of the test
+            self.con = psycopg.connect(
+                self.url or secrets.url("api"), connect_timeout=3
+            )  # the API role by default: same rights as in production
+        self.con.execute("SAVEPOINT block")  # the first statement also opens the transaction of the test
         try:
             yield self.con
         except BaseException:
             self.con.execute("ROLLBACK TO SAVEPOINT block")
             raise
         if self.con.info.transaction_status == psycopg.pq.TransactionStatus.INERROR:
-            self.con.execute("ROLLBACK TO SAVEPOINT block")     # what a COMMIT does after an error that was caught
+            self.con.execute("ROLLBACK TO SAVEPOINT block")  # what a COMMIT does after an error that was caught
         else:
             self.con.execute("RELEASE SAVEPOINT block")
 

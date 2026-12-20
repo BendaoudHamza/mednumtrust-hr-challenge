@@ -1,4 +1,5 @@
 """Links words of the question to exact database values, so that the model does not have to guess them."""
+
 import re
 import time
 from dataclasses import dataclass, field
@@ -7,15 +8,15 @@ from core.database import reader
 from nl2sql.text import fold
 
 _cache = {"at": 0.0, "data": None}
-TTL = 600       # seconds
+TTL = 600  # seconds
 
 
 @dataclass
 class Links:
     hints: list[str] = field(default_factory=list)
-    people: list[int] = field(default_factory=list)         # employees named in the question
-    names: list[str] = field(default_factory=list)          # values to remove from the main clause
-    ambiguous: str | None = None                            # a name that several employees have: ask which one
+    people: list[int] = field(default_factory=list)  # employees named in the question
+    names: list[str] = field(default_factory=list)  # values to remove from the main clause
+    ambiguous: str | None = None  # a name that several employees have: ask which one
 
 
 def _compact(text):
@@ -31,9 +32,12 @@ def _nickname(code, nicknames, question, folded):
     for nick in (n for n, c in nicknames.items() if c == code):
         word = nick.split()[-1]
         if word == "it" and not re.search(r"\bIT\b", question):
-            continue        # the English pronoun
-        if re.search(rf" (la|le|les|l|au|aux|du|de|des|en|chez|in|equipe|departement|service) {word} "
-                     rf"| {word} (team|department) ", folded):
+            continue  # the English pronoun
+        if re.search(
+            rf" (la|le|les|l|au|aux|du|de|des|en|chez|in|equipe|departement|service) {word} "
+            rf"| {word} (team|department) ",
+            folded,
+        ):
             return word
     return None
 
@@ -41,20 +45,23 @@ def _nickname(code, nicknames, question, folded):
 def _directory():
     """Directory data only: open to every role (business_rules.md:26)."""
     if _cache["data"] is None or time.monotonic() - _cache["at"] > TTL:
-        with reader(0, "employee") as con:      # directory columns only
+        with reader(0, "employee") as con:  # directory columns only
             _cache["data"] = {
                 "people": con.execute("SELECT employee_id, employee_code, first_name, last_name FROM employees").fetchall(),
                 "departments": con.execute("SELECT code, name FROM departments").fetchall(),
                 "sites": con.execute("SELECT name, city FROM sites").fetchall(),
                 "titles": [r[0] for r in con.execute("SELECT DISTINCT title FROM job_positions")],
-                "trainings": [r[0] for r in con.execute("SELECT title FROM trainings")]}
+                "trainings": [r[0] for r in con.execute("SELECT title FROM trainings")],
+            }
             _cache["at"] = time.monotonic()
     return _cache["data"]
 
 
 # A company word used as a noun: "combien de Pionniers", "list the Nomads". Places and people come after "à", "in", "de".
-NOUN = re.compile(r"(?i:combien (?:y a-t-il |avons-nous |avez-vous )?(?:de |d')|(?:nombre|liste|effectif) (?:de |des |d'|de nos )|\b(?:les|des|nos|quels|quelles|"
-                  r"how many|the|our|list) )(?:[«\"“]\s*(?P<quoted>[^»\"”]{3,40}?)\s*[»\"”]|(?P<plain>[A-ZÉÈÀÎÔ][a-zà-ÿ]{3,}s?)\b(?! [A-ZÉÈÀÎÔ]))")
+NOUN = re.compile(
+    r"(?i:combien (?:y a-t-il |avons-nous |avez-vous )?(?:de |d')|(?:nombre|liste|effectif) (?:de |des |d'|de nos )|\b(?:les|des|nos|quels|quelles|"
+    r"how many|the|our|list) )(?:[«\"“]\s*(?P<quoted>[^»\"”]{3,40}?)\s*[»\"”]|(?P<plain>[A-ZÉÈÀÎÔ][a-zà-ÿ]{3,}s?)\b(?! [A-ZÉÈÀÎÔ]))"
+)
 
 
 def unknown_term(question, known, learned):
@@ -63,8 +70,15 @@ def unknown_term(question, known, learned):
     known: folded text of the whole knowledge base. Only words written as names (capital letter or quotes) are considered.
     """
     data = _directory()
-    vocabulary = " ".join([known, fold(" ".join(learned)), *(fold(" ".join(map(str, r[1:]))) for r in data["people"]),
-                           *(fold(" ".join(r)) for r in data["departments"] + data["sites"]), *map(fold, data["titles"] + data["trainings"])])
+    vocabulary = " ".join(
+        [
+            known,
+            fold(" ".join(learned)),
+            *(fold(" ".join(map(str, r[1:]))) for r in data["people"]),
+            *(fold(" ".join(r)) for r in data["departments"] + data["sites"]),
+            *map(fold, data["titles"] + data["trainings"]),
+        ]
+    )
     for match in NOUN.finditer(question):
         term = match["quoted"] or match["plain"]
         if any(w.rstrip("s") not in vocabulary for w in fold(term).split() if len(w) > 3):
@@ -73,8 +87,10 @@ def unknown_term(question, known, learned):
 
 
 # A civility title is never a first name: "M. Fournier" names someone called Fournier.
-TITLE = re.compile(r"\b(?:M|Mme|Mmes|Mlle|Mlles|MM|Dr|Pr|Mr|Mrs|Ms|Mx|Monsieur|Madame|Mademoiselle|Docteur|Doctor|Professeur)\b\.?\s+"
-                   r"(?=[A-ZÀ-Ý])")
+TITLE = re.compile(
+    r"\b(?:M|Mme|Mmes|Mlle|Mlles|MM|Dr|Pr|Mr|Mrs|Ms|Mx|Monsieur|Madame|Mademoiselle|Docteur|Doctor|Professeur)\b\.?\s+"
+    r"(?=[A-ZÀ-Ý])"
+)
 # A word with a capital: possibly a first or last name ("l'e-mail de Fournier", "Camille est-elle en congé ?").
 CAPITALIZED = re.compile(r"\b([A-ZÀ-Ý][a-zà-ÿ'-]{2,})")
 
@@ -83,7 +99,7 @@ def _single_names(question, data, links):
     """A first or last name alone. One employee: linked as with a full name. Several: links.ambiguous (ask which)."""
     after_title = {m.end() for m in TITLE.finditer(question)}
     for match in CAPITALIZED.finditer(question):
-        before = question[:match.start()].rstrip()
+        before = question[: match.start()].rstrip()
         # The first word of a sentence has a capital anyway: a name only when a title comes before it.
         if match.start() not in after_title and (not before or before.endswith((".", "!", "?", ":"))):
             continue
@@ -106,7 +122,7 @@ def link(question, nicknames):
     folded = f" {fold(question)} "
     words = folded.split()
     # "Ben Ali", "Benali" and "ben-ali" are the same to a reader: compare without spaces.
-    runs = {"".join(words[i:i + n]) for i in range(len(words)) for n in range(1, 6)}
+    runs = {"".join(words[i : i + n]) for i in range(len(words)) for n in range(1, 6)}
 
     for employee_id, code, first, last in data["people"]:
         full = {_compact(first + last), _compact(last + first)}
@@ -121,7 +137,7 @@ def link(question, nicknames):
         if nick or f" {fold(name)} " in folded:
             links.names.append(nick or name)
             links.hints.append(f"\"{nick or name}\": departments.code = '{code}'")
-    for name, city in data["sites"]:
+    for _name, city in data["sites"]:
         if f" {fold(city)} " in folded:
             links.names.append(city)
             links.hints.append(f"\"{city}\": sites.city = '{city}'")

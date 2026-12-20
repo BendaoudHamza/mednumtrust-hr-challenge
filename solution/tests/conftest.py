@@ -6,6 +6,7 @@
 2. At the end of the session, the live tables are compared with their state at the start. Any change fails the run.
    (A real user or the harness talking to the API during the tests changes them too: run the tests alone.)
 """
+
 import sys
 from pathlib import Path
 
@@ -15,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from core import database  # noqa: E402
 from live_data import RolledBack, fingerprint  # noqa: E402
+
 
 @pytest.fixture(autouse=True)
 def rolled_back_app_data():

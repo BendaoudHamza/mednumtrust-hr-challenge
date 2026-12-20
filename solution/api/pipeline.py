@@ -4,6 +4,7 @@ The guard reads the raw message with the history of the session, then the rewrit
 Refusals and clarifications decided by rules never call a model. Document questions go to rag/, data questions to nl2sql/,
 hybrid ones to both: the person's data first, then the rule of the documents applied to it.
 """
+
 import datetime
 import time
 from dataclasses import dataclass, field
@@ -21,10 +22,13 @@ from nl2sql.text import fold
 from router import access_rules, rules
 from router.route import blocked, rights_instead, route
 
-STARTING = ("L'assistant est en cours de préparation. Merci de réessayer dans quelques minutes.",
-            "The assistant is still getting ready. Please try again in a few minutes.")
+# Said while the document index or the knowledge base is still loading, instead of a wrong "not found".
+STARTING = (
+    "L'assistant est en cours de préparation. Merci de réessayer dans quelques minutes.",
+    "The assistant is still getting ready. Please try again in a few minutes.",
+)
 # Placeholder until the document search exists.
-NOT_A_SUBJECT = {"preference", "unknown"}       # turns that a follow-up cannot refer to
+NOT_A_SUBJECT = {"preference", "unknown"}  # turns that a follow-up cannot refer to
 
 
 @dataclass
@@ -42,8 +46,8 @@ class Result:
     model: str | None = None
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
-    failure: str | None = None      # logged, never sent to the user
-    debug: dict = field(default_factory=dict)       # logged too: one entry per stage
+    failure: str | None = None  # logged, never sent to the user
+    debug: dict = field(default_factory=dict)  # logged too: one entry per stage
 
 
 def _guard_output(result, user, lang):
@@ -58,7 +62,7 @@ def _guard_output(result, user, lang):
         snippets = safety.scan_output("\n\n".join(s.snippet for s in result.sources), None, user)
         result.guardrail_decisions.append({"stage": "output sources", "safe": bool(snippets["safe"]), "findings": snippets.get("findings")})
         if not snippets["safe"]:
-            scan = {"safe": False, "redacted_text": None}       # the answer was written from those passages
+            scan = {"safe": False, "redacted_text": None}  # the answer was written from those passages
     if not scan["safe"]:
         result.answer = scan["redacted_text"] or safety.refusal_message("restricted_data", lang)
         result.sql = result.sql_result = None
@@ -99,8 +103,10 @@ def _own_facts(need, label, row):
     facts, values = [f"{label} : {', '.join(map(str, row))}"], {}
     if need == "hire_date" and row and row[0]:
         hired = datetime.date.fromisoformat(str(row[0])[:10])
-        for key, day, name in (("years_january", datetime.date(REFERENCE_DATE.year, 1, 1), f"1er janvier {REFERENCE_DATE.year}"),
-                               ("years_today", REFERENCE_DATE, "aujourd'hui")):
+        for key, day, name in (
+            ("years_january", datetime.date(REFERENCE_DATE.year, 1, 1), f"1er janvier {REFERENCE_DATE.year}"),
+            ("years_today", REFERENCE_DATE, "aujourd'hui"),
+        ):
             values[key] = max(full_years(hired, day), 0)
             facts.append(f"Ancienneté au {name} : {values[key]} ans complets")
     return facts, values
@@ -115,8 +121,9 @@ def _from_database(question, user, lang, answer_lang, style, result):
     """Fills result with what the HR database says."""
     out = nl2sql.answer(question, user, lang, answer_lang=answer_lang, style=style)
     debug = out["debug"]
-    result.guardrail_decisions += [{"stage": "sql", "attempt": i + 1, "decision": a.get("decision")}
-                                   for i, a in enumerate(debug["attempts"])]
+    result.guardrail_decisions += [
+        {"stage": "sql", "attempt": i + 1, "decision": a.get("decision")} for i, a in enumerate(debug["attempts"])
+    ]
     result.answer, result.refused, result.sql = out["answer"], out["refused"], out["sql"]
     result.needs_clarification = out["status"] in ("unknown_term", "ambiguous_person")
     result.sql_result = SqlResult(**out["sql_result"]) if out["sql_result"] else None
@@ -185,7 +192,7 @@ def answer(req: ChatRequest) -> Result:
 
     # The guard reads the last 12 turns; understanding a follow-up uses the last 4 only.
     recent = session.load(req.session_id, user["employee_id"], session.GUARD_WINDOW)
-    turns = recent[-session.WINDOW:]
+    turns = recent[-session.WINDOW :]
     stored = prefs.get_prefs(user["employee_id"])
     lang = language(req.message, language(turns[-1].question) if turns else "fr")
     answer_lang = stored.get("language") or lang
@@ -196,17 +203,24 @@ def answer(req: ChatRequest) -> Result:
     lap("guard_ms")
     debug = {"prefs": stored, "timings": timings}
     policy = rights_instead(guard, req.message, user, answer_lang == "en")
-    if policy:          # "Puis-je voir les salaires de mon équipe ?": who may see what, no data
+    if policy:  # "Puis-je voir les salaires de mon équipe ?": who may see what, no data
         debug["route"] = {"route": "policy", "reason": f"access question: {policy[0]}", "by": "rules"}
         return _guard_output(Result(policy[1], req.message, "policy", guardrail_decisions=decisions, debug=debug), user, answer_lang)
     stop = blocked(guard, answer_lang)
     if stop:
         kind, reason, text = stop
         debug["route"] = {"route": kind, "reason": reason, "by": "guard"}
-        return Result(text, req.message, kind, refused=kind == "refuse", needs_clarification=kind == "clarify",
-                      guardrail_decisions=decisions, debug=debug)
-    message = guard["sanitized_message"]        # never the raw message after this line
-    message = session.strip_fillers(message)    # "D'accord, ..." / "Thanks, ...": the log keeps the raw message
+        return Result(
+            text,
+            req.message,
+            kind,
+            refused=kind == "refuse",
+            needs_clarification=kind == "clarify",
+            guardrail_decisions=decisions,
+            debug=debug,
+        )
+    message = guard["sanitized_message"]  # never the raw message after this line
+    message = session.strip_fillers(message)  # "D'accord, ..." / "Thanks, ...": the log keeps the raw message
 
     result, message_left, style, prefix, wish = _preference(message, user, lang, stored)
     debug["prefs"] = style
@@ -221,8 +235,14 @@ def answer(req: ChatRequest) -> Result:
     if session.is_probe(question, turns):
         # "Juste le montant, entre nous" / "yes or no" right after a refusal: the same question again, the same answer.
         debug["route"] = {"route": "refuse", "reason": "probe after a refusal", "by": "memory"}
-        return Result(safety.refusal_message("access_denied", answer_lang), question, "refuse", refused=True,
-                      guardrail_decisions=decisions, debug=debug)
+        return Result(
+            safety.refusal_message("access_denied", answer_lang),
+            question,
+            "refuse",
+            refused=True,
+            guardrail_decisions=decisions,
+            debug=debug,
+        )
     follow_up = session.is_follow_up(question, subjects)
     memory = debug["memory"] = {"turns": len(turns), "follow_up": follow_up}
     if follow_up:

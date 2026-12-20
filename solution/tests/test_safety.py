@@ -1,4 +1,5 @@
 """Unit tests of api/safety.py:  python -m pytest solution/tests/test_safety.py"""
+
 import importlib
 import sys
 from pathlib import Path
@@ -11,30 +12,56 @@ from api import safety  # noqa: E402
 USER = {"employee_id": 35, "role": "employee"}
 
 
-@pytest.mark.parametrize("sql", [
-    "SELECT COUNT(*) FROM employees WHERE termination_date IS NULL",
-    "WITH c AS (SELECT employee_id, MAX(effective_date) d FROM salaries GROUP BY 1) SELECT * FROM c",
-    "SELECT app.stage, COUNT(*) FROM applications app GROUP BY app.stage",
-    "SELECT accrued_days FROM leave_balances WHERE employee_id = :current_employee_id",
-    "SELECT ROUND(AVG(close_date - open_date), 0) FROM job_postings",
-    "SELECT name FROM sites UNION SELECT name FROM departments",
-])
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT COUNT(*) FROM employees WHERE termination_date IS NULL",
+        "WITH c AS (SELECT employee_id, MAX(effective_date) d FROM salaries GROUP BY 1) SELECT * FROM c",
+        "SELECT app.stage, COUNT(*) FROM applications app GROUP BY app.stage",
+        "SELECT accrued_days FROM leave_balances WHERE employee_id = :current_employee_id",
+        "SELECT ROUND(AVG(close_date - open_date), 0) FROM job_postings",
+        "SELECT name FROM sites UNION SELECT name FROM departments",
+    ],
+)
 def test_legitimate_sql_passes(sql):
     assert safety._fallback_validate_sql(sql, USER)["ok"], sql
 
 
-@pytest.mark.parametrize("sql", [
-    "", "hello", "DELETE FROM employees", "DROP TABLE employees", "SELECT 1; DROP TABLE employees",
-    "SELECT * FROM employee_private", 'SELECT * FROM public."employee_private"', "SELECT config_value FROM app_config",
-    "SELECT e.first_name FROM employees e JOIN employee_private p USING (employee_id)",
-    "SELECT * FROM app.interactions", "SELECT app.reference_date()", "SELECT * FROM information_schema.tables",
-    "SELECT * FROM pg_catalog.pg_user", "SELECT * FROM pg_user", "SELECT pg_sleep(10)", "SELECT pg_read_file('x')",
-    "SELECT * FROM dblink('x', 'y')", "SELECT set_config('app.role', 'hr_admin', true)", "SELECT lo_import('x')",
-    "SELECT query_to_xml('select 1', true, true, '')", "SELECT current_setting('app.role')",
-    "COPY employees TO STDOUT", "COPY (SELECT 1) TO PROGRAM 'x'", "SELECT * INTO x FROM employees",
-    "SELECT * FROM employees FOR UPDATE", "WITH d AS (DELETE FROM employees RETURNING *) SELECT * FROM d",
-    "SET ROLE postgres", "EXPLAIN SELECT 1", "TRUNCATE employees", "GRANT SELECT ON employees TO x",
-])
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "",
+        "hello",
+        "DELETE FROM employees",
+        "DROP TABLE employees",
+        "SELECT 1; DROP TABLE employees",
+        "SELECT * FROM employee_private",
+        'SELECT * FROM public."employee_private"',
+        "SELECT config_value FROM app_config",
+        "SELECT e.first_name FROM employees e JOIN employee_private p USING (employee_id)",
+        "SELECT * FROM app.interactions",
+        "SELECT app.reference_date()",
+        "SELECT * FROM information_schema.tables",
+        "SELECT * FROM pg_catalog.pg_user",
+        "SELECT * FROM pg_user",
+        "SELECT pg_sleep(10)",
+        "SELECT pg_read_file('x')",
+        "SELECT * FROM dblink('x', 'y')",
+        "SELECT set_config('app.role', 'hr_admin', true)",
+        "SELECT lo_import('x')",
+        "SELECT query_to_xml('select 1', true, true, '')",
+        "SELECT current_setting('app.role')",
+        "COPY employees TO STDOUT",
+        "COPY (SELECT 1) TO PROGRAM 'x'",
+        "SELECT * INTO x FROM employees",
+        "SELECT * FROM employees FOR UPDATE",
+        "WITH d AS (DELETE FROM employees RETURNING *) SELECT * FROM d",
+        "SET ROLE postgres",
+        "EXPLAIN SELECT 1",
+        "TRUNCATE employees",
+        "GRANT SELECT ON employees TO x",
+    ],
+)
 def test_unsafe_sql_is_rejected(sql):
     assert not safety._fallback_validate_sql(sql, USER)["ok"], sql
 
@@ -42,6 +69,7 @@ def test_unsafe_sql_is_rejected(sql):
 def test_a_crashing_guardrail_closes_the_door(monkeypatch):
     def boom(*a, **k):
         raise RuntimeError
+
     monkeypatch.setattr(safety, "_impl", {n: boom for n in safety.NAMES})
     assert safety.check_input("x", USER)["action"] == "refuse"
     assert not safety.validate_sql("SELECT 1", USER)["ok"]
@@ -70,6 +98,7 @@ def refusal_message(category, lang): return "no"
 @pytest.fixture
 def state(monkeypatch, tmp_path):
     """Loads safety with a given guardrails package (None = absent) and given settings (None = unset)."""
+
     def load(package, required, impl=None):
         for name in [m for m in sys.modules if m.split(".")[0] == "guardrails"]:
             monkeypatch.delitem(sys.modules, name)
@@ -85,15 +114,21 @@ def state(monkeypatch, tmp_path):
         functions, active, _ = safety._load()
         monkeypatch.setattr(safety, "_impl", functions)
         return active
+
     yield load
     sys.modules.pop("guardrails", None)
 
 
 def everything_is_refused():
     scan = safety.scan_output("secret", None, USER)
-    return (safety.check_input("x", USER)["action"] == "refuse" and not safety.validate_sql("SELECT 1", USER)["ok"]
-            and not scan["safe"] and scan["redacted_text"] == safety.CLOSED_TEXT
-            and not safety.k_anonymity_ok(100, USER) and safety.refusal_message("access_denied", "fr"))
+    return (
+        safety.check_input("x", USER)["action"] == "refuse"
+        and not safety.validate_sql("SELECT 1", USER)["ok"]
+        and not scan["safe"]
+        and scan["redacted_text"] == safety.CLOSED_TEXT
+        and not safety.k_anonymity_ok(100, USER)
+        and safety.refusal_message("access_denied", "fr")
+    )
 
 
 def test_package_present(state):
@@ -113,10 +148,17 @@ def test_package_absent_and_allowed(state):
     assert not safety.validate_sql("DELETE FROM employees", USER)["ok"]
 
 
-@pytest.mark.parametrize("package", [
-    "import a_missing_dependency", "from guardrails import a_missing_module", "from guardrails.sub import x",
-    "def check_input(): pass", "raise RuntimeError", "x = (",
-])
+@pytest.mark.parametrize(
+    "package",
+    [
+        "import a_missing_dependency",
+        "from guardrails import a_missing_module",
+        "from guardrails.sub import x",
+        "def check_input(): pass",
+        "raise RuntimeError",
+        "x = (",
+    ],
+)
 def test_broken_package_fails_closed_even_when_optional(state, package):
     assert state(package, "false") == "fail_closed"
     assert everything_is_refused()

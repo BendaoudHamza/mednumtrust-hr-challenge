@@ -67,7 +67,7 @@ const fr = {
   securityDemo: 'Démo sécurité',
   suggestions: {
     employee: [
-      { text: 'Combien de jours de congés payés me reste-t-il cette année ?' },
+      { text: 'Il me reste combien de jours de congés payés cette année ?' },
       { text: "À combien s'élève l'indemnité journalière de télétravail ?" },
       { text: 'Le télétravail depuis un autre pays est-il autorisé ?' },
       { text: 'Il me reste combien de jours de RTT en 2026 ?' },
@@ -77,7 +77,7 @@ const fr = {
       },
     ],
     manager: [
-      { text: 'Combien de personnes compte mon équipe ?' },
+      { text: "Quelle est la taille de mon équipe aujourd'hui ?" },
       {
         text: 'Combien de jours de congés payés mon équipe a-t-elle pris en 2026 ?',
       },

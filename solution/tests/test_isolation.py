@@ -2,6 +2,7 @@
 
 PYTEST_DONT_REWRITE: real HR rows can reach an assertion here, so pytest must not print its operands (finding 7).
 """
+
 import psycopg
 import pytest
 
@@ -28,7 +29,7 @@ def test_an_error_rolls_back_its_block_only():
     with pytest.raises(psycopg.errors.UniqueViolation), pool("app").connection() as con:
         for _ in range(2):
             con.execute("INSERT INTO app.user_preferences (employee_id, preferences) VALUES (%s, '{}')", (NOBODY,))
-    with pool("app").connection() as con:       # the transaction is still usable
+    with pool("app").connection() as con:  # the transaction is still usable
         assert con.execute("SELECT count(*) FROM app.user_preferences WHERE employee_id = %s", (NOBODY,)).fetchone()[0] == 0
 
 

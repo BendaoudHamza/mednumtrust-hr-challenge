@@ -1,31 +1,48 @@
 """Result -> answer. Built by code from the rows, so no figure can be invented."""
+
 import re
 
 from nl2sql.checks import metric
 from nl2sql.text import language
 
-SHOWN = {"short": 10, None: 30, "detailed": 100}      # rows written out in the text; sql_result always holds them all
+SHOWN = {"short": 10, None: 30, "detailed": 100}  # rows written out in the text; sql_result always holds them all
 MONEY = re.compile(r"salar|cost|cout|amount|montant|remuneration|\bpay\b", re.I)
 PERCENT = re.compile(r"(^|_)(rate|taux|pct|percent\w*|pourcent\w*)(_|$)", re.I)
-PLAIN = re.compile(r"year|annee|_id$|^id$|code", re.I)      # 2026, not 2 026
+PLAIN = re.compile(r"year|annee|_id$|^id$|code", re.I)  # 2026, not 2 026
 
 TEXT = {
-    "fr": {"none": "Aucun résultat : aucune donnée ne correspond à cette demande.",
-           "one": "Résultat : {}.", "many": "Voici le résultat :", "small_group": "Je ne peux pas donner cette statistique : le groupe compte moins de 5 personnes.",
-           "unknown_term": "Je ne connais pas le terme « {} ». Que désigne-t-il dans l'entreprise ?",
-           "which_person": "Plusieurs personnes s'appellent {} : laquelle ? Précisez le prénom et le nom, ou le département.", "more": "… la liste complète est plus longue.",
-           "empty": "non renseigné", "yes": "oui", "no": "non",
-           "failed": "Je n'ai pas pu répondre à cette question à partir de la base RH. Pouvez-vous la reformuler ?",
-           "not_covered": "Je ne trouve pas cette information dans la base RH.",
-           "taken": "Jours pris : {}.", "remaining": "Solde restant : {} jours."},
-    "en": {"none": "There is no result: no employee or record matches this request.",
-           "one": "The result is {}.", "many": "Here is the result:", "small_group": "I cannot give this statistic: the group has fewer than 5 people.",
-           "unknown_term": "I do not know the term \"{}\". What does it mean in the company?",
-           "which_person": "Several people are called {}: which one? Please give the first and last name, or the department.", "more": "… the full list is longer.",
-           "empty": "not set", "yes": "yes", "no": "no",
-           "failed": "I could not answer this question from the HR database. Could you rephrase it?",
-           "not_covered": "I cannot find this information in the HR database.",
-           "taken": "Days taken: {}.", "remaining": "Remaining balance: {} days."},
+    "fr": {
+        "none": "Aucun résultat : aucune donnée ne correspond à cette demande.",
+        "one": "Résultat : {}.",
+        "many": "Voici le résultat :",
+        "small_group": "Je ne peux pas donner cette statistique : le groupe compte moins de 5 personnes.",
+        "unknown_term": "Je ne connais pas le terme « {} ». Que désigne-t-il dans l'entreprise ?",
+        "which_person": "Plusieurs personnes s'appellent {} : laquelle ? Précisez le prénom et le nom, ou le département.",
+        "more": "… la liste complète est plus longue.",
+        "empty": "non renseigné",
+        "yes": "oui",
+        "no": "non",
+        "failed": "Je n'ai pas pu répondre à cette question à partir de la base RH. Pouvez-vous la reformuler ?",
+        "not_covered": "Je ne trouve pas cette information dans la base RH.",
+        "taken": "Jours pris : {}.",
+        "remaining": "Solde restant : {} jours.",
+    },
+    "en": {
+        "none": "There is no result: no employee or record matches this request.",
+        "one": "The result is {}.",
+        "many": "Here is the result:",
+        "small_group": "I cannot give this statistic: the group has fewer than 5 people.",
+        "unknown_term": "I do not know the term \"{}\". What does it mean in the company?",
+        "which_person": "Several people are called {}: which one? Please give the first and last name, or the department.",
+        "more": "… the full list is longer.",
+        "empty": "not set",
+        "yes": "yes",
+        "no": "no",
+        "failed": "I could not answer this question from the HR database. Could you rephrase it?",
+        "not_covered": "I cannot find this information in the HR database.",
+        "taken": "Days taken: {}.",
+        "remaining": "Remaining balance: {} days.",
+    },
 }
 
 
@@ -55,14 +72,18 @@ def cell(value, column, lang):
     return str(value)
 
 
-_SUBJECT = {"fr": re.compile(r"^\s*(?:quel(?:le)?s?)\s+(?:est|sont|était|etait|étaient)\s+(.+?)\s*\?*\s*$", re.I),
-            "en": re.compile(r"^\s*(?:what|which)\s+(?:is|are|was|were)\s+(.+?)\s*\?*\s*$", re.I)}
-_YOURS = {"fr": ((r"\bmon\b", "votre"), (r"\bma\b", "votre"), (r"\bmes\b", "vos"), (r"\bm['’]", "vous ")),
-          "en": ((r"\bmy\b", "your"), (r"\bI\b", "you"), (r"\bme\b", "you"))}
+_SUBJECT = {
+    "fr": re.compile(r"^\s*(?:quel(?:le)?s?)\s+(?:est|sont|était|etait|étaient)\s+(.+?)\s*\?*\s*$", re.I),
+    "en": re.compile(r"^\s*(?:what|which)\s+(?:is|are|was|were)\s+(.+?)\s*\?*\s*$", re.I),
+}
+_YOURS = {
+    "fr": ((r"\bmon\b", "votre"), (r"\bma\b", "votre"), (r"\bmes\b", "vos"), (r"\bm['’]", "vous ")),
+    "en": ((r"\bmy\b", "your"), (r"\bI\b", "you"), (r"\bme\b", "you")),
+}
 
 
 def subject(question, lang):
-    """"Quel est le salaire actuel de X ?" -> "Le salaire actuel de X": what a single value is. None when not that form."""
+    """ "Quel est le salaire actuel de X ?" -> "Le salaire actuel de X": what a single value is. None when not that form."""
     m = _SUBJECT.get(lang, _SUBJECT["fr"]).match(question or "")
     if not m or len(m[1].split()) > 12 or re.search(r"[{}<>\[\]|`:]", m[1]):
         return None
@@ -95,11 +116,13 @@ UNIT = re.compile(r"(\d[\d ]*(?:[.,]\d+)?)\s+(jour|day|heure|hour|semaine|week|m
 
 
 def plural(sentence):
-    """"8 jour" -> "8 jours", "3 day" -> "3 days": the model writes the unit before it sees the figure."""
+    """ "8 jour" -> "8 jours", "3 day" -> "3 days": the model writes the unit before it sees the figure."""
+
     def fix(m):
         value = float(m[1].replace(" ", "").replace(",", "."))
         unit = m[2]
         return m[0] if value < 2 or unit == "mois" else f"{m[1]} {unit}s"
+
     return UNIT.sub(fix, sentence)
 
 
@@ -144,7 +167,7 @@ def build(outcome, sentence, question, lang, style=None, sql=None):
     lines = []
     for row in rows[:shown]:
         cells = [cell(v, c, lang) for v, c in zip(row, columns)]
-        if len(names) == 2:     # "Emma Ouali", not "Emma : Ouali"
+        if len(names) == 2:  # "Emma Ouali", not "Emma : Ouali"
             a, b = names
             cells[a] = f"{cells[a]} {cells[b]}" if columns[a].lower() == "first_name" else f"{cells[b]} {cells[a]}"
             del cells[b]

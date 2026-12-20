@@ -2,6 +2,7 @@
 
 PYTEST_DONT_REWRITE: real HR rows can reach an assertion here, so pytest must not print its operands (finding 7).
 """
+
 import sys
 from decimal import Decimal
 from pathlib import Path
@@ -16,8 +17,17 @@ from nl2sql import execution, generation, service  # noqa: E402
 HR = {"employee_id": 13, "role": "hr_admin"}
 
 
-@pytest.mark.parametrize("value, shown", [(Decimal("52345.678912"), 52345.68), (Decimal("0.0123456"), 0.0123), (Decimal("12"), 12),
-                                          (1.6000000000000001, 1.6), (72000.0, 72000.0), (0.333333333, 0.3333)])
+@pytest.mark.parametrize(
+    "value, shown",
+    [
+        (Decimal("52345.678912"), 52345.68),
+        (Decimal("0.0123456"), 0.0123),
+        (Decimal("12"), 12),
+        (1.6000000000000001, 1.6),
+        (72000.0, 72000.0),
+        (0.333333333, 0.3333),
+    ],
+)
 def test_averages_are_rounded(value, shown):
     assert execution._json(value) == shown
 
@@ -30,13 +40,16 @@ def model(monkeypatch):
     def generate(system, prompt, model=None, temperature=0):
         calls.append(prompt)
         return "SELECT COUNT(*) FROM employees WHERE termination_date IS NULL", "", {"prompt_tokens": 0, "completion_tokens": 0}
+
     monkeypatch.setattr(generation, "generate", generate)
     return calls
 
 
 def verdicts(monkeypatch, *answers):
     queue = list(answers)
-    monkeypatch.setattr(safety, "validate_sql", lambda sql, user: queue.pop(0) if queue else {"ok": True, "reason": None, "category": None, "sql": sql})
+    monkeypatch.setattr(
+        safety, "validate_sql", lambda sql, user: queue.pop(0) if queue else {"ok": True, "reason": None, "category": None, "sql": sql}
+    )
 
 
 def test_access_is_refused_without_a_second_try(model, monkeypatch):
@@ -46,7 +59,9 @@ def test_access_is_refused_without_a_second_try(model, monkeypatch):
 
 
 def test_a_missing_category_counts_as_access(model, monkeypatch):
-    monkeypatch.setattr(safety, "_impl", {**safety._impl, "validate_sql": lambda sql, user: {"ok": False, "reason": "new_reason", "sql": None}})
+    monkeypatch.setattr(
+        safety, "_impl", {**safety._impl, "validate_sql": lambda sql, user: {"ok": False, "reason": "new_reason", "sql": None}}
+    )
     out = service.answer("Combien de salariés actifs ?", HR)
     assert out["refused"] and len(model) == 1
 

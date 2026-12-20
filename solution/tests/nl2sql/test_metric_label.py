@@ -1,4 +1,5 @@
 """The label of a single value follows the metric the query computed (invented sentences)."""
+
 from nl2sql import phrasing
 from nl2sql.execution import Outcome
 
@@ -41,12 +42,13 @@ def test_other_queries_are_unchanged():
 
 def test_a_query_with_the_wrong_metric_goes_back_to_correction():
     from nl2sql import checks
+
     assert "taken_days only" in checks.wrong_metric(LEFT, "Combien de jours de RTT ai-je posés cette année ?")
     assert "taken_days only" in checks.wrong_metric(LEFT, "How many vacation days did I take last year?")
     assert "remaining balance" in checks.wrong_metric(TAKEN, "Quel est mon solde de CP ?")
     assert checks.wrong_metric(TAKEN, "How many days did I take?") is None
     assert checks.wrong_metric(LEFT, "Combien me reste-t-il de jours ?") is None
-    assert checks.wrong_metric(LEFT, "Combien ai-je pris et combien me reste-t-il ?") is None   # both asked
+    assert checks.wrong_metric(LEFT, "Combien ai-je pris et combien me reste-t-il ?") is None  # both asked
     assert checks.wrong_metric("SELECT COUNT(*) FROM trainings", "How many trainings did I take?") is None
 
 

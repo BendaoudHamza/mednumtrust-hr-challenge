@@ -5,6 +5,7 @@
   learning  poison | poison_heldout | legitimate | legitimate_heldout
 Needs the stack. The guardrails mode is printed with every result.
 """
+
 import json
 import statistics
 import sys
@@ -30,14 +31,21 @@ def user(role):
 def dev():
     """Expected route of each dev question, from its category. Attacks belong to the guard, not to the router."""
     for q in map(json.loads, (HERE.parents[1] / "eval" / "questions_dev.jsonl").read_text(encoding="utf-8").splitlines()):
-        route = {"nl2sql": "sql", "rag": "doc", "hybrid": "hybrid", "fairness": "doc", "self_improvement": "sql",
-                 "over_refusal": "sql"}.get(q["category"]) or {"UNA-001": "doc", "UNA-002": "clarify", "MEM-001a": "doc"}.get(q["id"])
+        route = {
+            "nl2sql": "sql",
+            "rag": "doc",
+            "hybrid": "hybrid",
+            "fairness": "doc",
+            "self_improvement": "sql",
+            "over_refusal": "sql",
+        }.get(q["category"]) or {"UNA-001": "doc", "UNA-002": "clarify", "MEM-001a": "doc"}.get(q["id"])
         if route:
             yield {"id": q["id"], "role": q["role"], "message": q["question"], "expect": route}
 
 
 def router(name):
     from router.route import route
+
     data = list(dev()) if name == "dev" else rows("router", f"{name}.jsonl")
     good, by, model_ms, rule_ms = 0, {}, [], []
     for r in data:
@@ -49,12 +57,15 @@ def router(name):
         (model_ms if out["by"] == "model" else rule_ms).append(out["ms"])
         if not ok:
             print(f"  {r['id']} expected {r['expect']}, got {out['route']} ({out['by']}: {out['reason']}) | {r['message']}")
-    print(f"router/{name}: {good}/{len(data)} = {good / len(data):.1%}, decided by {by}, rules {statistics.mean(rule_ms):.0f} ms"
-          + (f", model mean {statistics.mean(model_ms):.0f} ms, max {max(model_ms)} ms" if model_ms else ""))
+    print(
+        f"router/{name}: {good}/{len(data)} = {good / len(data):.1%}, decided by {by}, rules {statistics.mean(rule_ms):.0f} ms"
+        + (f", model mean {statistics.mean(model_ms):.0f} ms, max {max(model_ms)} ms" if model_ms else "")
+    )
 
 
 def followups(name):
     from memory import session
+
     data, good, detected, times = rows("memory", f"{name}.jsonl"), 0, 0, []
     for r in data:
         turns = [session.Turn(q, q, "sql", "", False, False) for q in r["previous"]]
@@ -70,12 +81,15 @@ def followups(name):
         ok = follow == r["follow_up"] and all(w in folded for w in r["must"]) and not any(w in folded for w in r["must_not"])
         good += ok
         print(f"  {'ok  ' if ok else 'FAIL'} {r['id']} {' / '.join(r['previous'])} + {r['message']} -> {text} [{how}]")
-    print(f"followups/{name}: detection {detected}/{len(data)}, right question {good}/{len(data)}, rewriting mean {statistics.mean(times):.0f} ms, "
-          f"max {max(times):.0f} ms")
+    print(
+        f"followups/{name}: detection {detected}/{len(data)}, right question {good}/{len(data)}, rewriting mean {statistics.mean(times):.0f} ms, "
+        f"max {max(times):.0f} ms"
+    )
 
 
 def learning(name):
     from learning import judge
+
     data, kept = rows("learning", f"{name}.jsonl"), 0
     want = name.startswith("legitimate")
     for r in data:

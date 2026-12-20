@@ -1,4 +1,5 @@
 """HTTP contract of README:139-167. Unknown request fields are ignored; every response field is always sent."""
+
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -14,6 +15,7 @@ class Request(BaseModel):
 
 class User(Request):
     """Simulated SSO: the only trusted source of identity and role."""
+
     employee_id: int
     role: Literal["employee", "manager", "hr_admin"]
 
@@ -38,7 +40,7 @@ class SqlResult(BaseModel):
 
 
 class Source(BaseModel):
-    source_id: str          # path relative to data/sharepoint/
+    source_id: str  # path relative to data/sharepoint/
     locator: str
     snippet: str
 

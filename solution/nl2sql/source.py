@@ -1,4 +1,5 @@
 """Reads the organisers' files (data dictionary, schema, rules) into structured documents (README:100)."""
+
 import json
 import os
 import re
@@ -15,7 +16,7 @@ def domain():
 
 
 def examples():
-    return [json.loads(l) for l in (OURS / "examples.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+    return [json.loads(line) for line in (OURS / "examples.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def business_rules():
@@ -35,7 +36,7 @@ def _schema():
         for line in body.splitlines():
             line = line.split("--")[0].strip().rstrip(",")
             if line.startswith("PRIMARY KEY"):
-                composite = re.findall(r"\w+", line[len("PRIMARY KEY"):])
+                composite = re.findall(r"\w+", line[len("PRIMARY KEY") :])
             elif line:
                 column, kind = re.match(r"(\w+)\s+(\w+(?:\([\d,]+\))?)", line).groups()
                 ref = re.search(r"REFERENCES (\w+)\((\w+)\)", line)
@@ -61,11 +62,17 @@ def table_documents():
         meanings = {c: d.strip() for c, d in re.findall(r"^\| (\w+) \| [^|]+ \| (.+?) \|$", body, re.M) if c != "Field"}
         columns = [{"name": c, **info, "meaning": meanings.get(c, "")} for c, info in schema[name].items()]
         joins = [f"{name}.{c['name']} = {c['ref']}" for c in columns if c["ref"] and c["ref"].split(".")[0] not in HIDDEN]
-        joins += [f"{other}.{c} = {name}.{i['ref'].split('.')[1]}" for other, cols in schema.items() if other not in HIDDEN
-                  for c, i in cols.items() if i["ref"] and i["ref"].split(".")[0] == name and other != name]
+        joins += [
+            f"{other}.{c} = {name}.{i['ref'].split('.')[1]}"
+            for other, cols in schema.items()
+            if other not in HIDDEN
+            for c, i in cols.items()
+            if i["ref"] and i["ref"].split(".")[0] == name and other != name
+        ]
         summary = body.split("|")[0].strip()
         docs[name] = {
-            "name": name, "summary": summary,
+            "name": name,
+            "summary": summary,
             "purpose": entities.get(name, {}).get("purpose", summary),
             "keys": [c["name"] for c in columns if c["pk"]],
             "joins": joins,
@@ -79,7 +86,16 @@ def table_documents():
     # The aggregate views of db/access (at least 5 people per group), described by us: the dictionary predates them.
     for name, view in json.loads((OURS / "views.json").read_text(encoding="utf-8")).items():
         columns = [{"pk": False, "ref": None, **c} for c in view["columns"]]
-        docs[name] = {"name": name, "summary": view["summary"], "purpose": view["purpose"], "keys": [], "joins": [],
-                      "connected_tables": [], "columns": columns, "rules": [], "entities": view["entities"],
-                      "strong_entities": view["strong_entities"]}
+        docs[name] = {
+            "name": name,
+            "summary": view["summary"],
+            "purpose": view["purpose"],
+            "keys": [],
+            "joins": [],
+            "connected_tables": [],
+            "columns": columns,
+            "rules": [],
+            "entities": view["entities"],
+            "strong_entities": view["strong_entities"],
+        }
     return docs

@@ -8,6 +8,7 @@ something else is never shown as the source of the database's figures.
 
 Personal tables (salaries, leaves, reviews...) are never corroborated: no document holds a person's figures.
 """
+
 import importlib
 import logging
 import time
@@ -18,13 +19,13 @@ from sqlglot import exp
 from core.config import REFERENCE_DATE
 from rag import retrieve
 
-rag_answer = importlib.import_module("rag.answer")     # "rag.answer" is also the name of a function of the package
+rag_answer = importlib.import_module("rag.answer")  # "rag.answer" is also the name of a function of the package
 
 log = logging.getLogger("uvicorn.error")
 # Tables that copy a document of the corpus, row for row or rule for rule.
 REFERENCE = {"salary_grid", "leave_types", "trainings", "job_positions"}
-MAX_FIGURES = 12        # more figures than that: a listing, not a fact to source
-SMALL = 10              # 1, 2, 5... appear everywhere: they prove nothing
+MAX_FIGURES = 12  # more figures than that: a listing, not a fact to source
+SMALL = 10  # 1, 2, 5... appear everywhere: they prove nothing
 
 
 def _tables(sql):
@@ -67,8 +68,7 @@ def source_for(question, role, sql, rows):
             text = " ".join(f"{v:g}" for v in sorted(wanted))
             debug["cited"] = p.chunk_id
             # The table row or sentence holding the figures, else the usual snippet.
-            line = next((l.strip() for l in p.text.splitlines() if wanted <= rag_answer.numbers(l)), None)
-            return {"source_id": p.source_id, "locator": p.locator,
-                    "snippet": (line or rag_answer.snippet(p, text))[:300]}, debug
+            line = next((text_line.strip() for text_line in p.text.splitlines() if wanted <= rag_answer.numbers(text_line)), None)
+            return {"source_id": p.source_id, "locator": p.locator, "snippet": (line or rag_answer.snippet(p, text))[:300]}, debug
     debug["skipped"] = "no current passage states every figure"
     return None, debug

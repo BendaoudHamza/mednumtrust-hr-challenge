@@ -9,6 +9,7 @@ dashboard's login only.
 On the host (tests, benchmarks): the full URLs come from the environment (ADMIN_DATABASE_URL, API_DATABASE_URL...).
 There is no default: a missing value is an error, never a guessed password.
 """
+
 import os
 import secrets
 import sys
@@ -25,12 +26,16 @@ PASSWORDS = {
     "dashboard": ("DASHBOARD_DB_PASSWORD", "mnt_dashboard"),
 }
 # One volume per group. The dashboard has its own: it never mounts the API's logins.
-GROUPS = {"postgres": "admin", "api": "app", "guard_loader": "app", "query_staff": "app", "query_hr": "app",
-          "dashboard": "dashboard"}
+GROUPS = {"postgres": "admin", "api": "app", "guard_loader": "app", "query_staff": "app", "query_hr": "app", "dashboard": "dashboard"}
 # The variable that holds a full URL on the host, for each login.
-URL_VARIABLES = {"postgres": "ADMIN_DATABASE_URL", "api": "API_DATABASE_URL", "guard_loader": "GUARD_LOADER_DATABASE_URL",
-                 "query_staff": "QUERY_STAFF_DATABASE_URL", "query_hr": "QUERY_HR_DATABASE_URL",
-                 "dashboard": "DASHBOARD_DATABASE_URL"}
+URL_VARIABLES = {
+    "postgres": "ADMIN_DATABASE_URL",
+    "api": "API_DATABASE_URL",
+    "guard_loader": "GUARD_LOADER_DATABASE_URL",
+    "query_staff": "QUERY_STAFF_DATABASE_URL",
+    "query_hr": "QUERY_HR_DATABASE_URL",
+    "dashboard": "DASHBOARD_DATABASE_URL",
+}
 
 
 class Missing(RuntimeError):

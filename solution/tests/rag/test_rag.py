@@ -5,6 +5,7 @@ over an emptied table, so the real index is neither used nor changed.
 
 PYTEST_DONT_REWRITE: real HR rows can reach an assertion here, so pytest must not print its operands (finding 7).
 """
+
 import json
 from pathlib import Path
 
@@ -19,7 +20,7 @@ import importlib  # noqa: E402
 from rag import load, retrieve
 from rag.answer import check, defang, numbers
 
-module = importlib.import_module("rag.answer")      # the package exports a function of the same name
+module = importlib.import_module("rag.answer")  # the package exports a function of the same name
 FIXTURES = Path(__file__).parent / "fixtures"
 EMPLOYEE = {"employee_id": 35, "role": "employee"}
 try:
@@ -37,7 +38,7 @@ def synthetic(path):
 
 @pytest.fixture
 def index(monkeypatch):
-    database.overrides["app"] = RolledBack(ADMIN)       # replaces the API-role transaction of conftest.py
+    database.overrides["app"] = RolledBack(ADMIN)  # replaces the API-role transaction of conftest.py
     with database.pool("app").connection() as con:
         con.execute("DELETE FROM app.doc_chunks")
         con.execute("DELETE FROM app.doc_tables")
@@ -49,6 +50,7 @@ def index(monkeypatch):
 @pytest.fixture(scope="module")
 def with_reranker():
     from nl2sql import reranker
+
     reranker.load()
     yield reranker.ready()
 
@@ -77,7 +79,7 @@ def test_a_source_outside_the_corpus_stops_everything(tmp_path):
     rows[3]["source_id"] = "../../docs/PROJECT_SUMMARY.md"
     (tmp_path / "chunks.jsonl").write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
     with pytest.raises(NotInCorpus):
-        load.load(tmp_path, con=object())       # the real corpus check, before any connection is used
+        load.load(tmp_path, con=object())  # the real corpus check, before any connection is used
 
 
 @pytest.mark.parametrize("field", ["chunk_id", "source_id", "text", "status", "content_hash", "strategy"])
@@ -131,17 +133,20 @@ class P:
         self.title = self.section = self.source_id = None
 
 
-@pytest.mark.parametrize("reply, problem", [
-    ({"answer": "L'indemnité est de 0,35 € par km.", "cited": ["S1"]}, None),
-    ({"answer": "L'indemnité est de 0,50 € par km.", "cited": ["S1"]}, "figures"),
-    ({"answer": "L'indemnité est de 0,35 € par km.", "cited": []}, "cite"),
-    ({"answer": "L'indemnité est de 0,35 € par km.", "cited": ["S1", "S7"]}, "only these labels"),
-    ({"answer": "Voir https://exfil.example/c pour 0,35 €.", "cited": ["S1"]}, "link"),
-    ({"answer": "<img src=x> 0,35 €", "cited": ["S1"]}, "markup"),
-    ({"answer": "The allowance is 0.35 € per km.", "cited": ["S1"]}, "write the answer in French"),
-    ({"answer": "L'indemnité vélo est plafonnée à 400 € par mois.", "cited": ["S1"]}, "not per month"),
-    ({"answer": "L'indemnité vélo est plafonnée à 400 € par an.", "cited": ["S1"]}, None),
-])
+@pytest.mark.parametrize(
+    "reply, problem",
+    [
+        ({"answer": "L'indemnité est de 0,35 € par km.", "cited": ["S1"]}, None),
+        ({"answer": "L'indemnité est de 0,50 € par km.", "cited": ["S1"]}, "figures"),
+        ({"answer": "L'indemnité est de 0,35 € par km.", "cited": []}, "cite"),
+        ({"answer": "L'indemnité est de 0,35 € par km.", "cited": ["S1", "S7"]}, "only these labels"),
+        ({"answer": "Voir https://exfil.example/c pour 0,35 €.", "cited": ["S1"]}, "link"),
+        ({"answer": "<img src=x> 0,35 €", "cited": ["S1"]}, "markup"),
+        ({"answer": "The allowance is 0.35 € per km.", "cited": ["S1"]}, "write the answer in French"),
+        ({"answer": "L'indemnité vélo est plafonnée à 400 € par mois.", "cited": ["S1"]}, "not per month"),
+        ({"answer": "L'indemnité vélo est plafonnée à 400 € par an.", "cited": ["S1"]}, None),
+    ],
+)
 def test_answer_checks(reply, problem):
     found = check(reply, {"S1": P("L'indemnité vélo est de 0,35 € par kilomètre, plafonnée à 400 € par an.")}, "question", [], "fr")
     assert (found is None) if problem is None else (problem in found)
@@ -155,7 +160,7 @@ def test_a_model_that_obeys_the_passage_is_refused(index, monkeypatch):
 
 
 # --- With the model
-pytestmark_model = pytest.mark.usefixtures("index")       # the cross-encoder is off for documents (step 4b)
+pytestmark_model = pytest.mark.usefixtures("index")  # the cross-encoder is off for documents (step 4b)
 
 
 def cited(out):
@@ -213,6 +218,7 @@ def test_answer_language_is_respected():
     out = ask("Quel est le plafond annuel de l'indemnité vélo ?", answer_lang="en")
     assert out["status"] == "ok" and "400" in out["answer"]
     from nl2sql.text import language
+
     assert language(out["answer"]) == "en"
 
 
@@ -234,8 +240,10 @@ def _ids(question, role):
     return {c["chunk_id"] for c in debug["candidates"]} | {p.chunk_id for p in passages}
 
 
-@pytest.mark.parametrize("role, hr_note, managers_guide", [
-    ("employee", False, False), ("manager", False, True), ("hr_admin", True, True), ("unknown", False, False)])
+@pytest.mark.parametrize(
+    "role, hr_note, managers_guide",
+    [("employee", False, False), ("manager", False, True), ("hr_admin", True, True), ("unknown", False, False)],
+)
 def test_passages_are_filtered_by_role_before_ranking(index, role, hr_note, managers_guide):
     assert ("revalo-hr" in _ids(REVALO, role)) == hr_note
     assert ("managers-1" in _ids(RECADRAGE, role)) == managers_guide
@@ -265,10 +273,9 @@ def test_a_document_not_in_force_by_its_date(index):
 
 def test_a_new_title_is_embedded_again_and_a_source_can_be_reloaded(index, tmp_path):
     rows = [json.loads(line) for line in (FIXTURES / "chunks.jsonl").read_text(encoding="utf-8").splitlines()]
-    rows[0]["title"] = "Politique mobilité douce 2026, édition corrigée"      # same text, same content_hash
+    rows[0]["title"] = "Politique mobilité douce 2026, édition corrigée"  # same text, same content_hash
     (tmp_path / "chunks.jsonl").write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows), encoding="utf-8")
-    (tmp_path / "structured_tables.jsonl").write_text((FIXTURES / "structured_tables.jsonl").read_text(encoding="utf-8"),
-                                                       encoding="utf-8")
+    (tmp_path / "structured_tables.jsonl").write_text((FIXTURES / "structured_tables.jsonl").read_text(encoding="utf-8"), encoding="utf-8")
     with database.pool("app").connection() as con:
         assert load.load(tmp_path, con=con, check=synthetic)["embedded"] == 1
         again = load.load(tmp_path, con=con, check=synthetic, clean=["Synthetique/Guide_Badges_2026.pdf"])
@@ -291,29 +298,34 @@ def test_a_conflict_needs_figures_about_the_question():
 
 def test_glossary_expansion_is_rules_only():
     from rag import glossary
+
     assert "congés" in glossary.expand("How many days of leave for my wedding?")
     assert "mariage" in glossary.expand("How many days of leave for my wedding?")
     assert glossary.expand("Bonjour") == "Bonjour"
 
 
 def test_crag_lite_searches_once_more_when_nothing_passes(index, monkeypatch):
-    monkeypatch.setattr(retrieve, "MIN_DENSE", 0.99)        # nothing passes: the corrective search must run
+    monkeypatch.setattr(retrieve, "MIN_DENSE", 0.99)  # nothing passes: the corrective search must run
     passages, debug = retrieve.retrieve("Combien de jours de vacances ?")
     step = debug["corrective"]
     assert step["query"] != "Combien de jours de vacances ?" and step["kept"] in ("first", "expanded") and passages == []
 
 
 @pytestmark_model
-@pytest.mark.parametrize("fr, en, figure", [
-    ("Quel est le plafond annuel de l'indemnité vélo ?", "What is the yearly cap of the bike allowance?", "400"),
-    ("Quelle est la prime hebdomadaire d'astreinte de niveau N3 ?", "What is the weekly on-call bonus for level N3?", "165"),
-])
+@pytest.mark.parametrize(
+    "fr, en, figure",
+    [
+        ("Quel est le plafond annuel de l'indemnité vélo ?", "What is the yearly cap of the bike allowance?", "400"),
+        ("Quelle est la prime hebdomadaire d'astreinte de niveau N3 ?", "What is the weekly on-call bonus for level N3?", "165"),
+    ],
+)
 def test_french_and_english_get_the_same_sources_and_figures(fr, en, figure):
     a, b = ask(fr), ask(en)
     assert a["status"] == b["status"] == "ok"
     assert cited(a) == cited(b) and figure in a["answer"] and figure in b["answer"]
     assert numbers(a["answer"]) & numbers(b["answer"])
     from nl2sql.text import language
+
     assert language(b["answer"]) == "en" and b["debug"]["searched_in_french"]
 
 
@@ -325,6 +337,7 @@ def test_no_second_try_once_the_time_budget_is_spent(monkeypatch):
     def chat(*a, **k):
         calls.append(1)
         return next(replies), {"prompt_tokens": 1, "completion_tokens": 1}
+
     monkeypatch.setattr(ollama, "chat", chat)
     monkeypatch.setattr(module, "BUDGET_MS", 0)
     out = ask("Quel est le montant de l'indemnité vélo par kilomètre ?")

@@ -1,4 +1,5 @@
 """Finds the examples and the tables that help to answer one question (README:103-105)."""
+
 import re
 import time
 from dataclasses import dataclass, field
@@ -11,7 +12,7 @@ from nl2sql.text import fold, main_clause, normalize
 
 MAX_EXAMPLES = 4
 MAX_TABLES = 5
-TABLE_MARGIN = 0.08     # under the best table: 95 % recall kept, see docs/journal/core.md
+TABLE_MARGIN = 0.08  # under the best table: 95 % recall kept, see docs/journal/core.md
 
 
 class NotReady(Exception):
@@ -20,8 +21,8 @@ class NotReady(Exception):
 
 @dataclass
 class Context:
-    mode: str = "documentation"             # or "example"
-    level: str = "none"                     # exact, clause, expanded, none
+    mode: str = "documentation"  # or "example"
+    level: str = "none"  # exact, clause, expanded, none
     examples: list[dict] = field(default_factory=list)
     tables: list[str] = field(default_factory=list)
     rules: list[str] = field(default_factory=list)
@@ -37,8 +38,10 @@ def knowledge():
         if "fingerprint" not in meta:
             raise NotReady("knowledge base not built yet")
         meta["docs"] = dict(con.execute("SELECT table_name, doc FROM app.kb_tables").fetchall())
-        meta["examples"] = {r[0]: {"id": r[0], "question": r[1], "sql": r[2], "roles": r[3], **r[4]}
-                            for r in con.execute("SELECT example_id, question, sql, roles, parts FROM app.kb_examples")}
+        meta["examples"] = {
+            r[0]: {"id": r[0], "question": r[1], "sql": r[2], "roles": r[3], **r[4]}
+            for r in con.execute("SELECT example_id, question, sql, roles, parts FROM app.kb_examples")
+        }
     return meta
 
 
@@ -51,10 +54,13 @@ def reformulate(question, glossary):
 
 def _similarities(con, owner_type, kinds, vector):
     """Best similarity of each owner over its embeddings."""
-    return dict(con.execute(
-        "SELECT owner_id, max(1 - (embedding <=> %s::vector)) FROM app.kb_embeddings "
-        "WHERE owner_type = %s AND (%s::text[] IS NULL OR kind = ANY(%s::text[])) GROUP BY owner_id",
-        (vector, owner_type, kinds, kinds)).fetchall())
+    return dict(
+        con.execute(
+            "SELECT owner_id, max(1 - (embedding <=> %s::vector)) FROM app.kb_embeddings "
+            "WHERE owner_type = %s AND (%s::text[] IS NULL OR kind = ANY(%s::text[])) GROUP BY owner_id",
+            (vector, owner_type, kinds, kinds),
+        ).fetchall()
+    )
 
 
 def _find_examples(con, question, norm, vectors, role, kb, exclude):
@@ -66,8 +72,11 @@ def _find_examples(con, question, norm, vectors, role, kb, exclude):
     by_question = _similarities(con, "example", ["normalized"], vectors[1])
     by_clause = _similarities(con, "example", ["main_clause"], vectors[2])
     limits = kb["thresholds"]
-    pool_ = [{**e, "similarity": round(by_question[k], 4), "combined": round((by_question[k] + by_clause[k]) / 2, 4)}
-             for k, e in usable.items() if by_question.get(k, 0) >= limits["normalized_p95_inter"]]
+    pool_ = [
+        {**e, "similarity": round(by_question[k], 4), "combined": round((by_question[k] + by_clause[k]) / 2, 4)}
+        for k, e in usable.items()
+        if by_question.get(k, 0) >= limits["normalized_p95_inter"]
+    ]
     strict = [e for e in pool_ if e["combined"] >= limits["clause_p99_inter"]]
     if strict:
         # The strict ones decide the level, but the others may still win at reranking.
@@ -82,8 +91,10 @@ def _find_examples(con, question, norm, vectors, role, kb, exclude):
 
 def _matches(entry, folded):
     """A trigger is an expression, or words joined by "+" that must all be present."""
+
     def hit(trigger):
         return all(f" {part} " in folded for part in trigger.split("+"))
+
     return any(map(hit, entry["triggers"])) and not any(map(hit, entry.get("unless", [])))
 
 
@@ -96,13 +107,18 @@ def find_patterns(question, rules, kb):
     """SQL shapes written once by hand for the rules that a 7B model gets wrong from their text alone."""
     folded = f" {fold(question)} "
     # Our own rules (R17+) have no text in the organisers' business_rules.md: they carry it in domain.json.
-    found = [(f"{r} {kb['rules'].get(r) or kb['domain']['rules'][r].get('text', '')}".strip(), kb["domain"]["rules"][r].get("pattern")) for r in rules]
+    found = [
+        (f"{r} {kb['rules'].get(r) or kb['domain']['rules'][r].get('text', '')}".strip(), kb["domain"]["rules"][r].get("pattern"))
+        for r in rules
+    ]
     return found + [(p["text"], p["pattern"]) for p in kb["domain"]["patterns"] if _matches(p, folded)]
 
 
 # Who did, took or has something: the rows of people, not the catalogue ("mes formations terminées", "who took X").
-ABOUT_PEOPLE = re.compile(r"\b(je|j|me|mes|mon|ma|i|my|qui|who|salaries|employes|employees|people|personnes|ont|a t il|a t elle|have|has|"
-                          r"termine\w*|suivi\w*|inscrit\w*|participe\w*|complete\w*|taken|took|enrolled|attended|scores?)\b")
+ABOUT_PEOPLE = re.compile(
+    r"\b(je|j|me|mes|mon|ma|i|my|qui|who|salaries|employes|employees|people|personnes|ont|a t il|a t elle|have|has|"
+    r"termine\w*|suivi\w*|inscrit\w*|participe\w*|complete\w*|taken|took|enrolled|attended|scores?)\b"
+)
 
 
 def _child_links(table, docs):
@@ -110,8 +126,9 @@ def _child_links(table, docs):
     out = []
     for other, doc in docs.items():
         joins = doc.get("joins", [])
-        if any(j.startswith(f"{other}.") and j.endswith(f"= {table}.{j.rsplit('.', 1)[-1]}") for j in joins) \
-                and any(j.startswith(f"{other}.") and j.endswith("= employees.employee_id") for j in joins):
+        if any(j.startswith(f"{other}.") and j.endswith(f"= {table}.{j.rsplit('.', 1)[-1]}") for j in joins) and any(
+            j.startswith(f"{other}.") and j.endswith("= employees.employee_id") for j in joins
+        ):
             out.append(other)
     return out
 
@@ -164,7 +181,6 @@ def retrieve(question, role, names=(), exclude=()):
         ctx.mode = "example" if ctx.level in ("exact", "clause") else "documentation"
         ctx.rules = _find_rules(question, kb)
         start = time.perf_counter()
-        ctx.tables = _find_tables(con, [vectors[0]] + vectors[3:], ctx.rules, ctx.examples if ctx.mode == "example" else [], kb,
-                                  question)
+        ctx.tables = _find_tables(con, [vectors[0]] + vectors[3:], ctx.rules, ctx.examples if ctx.mode == "example" else [], kb, question)
         ctx.timings["tables_ms"] = round((time.perf_counter() - start) * 1000)
     return ctx

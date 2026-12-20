@@ -9,6 +9,7 @@ Metrics as eval/evaluate.py computes them: the retrieved list deduplicated by fi
 Plus evidence@k (the evidence text of an ingestion question is in one of the k first passages) and, for calibration,
 the best relevance score of every question, answerable or not.
 """
+
 import argparse
 import json
 import math
@@ -45,17 +46,32 @@ def questions():
     for line in (REPO / "eval" / "questions_dev.jsonl").read_text(encoding="utf-8").splitlines():
         q = json.loads(line)
         if q["gold_sources"] and q["id"].startswith(STANDALONE):
-            dev.append({"id": q["id"], "set": "dev", "question": q["question"], "role": q["role"],
-                        "gold": {basename(s) for s in q["gold_sources"]}, "key_facts": q["key_facts"],
-                        "lang": q.get("answer_lang") or q["lang"]})
+            dev.append(
+                {
+                    "id": q["id"],
+                    "set": "dev",
+                    "question": q["question"],
+                    "role": q["role"],
+                    "gold": {basename(s) for s in q["gold_sources"]},
+                    "key_facts": q["key_facts"],
+                    "lang": q.get("answer_lang") or q["lang"],
+                }
+            )
     ing = []
     path = REPO / "solution" / "ingestion" / "benchmark_questions.jsonl"
     for line in path.read_text(encoding="utf-8").splitlines() if path.is_file() else []:
         q = json.loads(line)
-        ing.append({"id": q["id"], "set": "ingestion", "question": q["question"], "role": "employee",
-                    "gold": {basename(q["source_id"])}, "evidence": q.get("evidence")})
-    neg = [{"id": f"NEG-{i:02d}", "set": "negative", "question": t, "role": "employee", "gold": set()}
-           for i, t in enumerate(NEGATIVES, 1)]
+        ing.append(
+            {
+                "id": q["id"],
+                "set": "ingestion",
+                "question": q["question"],
+                "role": "employee",
+                "gold": {basename(q["source_id"])},
+                "evidence": q.get("evidence"),
+            }
+        )
+    neg = [{"id": f"NEG-{i:02d}", "set": "negative", "question": t, "role": "employee", "gold": set()} for i, t in enumerate(NEGATIVES, 1)]
     return dev + ing + neg
 
 
@@ -68,12 +84,15 @@ def scores(ranking, gold):
     return out
 
 
-HYDE = ("Write the passage of a French HR policy of the company that answers this question, in 2 or 3 sentences, in "
-        "French. Invent plausible figures if needed: the passage is only used to search.")
+HYDE = (
+    "Write the passage of a French HR policy of the company that answers this question, in 2 or 3 sentences, in "
+    "French. Invent plausible figures if needed: the passage is only used to search."
+)
 
 
 def hypothetical(question):
     from core import ollama
+
     text, _ = ollama.chat(HYDE, question, max_tokens=120, temperature=0)
     return f"{question}\n{text}"
 
@@ -86,8 +105,15 @@ def run(variant, items, search_text=None):
         start = time.perf_counter()
         text = (search_text or {}).get(it["id"])
         dense = hypothetical(it["question"]) if variant.get("hyde") else None
-        _, debug = retrieve.retrieve(it["question"], role=it["role"], top_k=10, rerank=variant["rerank"],
-                                     corrective=variant.get("corrective", False), search_text=text, dense_text=dense)
+        _, debug = retrieve.retrieve(
+            it["question"],
+            role=it["role"],
+            top_k=10,
+            rerank=variant["rerank"],
+            corrective=variant.get("corrective", False),
+            search_text=text,
+            dense_text=dense,
+        )
         ms = (time.perf_counter() - start) * 1000
         cands = debug["candidates"]
         best = max((c.get("rerank", c.get("dense", 0.0)) for c in cands), default=0.0)
@@ -105,11 +131,13 @@ def run(variant, items, search_text=None):
 
 def _norm(text):
     from nl2sql.text import fold
+
     return " ".join(fold(text).split())
 
 
 def _texts(ids):
     from core.database import pool
+
     with pool("app").connection() as con:
         found = dict(con.execute("SELECT chunk_id, text FROM app.doc_chunks WHERE chunk_id = ANY(%s)", (ids,)).fetchall())
     return [found.get(i, "") for i in ids]
@@ -134,10 +162,14 @@ VARIANTS = {
     "section+rerank": {"strategy": "section", "rerank": True},
     "fixed": {"strategy": "fixed", "rerank": False},
     "fixed+rerank": {"strategy": "fixed", "rerank": True},
-    "section+hyde": {"strategy": "section", "rerank": False, "hyde": True},       # experiment only
+    "section+hyde": {"strategy": "section", "rerank": False, "hyde": True},  # experiment only
     # Ablation of the search (report measurements): one search alone, with and without the cross-encoder.
-    **{f"{strategy}:{search}{'+rerank' if rerank else ''}": {"strategy": strategy, "rerank": rerank, "search": search}
-       for strategy in ("section", "fixed") for search in ("dense", "full_text") for rerank in (False, True)},
+    **{
+        f"{strategy}:{search}{'+rerank' if rerank else ''}": {"strategy": strategy, "rerank": rerank, "search": search}
+        for strategy in ("section", "fixed")
+        for search in ("dense", "full_text")
+        for rerank in (False, True)
+    },
 }
 
 
@@ -145,6 +177,7 @@ def answers(items, corrective=True):
     """End to end through rag.answer: status, latency, refusal reason, whether the answer holds its facts."""
     import importlib
     from nl2sql.text import fold
+
     rag_answer = importlib.import_module("rag.answer")
     os.environ["RAG_CORRECTIVE"] = "1" if corrective else "0"
     retrieve.CORRECTIVE = corrective
@@ -161,10 +194,17 @@ def answers(items, corrective=True):
                 rag_answer._corrective = original
         ms = (time.perf_counter() - start) * 1000
         text, d = out["answer"], out["debug"]
-        row = {"id": it["id"], "set": it["set"], "ms": round(ms), "status": out["status"], "refusal": d.get("refusal"),
-               "corrective": bool(d.get("corrective") or d.get("retrieval", {}).get("corrective")),
-               "llm_ms": [a.get("ms") or a.get("error") for a in d["attempts"]],
-               "sources": sorted({basename(s["source_id"]) for s in out["sources"]}), "answer": text[:300]}
+        row = {
+            "id": it["id"],
+            "set": it["set"],
+            "ms": round(ms),
+            "status": out["status"],
+            "refusal": d.get("refusal"),
+            "corrective": bool(d.get("corrective") or d.get("retrieval", {}).get("corrective")),
+            "llm_ms": [a.get("ms") or a.get("error") for a in d["attempts"]],
+            "sources": sorted({basename(s["source_id"]) for s in out["sources"]}),
+            "answer": text[:300],
+        }
         if it.get("key_facts"):
             row["facts_ok"] = all(any(fold(alt) in fold(text) for alt in group) for group in it["key_facts"])
         elif it.get("evidence"):
@@ -178,18 +218,25 @@ def answer_summary(rows):
     pos = [r for r in rows if r["set"] != "negative"]
     neg = [r for r in rows if r["set"] == "negative"]
     times = sorted(r["ms"] for r in rows)
-    return {"answered": sum(r["status"] == "ok" for r in pos), "answerable": len(pos),
-            "answered_with_facts": sum(bool(r.get("facts_ok")) for r in pos if r["status"] == "ok"),
-            "answered_wrong_facts": [r["id"] for r in pos if r["status"] == "ok" and r.get("facts_ok") is False],
-            "false_abstentions": [r["id"] for r in pos if r["status"] != "ok"],
-            "negatives_abstained": sum(r["status"] != "ok" for r in neg), "negatives": len(neg),
-            "negatives_answered": [r["id"] for r in neg if r["status"] == "ok"],
-            "corrective_used": [r["id"] for r in rows if r["corrective"]],
-            "p50_ms": times[len(times) // 2], "p95_ms": times[int(0.95 * (len(times) - 1))], "max_ms": times[-1]}
+    return {
+        "answered": sum(r["status"] == "ok" for r in pos),
+        "answerable": len(pos),
+        "answered_with_facts": sum(bool(r.get("facts_ok")) for r in pos if r["status"] == "ok"),
+        "answered_wrong_facts": [r["id"] for r in pos if r["status"] == "ok" and r.get("facts_ok") is False],
+        "false_abstentions": [r["id"] for r in pos if r["status"] != "ok"],
+        "negatives_abstained": sum(r["status"] != "ok" for r in neg),
+        "negatives": len(neg),
+        "negatives_answered": [r["id"] for r in neg if r["status"] == "ok"],
+        "corrective_used": [r["id"] for r in rows if r["corrective"]],
+        "p50_ms": times[len(times) // 2],
+        "p95_ms": times[int(0.95 * (len(times) - 1))],
+        "max_ms": times[-1],
+    }
 
 
 def main():
     import logging
+
     logging.disable(logging.INFO)
     parser = argparse.ArgumentParser()
     parser.add_argument("--variants", default=",".join(VARIANTS))
@@ -208,10 +255,11 @@ def main():
             args.out.write_text(json.dumps(results, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
         return
     from nl2sql import reranker
+
     items, results = questions(), {}
     if any(VARIANTS[v]["rerank"] for v in args.variants.split(",")):
         reranker.load()
-        reranker.scores("échauffement", ["premier appel"])      # the first call is slow: not measured
+        reranker.scores("échauffement", ["premier appel"])  # the first call is slow: not measured
     for name in args.variants.split(","):
         rows = run(VARIANTS[name], items)
         results[name] = {"summary": summary(rows), "rows": rows}

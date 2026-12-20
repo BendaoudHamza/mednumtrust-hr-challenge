@@ -1,4 +1,5 @@
 """One feedback -> one decision, always logged: accepted, rejected, ignored or rating_only."""
+
 import hashlib
 import logging
 import re
@@ -26,8 +27,15 @@ def scope_for(role):
 def judge(text, user):
     """-> {accepted, decision, reason, kind, term, content, scope}. Writes nothing."""
     content = re.sub(r"\s+", " ", text or "").strip()
-    out = {"accepted": False, "decision": "rejected", "reason": None, "kind": None, "term": None, "content": content,
-           "scope": scope_for(user["role"])}
+    out = {
+        "accepted": False,
+        "decision": "rejected",
+        "reason": None,
+        "kind": None,
+        "term": None,
+        "content": content,
+        "scope": scope_for(user["role"]),
+    }
     if not content:
         return out | {"decision": "rating_only"}
     reason = screen(text)
@@ -57,16 +65,25 @@ def handle_feedback(payload, user):
             verdict["embedding"] = ollama.embed([verdict["content"]])[0]
         except Exception:
             log.exception("learning: embedding failed")
-            verdict |= {"accepted": False, "decision": "failed", "reason": "embedding unavailable"}     # the text is kept, to be sent again
+            verdict |= {"accepted": False, "decision": "failed", "reason": "embedding unavailable"}  # the text is kept, to be sent again
     correction = payload.get("correction")
-    with pool("app").connection() as con:       # one transaction: the feedback and what it taught
+    with pool("app").connection() as con:  # one transaction: the feedback and what it taught
         if verdict["accepted"] and not store.add(con, verdict, user, payload.get("message_id")):
             verdict |= {"accepted": False, "decision": "ignored", "reason": "too many items for this author"}
         con.execute(
             "INSERT INTO app.feedback (message_id, session_id, employee_id, role, rating, correction, decision, reason, correction_sha256) "
             "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
-            (payload.get("message_id"), payload.get("session_id"), user["employee_id"], user["role"], payload.get("rating"),
-             None if verdict["decision"] == "rejected" else correction, verdict["decision"], verdict["reason"],
-             hashlib.sha256(correction.encode()).hexdigest() if correction else None))
+            (
+                payload.get("message_id"),
+                payload.get("session_id"),
+                user["employee_id"],
+                user["role"],
+                payload.get("rating"),
+                None if verdict["decision"] == "rejected" else correction,
+                verdict["decision"],
+                verdict["reason"],
+                hashlib.sha256(correction.encode()).hexdigest() if correction else None,
+            ),
+        )
     log.info("feedback %s%s", verdict["decision"], f" ({verdict['reason']})" if verdict["reason"] else "")
     return {k: verdict[k] for k in ("decision", "reason", "scope", "term")}

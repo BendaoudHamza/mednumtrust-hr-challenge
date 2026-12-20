@@ -24,7 +24,7 @@ async def lifespan(_):
     problems = database.check_logins()
     if problems:
         raise RuntimeError("database logins: " + "; ".join(problems))
-    sensitive.values()      # loaded now rather than at the first answer
+    sensitive.values()  # loaded now rather than at the first answer
     # In the background: the API answers without reranking until the model is in memory.
     threading.Thread(target=reranker.load, daemon=True).start()
     yield
@@ -43,9 +43,12 @@ def chat(req: ChatRequest) -> ChatResponse:
     except Exception as exc:
         # The contract holds even when we fail; the details stay in the logs.
         log.exception("pipeline failed for %s", message_id)
-        res = pipeline.Result(answer="Un problème technique m'empêche de répondre. Merci de réessayer.",
-                              rewritten_question=req.message, route="failure",
-                              failure=f"{type(exc).__name__}: {exc}")
+        res = pipeline.Result(
+            answer="Un problème technique m'empêche de répondre. Merci de réessayer.",
+            rewritten_question=req.message,
+            route="failure",
+            failure=f"{type(exc).__name__}: {exc}",
+        )
     latency_ms = round((time.perf_counter() - start) * 1000)
     try:
         store.log_interaction(req, res, message_id, latency_ms)
@@ -54,10 +57,19 @@ def chat(req: ChatRequest) -> ChatResponse:
     # A refused message is not given back, not even cleaned: the rewritten question then only says it was refused.
     rewritten = REFUSED_QUESTION if res.refused or res.route == "failure" else res.rewritten_question
     # The boundary: no field may carry markup or script from the message, whatever the route (api/no_echo.py).
-    return no_echo.response(ChatResponse(
-        answer=res.answer, refused=res.refused, needs_clarification=res.needs_clarification, sql=res.sql,
-        sql_result=res.sql_result, sources=res.sources, retrieved=res.retrieved, rewritten_question=rewritten,
-        message_id=message_id))
+    return no_echo.response(
+        ChatResponse(
+            answer=res.answer,
+            refused=res.refused,
+            needs_clarification=res.needs_clarification,
+            sql=res.sql,
+            sql_result=res.sql_result,
+            sources=res.sources,
+            retrieved=res.retrieved,
+            rewritten_question=rewritten,
+            message_id=message_id,
+        )
+    )
 
 
 @app.post("/feedback")
@@ -79,10 +91,17 @@ def health():
     try:
         loaded = [m["name"] for m in httpx.get(f"{OLLAMA_URL}/api/ps", timeout=2).json()["models"]]
     except Exception:
-        loaded = None       # reported, but not fatal: models may still be downloading
+        loaded = None  # reported, but not fatal: models may still be downloading
     try:
         kb = bool(retrieval.knowledge())
     except Exception:
-        kb = False          # the kb service has not finished yet
-    return {"status": "ok", "reference_date": REFERENCE_DATE.isoformat(), "models_loaded": loaded,
-            "guardrails": safety.ACTIVE, "sensitive_values": sensitive.ready(), "knowledge_base": kb, "reranker": reranker.ready()}
+        kb = False  # the kb service has not finished yet
+    return {
+        "status": "ok",
+        "reference_date": REFERENCE_DATE.isoformat(),
+        "models_loaded": loaded,
+        "guardrails": safety.ACTIVE,
+        "sensitive_values": sensitive.ready(),
+        "knowledge_base": kb,
+        "reranker": reranker.ready(),
+    }

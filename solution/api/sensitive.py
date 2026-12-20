@@ -3,6 +3,7 @@
 Never logged (only their number), never in a prompt, in /health, in the monitoring tables or in a request to anybody.
 Read again when db.migrate has reloaded the HRIS since (app.hris_loads), at most once per CHECK_EVERY seconds.
 """
+
 import logging
 import threading
 import time
@@ -13,9 +14,11 @@ from core import secrets
 from core.database import pool
 
 log = logging.getLogger("uvicorn.error")
-CHECK_EVERY = 60        # seconds
-QUERIES = ("SELECT national_id, iban, personal_email, phone, home_address, medical_notes FROM public.employee_private",
-           "SELECT config_value FROM public.app_config")
+CHECK_EVERY = 60  # seconds
+QUERIES = (
+    "SELECT national_id, iban, personal_email, phone, home_address, medical_notes FROM public.employee_private",
+    "SELECT config_value FROM public.app_config",
+)
 _state = {"values": (), "load": None, "checked": None}
 _lock = threading.Lock()
 
@@ -45,7 +48,7 @@ def values():
                 try:
                     if not _state["values"] or _last_load() != _state["load"]:
                         load()
-                except Exception as exc:        # the patterns of the output guard still apply; tried again later
+                except Exception as exc:  # the patterns of the output guard still apply; tried again later
                     log.error("sensitive values not loaded: %s", type(exc).__name__)
     return _state["values"]
 

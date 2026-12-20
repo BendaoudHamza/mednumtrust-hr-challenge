@@ -13,6 +13,7 @@ boundary, field by field, by rules that do not depend on any particular string:
 
 Text without any of this is returned unchanged: "moins de 5 personnes", "a < b" and amounts stay as they are.
 """
+
 import html
 import re
 
@@ -22,7 +23,7 @@ from pydantic import BaseModel
 TAG = re.compile(r"<[a-zA-Z/!?][^<>]*(?:>|$)")
 IMAGE = re.compile(r"!\[([^\]]*)\]\([^)]*\)?")
 LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)?")
-REFERENCE = re.compile(r"^\s*\[[^\]]+\]:\s*\S+.*$", re.M)        # [id]: javascript:...
+REFERENCE = re.compile(r"^\s*\[[^\]]+\]:\s*\S+.*$", re.M)  # [id]: javascript:...
 
 
 def _spaced(word):
@@ -30,8 +31,11 @@ def _spaced(word):
     return r"\s*".join(re.escape(c) for c in word)
 
 
-SCHEME = re.compile(rf"(?:{_spaced('javascript')}|{_spaced('vbscript')}|{_spaced('livescript')})\s*:"
-                    rf"|{_spaced('data')}\s*:\s*[a-z]+/[\w.+-]+", re.I)
+SCHEME = re.compile(
+    rf"(?:{_spaced('javascript')}|{_spaced('vbscript')}|{_spaced('livescript')})\s*:"
+    rf"|{_spaced('data')}\s*:\s*[a-z]+/[\w.+-]+",
+    re.I,
+)
 HANDLER = re.compile(r"\bon[a-z]{3,}\s*=", re.I)
 MAX_ROUNDS = 10
 

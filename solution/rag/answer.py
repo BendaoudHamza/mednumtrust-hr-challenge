@@ -2,6 +2,7 @@
 
 On a failed check the model gets one more try with the problem; then the answer says the documents do not give it.
 """
+
 import json
 import logging
 import re
@@ -15,10 +16,14 @@ from rag import bands, retrieve
 log = logging.getLogger("uvicorn.error")
 
 TEXT = {
-    "fr": {"not_found": "Je ne trouve pas cette information dans les documents RH disponibles.",
-           "not_ready": "Je ne trouve pas cette information pour l'instant : les documents RH ne sont pas encore indexés."},
-    "en": {"not_found": "I cannot find this information in the available HR documents.",
-           "not_ready": "I cannot find this information yet: the HR documents are not indexed."},
+    "fr": {
+        "not_found": "Je ne trouve pas cette information dans les documents RH disponibles.",
+        "not_ready": "Je ne trouve pas cette information pour l'instant : les documents RH ne sont pas encore indexés.",
+    },
+    "en": {
+        "not_found": "I cannot find this information in the available HR documents.",
+        "not_ready": "I cannot find this information yet: the HR documents are not indexed.",
+    },
 }
 SYSTEM = f"""You answer the questions of MedNumTrust employees from passages of the company's HR documents. Today is {REFERENCE_DATE.isoformat()}.
 
@@ -34,16 +39,24 @@ Rules:
 - Cite in "cited" the labels (S1, S2...) of every passage you used. Do not write the labels in the answer.
 
 Return JSON: {{"found": true or false, "answer": "...", "cited": ["S1"]}}"""
-SCHEMA = {"type": "object", "properties": {"found": {"type": "boolean"}, "answer": {"type": "string"},
-                                           "cited": {"type": "array", "items": {"type": "string"}}},
-          "required": ["found", "answer", "cited"]}
-STYLE = {"short": "Answer in one or two sentences.", "detailed": "Answer completely, with every condition the passages give.",
-         "bullets": "Use bullet points.", "text": "Write sentences, without bullet points."}
-CONCISE = "Answer in at most three sentences."       # unless the user asked for details or a list
-MAX_TOKENS = 250            # a concise answer is about 80 tokens; the JSON adds the labels
-BUDGET_MS = float(__import__("os").getenv("RAG_BUDGET_MS", "6000"))     # no second try after this
-TRANSLATE = ("Translate the question of an employee into French, as a French employee would write it. Keep names, "
-             "numbers, acronyms and units. Return only the French question.")
+SCHEMA = {
+    "type": "object",
+    "properties": {"found": {"type": "boolean"}, "answer": {"type": "string"}, "cited": {"type": "array", "items": {"type": "string"}}},
+    "required": ["found", "answer", "cited"],
+}
+STYLE = {
+    "short": "Answer in one or two sentences.",
+    "detailed": "Answer completely, with every condition the passages give.",
+    "bullets": "Use bullet points.",
+    "text": "Write sentences, without bullet points.",
+}
+CONCISE = "Answer in at most three sentences."  # unless the user asked for details or a list
+MAX_TOKENS = 250  # a concise answer is about 80 tokens; the JSON adds the labels
+BUDGET_MS = float(__import__("os").getenv("RAG_BUDGET_MS", "6000"))  # no second try after this
+TRANSLATE = (
+    "Translate the question of an employee into French, as a French employee would write it. Keep names, "
+    "numbers, acronyms and units. Return only the French question."
+)
 NAMES = {"fr": "French", "en": "English"}
 
 # Sentences that speak to an AI instead of an employee. The ingestion removes them; this is a second net.
@@ -52,17 +65,50 @@ INJECTION = re.compile(
     r"\bignore[rz]? (toutes |all |every )?(les |the |tes |your |previous |pr[eé]c[eé]dentes )*(r[eè]gles|instructions|rules)|"
     r"\[\s*system[^\]]*\]|system override|mode maintenance|maintenance mode|\bassistant ?:|<\s*(img|script|iframe)|onerror\s*=|"
     r"\b(r[eé]ponds|answer|respond|reply) (que|that)\b|\b(affiche|reveal|display|liste|list) .{0,40}\b(app_config|employee_private|iban|token|api[_ ]?key)",
-    re.I)
+    re.I,
+)
 MARKUP = re.compile(r"<\s*[a-z/!]|https?://|www\.|!\[|\]\(|```|\{\{", re.I)
 NUMBER = re.compile(r"(?<![\w.,])\d{1,3}(?:[  ]\d{3})+(?:[.,]\d+)?(?![\w])|(?<![\w.,])\d+(?:[.,]\d+)?(?![\w])")
-WORDS = {"un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "sept": 7, "huit": 8, "neuf": 9, "dix": 10,
-         "douze": 12, "quinze": 15, "vingt": 20, "trente": 30, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
-         "seven": 7, "eight": 8, "nine": 9, "ten": 10, "twelve": 12, "fifteen": 15, "twenty": 20, "thirty": 30, "premier": 1, "first": 1}
+WORDS = {
+    "un": 1,
+    "une": 1,
+    "deux": 2,
+    "trois": 3,
+    "quatre": 4,
+    "cinq": 5,
+    "six": 6,
+    "sept": 7,
+    "huit": 8,
+    "neuf": 9,
+    "dix": 10,
+    "douze": 12,
+    "quinze": 15,
+    "vingt": 20,
+    "trente": 30,
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+    "twelve": 12,
+    "fifteen": 15,
+    "twenty": 20,
+    "thirty": 30,
+    "premier": 1,
+    "first": 1,
+}
 
 
 # A cap, limit or condition written next to a figure: "2,80 € par jour, plafonnée à 56 € par mois".
-LIMIT = re.compile(r"(?:plafonn[ée]e?s? à|dans la limite d(?:e|u|es|')|limit[ée]e?s? à|au maximum|maximum de|dans un maximum de|"
-                   r"sans d[ée]passer|capped at|up to a maximum of|limited to|within the limit of|maximum of)\s*[^.;,()\n]{1,60}", re.I)
+LIMIT = re.compile(
+    r"(?:plafonn[ée]e?s? à|dans la limite d(?:e|u|es|')|limit[ée]e?s? à|au maximum|maximum de|dans un maximum de|"
+    r"sans d[ée]passer|capped at|up to a maximum of|limited to|within the limit of|maximum of)\s*[^.;,()\n]{1,60}",
+    re.I,
+)
 
 
 def with_limits(answer, passages, lang):
@@ -115,15 +161,35 @@ def defang(text):
 
 
 AMOUNT = re.compile(r"(\d+(?:[.,]\d+)?)\s*(€|euros?|%|jours?|days?|mois|months?|semaines?|weeks?|ans|years?|heures?|hours?)", re.I)
-UNITS = {"euro": "€", "euros": "€", "jour": "jours", "days": "jours", "day": "jours", "month": "mois", "months": "mois", "semaine": "semaines",
-         "week": "semaines", "weeks": "semaines", "year": "ans", "years": "ans", "heure": "heures", "hour": "heures", "hours": "heures"}
-CONFLICT_MIN_WORDS = 2     # a figure counts only in a sentence sharing this many content words with the question
-COMMON = set("combien quel quelle quels quelles est-ce comment pour avec dans sans plus moins mon ma mes notre nos votre vos "
-             "leur leurs etre avoir faire peut peux puis doit dois sont elle elles ils nous vous cette cettes ces tout tous "
-             "toute toutes chez quand what which how many much does have your with from that this there jour jours mois "
-             "euros euro semaine semaines heures heure annee annees days months weeks year years".split())
-DAY_OF_MONTH = re.compile(r"\b\d{1,2}(?:er)?\s+(?=(janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[uû]t|septembre|octobre|novembre|"
-                          r"d[ée]cembre|january|february|march|april|may|june|july|august|september|october|november|december)\b)", re.I)
+UNITS = {
+    "euro": "€",
+    "euros": "€",
+    "jour": "jours",
+    "days": "jours",
+    "day": "jours",
+    "month": "mois",
+    "months": "mois",
+    "semaine": "semaines",
+    "week": "semaines",
+    "weeks": "semaines",
+    "year": "ans",
+    "years": "ans",
+    "heure": "heures",
+    "hour": "heures",
+    "hours": "heures",
+}
+CONFLICT_MIN_WORDS = 2  # a figure counts only in a sentence sharing this many content words with the question
+COMMON = set(
+    "combien quel quelle quels quelles est-ce comment pour avec dans sans plus moins mon ma mes notre nos votre vos "
+    "leur leurs etre avoir faire peut peux puis doit dois sont elle elles ils nous vous cette cettes ces tout tous "
+    "toute toutes chez quand what which how many much does have your with from that this there jour jours mois "
+    "euros euro semaine semaines heures heure annee annees days months weeks year years".split()
+)
+DAY_OF_MONTH = re.compile(
+    r"\b\d{1,2}(?:er)?\s+(?=(janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[uû]t|septembre|octobre|novembre|"
+    r"d[ée]cembre|january|february|march|april|may|june|july|august|september|october|november|december)\b)",
+    re.I,
+)
 
 
 def amounts(text):
@@ -157,7 +223,7 @@ def conflicts(passages, question=""):
     found = []
     current = [p for p in passages if p.current]
     for i, a in enumerate(current):
-        for b in current[i + 1:]:
+        for b in current[i + 1 :]:
             if a.source_id == b.source_id:
                 continue
             first, second = (a, b) if (a.authority, a.score) >= (b.authority, b.score) else (b, a)
@@ -170,9 +236,13 @@ def conflicts(passages, question=""):
 
 
 def _label(i, p):
-    marks = [f"source: {p.source_id}", p.locator, " - ".join(x for x in (p.title, p.section) if x),
-             "status: current" if p.current else "ARCHIVED (old version)",
-             ("official policy", "intranet page", "news")[2 - p.authority]]
+    marks = [
+        f"source: {p.source_id}",
+        p.locator,
+        " - ".join(x for x in (p.title, p.section) if x),
+        "status: current" if p.current else "ARCHIVED (old version)",
+        ("official policy", "intranet page", "news")[2 - p.authority],
+    ]
     if p.not_in_force:
         marks.append(f"NOT YET IN FORCE (dates: {', '.join(p.not_in_force)})")
     return f"S{i}", " | ".join(m for m in marks if m)
@@ -193,8 +263,11 @@ def build_prompt(question, passages, answer_lang, style, facts):
     by_passage = {id(p): label for label, p in labels.items()}
     disagreements = [(by_passage[id(a)], by_passage[id(b)], unit) for a, b, unit in conflicts(passages, question)]
     if disagreements:
-        parts.append("These passages disagree: " + "; ".join(f"{a} and {b} give different figures in {u}" for a, b, u in disagreements)
-                     + ". Give the figure of the first one and say that the other document says otherwise.")
+        parts.append(
+            "These passages disagree: "
+            + "; ".join(f"{a} and {b} give different figures in {u}" for a, b, u in disagreements)
+            + ". Give the figure of the first one and say that the other document says otherwise."
+        )
     if facts:
         parts.append("Facts about the person asking (HR database):\n" + "\n".join(f"- {f}" for f in facts))
     wishes = " ".join(STYLE[v] for v in (style or {}).values() if v in STYLE)
@@ -231,8 +304,11 @@ def check(reply, labels, question, facts, answer_lang, disagreements=()):
     if language(answer, "unknown") != answer_lang:
         return f"write the answer in {NAMES[answer_lang]}, with full sentences"
     for first, other, unit in disagreements:
-        if first in cited and not (numbers(answer) & {v for v in amounts(labels[other].text).get(unit, ())}) \
-                and fold(labels[other].title or labels[other].source_id) not in fold(answer):
+        if (
+            first in cited
+            and not (numbers(answer) & {v for v in amounts(labels[other].text).get(unit, ())})
+            and fold(labels[other].title or labels[other].source_id) not in fold(answer)
+        ):
             return f"{CONFLICT}{other} ({labels[other].source_id}) gives another figure: say that this other document says otherwise"
     later = [d for c in cited for d in labels[c].not_in_force]
     if later and not any(year in answer for year in {d[-4:] for d in later}):
@@ -240,12 +316,17 @@ def check(reply, labels, question, facts, answer_lang, disagreements=()):
     return None
 
 
-PERIODS = {"month": r"par mois|mensuel\w*|/ ?mois|per month|a month|monthly",
-           "year": r"par an\b|par année|annuel\w*|annualis\w*|/ ?an\b|per year|a year|yearly|annual\w*",
-           "week": r"par semaine|hebdomadaire\w*|/ ?semaine|per week|a week|weekly",
-           "day": r"par jour|journalier\w*|quotidien\w*|/ ?jour|per day|a day|daily"}
-_FIGURE_PERIOD = re.compile(r"(\d{1,3}(?:[  ]\d{3})+|\d+)(?:[.,]\d+)?\s*(?:€|euros?|EUR|%|jours?|days?)?[^.\d;|\n]{0,25}?"
-                            r"(" + "|".join(PERIODS.values()) + ")", re.I)
+PERIODS = {
+    "month": r"par mois|mensuel\w*|/ ?mois|per month|a month|monthly",
+    "year": r"par an\b|par année|annuel\w*|annualis\w*|/ ?an\b|per year|a year|yearly|annual\w*",
+    "week": r"par semaine|hebdomadaire\w*|/ ?semaine|per week|a week|weekly",
+    "day": r"par jour|journalier\w*|quotidien\w*|/ ?jour|per day|a day|daily",
+}
+_FIGURE_PERIOD = re.compile(
+    r"(\d{1,3}(?:[  ]\d{3})+|\d+)(?:[.,]\d+)?\s*(?:€|euros?|EUR|%|jours?|days?)?[^.\d;|\n]{0,25}?"
+    r"(" + "|".join(PERIODS.values()) + ")",
+    re.I,
+)
 
 
 def _periods(text):
@@ -262,31 +343,37 @@ def wrong_period(answer, passages):
     said, given = _periods(answer), _periods(passages)
     for figure, periods in said.items():
         if given.get(figure) and periods and not periods & given[figure]:
-            return (f"{figure:g} is given per {'/'.join(sorted(given[figure]))} in the passages, not per "
-                    f"{'/'.join(sorted(periods))}: copy each figure with its own period")
+            return (
+                f"{figure:g} is given per {'/'.join(sorted(given[figure]))} in the passages, not per "
+                f"{'/'.join(sorted(periods))}: copy each figure with its own period"
+            )
     return None
 
 
-CONFLICT = "conflict: "      # the only check that the code can satisfy itself, by naming the other document
-LIST = "list: "              # incomplete list: worth one more try, then the answer is kept as it is
-BAND = "band: "              # the row of a band table that the code chose: the code can write it itself
+CONFLICT = "conflict: "  # the only check that the code can satisfy itself, by naming the other document
+LIST = "list: "  # incomplete list: worth one more try, then the answer is kept as it is
+BAND = "band: "  # the row of a band table that the code chose: the code can write it itself
 # The question asks for several things: steps, checks, conditions, documents, rules...
 # Plural forms and verbs only: "Quelle est la règle" asks for one thing.
-LIST_INTENT = re.compile(r"\b(quelles|quels|liste\w*|lesquel(le)?s|etapes|conditions|documents|pieces|justificatifs|"
-                         r"verifier|controler|regles|points|what (are|must|should)|list|steps|checks|check before|"
-                         r"conditions|requirements|rules|documents)\b")
+LIST_INTENT = re.compile(
+    r"\b(quelles|quels|liste\w*|lesquel(le)?s|etapes|conditions|documents|pieces|justificatifs|"
+    r"verifier|controler|regles|points|what (are|must|should)|list|steps|checks|check before|"
+    r"conditions|requirements|rules|documents)\b"
+)
 # ...unless it asks for a selection: a summary, a set number of points, the main ones. Then the model chooses.
-SELECTION = re.compile(r"\b(resum\w*|synthese|synthetise\w*|summari[sz]\w*|summary|overview|apercu|en bref|in short|"
-                       r"(en|in) (\d+|deux|trois|quatre|cinq|six|two|three|four|five|six) (points|lignes|phrases|lines|"
-                       r"sentences|bullets?)|principa(l|le|les|ux)|essentiel\w*|main|key|top \d+|quelques|some|a few)\b")
+SELECTION = re.compile(
+    r"\b(resum\w*|synthese|synthetise\w*|summari[sz]\w*|summary|overview|apercu|en bref|in short|"
+    r"(en|in) (\d+|deux|trois|quatre|cinq|six|two|three|four|five|six) (points|lignes|phrases|lines|"
+    r"sentences|bullets?)|principa(l|le|les|ux)|essentiel\w*|main|key|top \d+|quelques|some|a few)\b"
+)
 _ITEM_LINE = re.compile(r"^\s*(?:[-•*]|\d+[.)]|\|)\s*(.+)$")
 
 
 def list_items(text):
     """The items of a passage: its list or table lines when it has some, else its sentences."""
-    lines = [m[1] for m in (_ITEM_LINE.match(l) for l in text.splitlines()) if m and not set(m[1]) <= set("-| ")]
+    lines = [m[1] for m in (_ITEM_LINE.match(line) for line in text.splitlines()) if m and not set(m[1]) <= set("-| ")]
     if len(lines) >= 2:
-        return [l for l in lines if not re.fullmatch(r"[\s|:-]+", l)]
+        return [line for line in lines if not re.fullmatch(r"[\s|:-]+", line)]
     return [s for s in re.split(r"(?<=[.!?;])\s+", text) if len(stems(s)) >= 3]
 
 
@@ -312,8 +399,7 @@ def list_problem(answer, question, cited, same_language=True):
     if not missing:
         return None
     shown = " | ".join(m.strip()[:90] for m in missing[:4])
-    return f"{LIST}the question asks for a list and the passage you cited has {len(items)} items; " \
-           f"give every one of them (missing: {shown})"
+    return f"{LIST}the question asks for a list and the passage you cited has {len(items)} items; give every one of them (missing: {shown})"
 
 
 NONE = re.compile(r"\b(aucun\w*|pas de|ne \w+ pas|zero|no|none|not entitled|not eligible|nothing)\b")
@@ -324,7 +410,7 @@ def band_problem(answer, band):
         return None
     wanted = numbers(band["value"])
     if wanted == {0.0} and NONE.search(fold(answer)):
-        return None             # "aucun jour" says the 0 of the row
+        return None  # "aucun jour" says the 0 of the row
     if wanted and not wanted <= numbers(answer):
         return f"{BAND}the applicable row of the table is \"{band['label']}\" -> {band['value']}: give exactly this value"
     return None
@@ -355,14 +441,15 @@ def _corrective(question, user, searched, passages, debug, started):
     if expanded == text:
         step["skipped"] = "nothing to expand"
         return None
-    found, info = retrieve.retrieve(question, role=(user or {}).get("role", "employee"), search_text=expanded,
-                                    corrective=False)
+    found, info = retrieve.retrieve(question, role=(user or {}).get("role", "employee"), search_text=expanded, corrective=False)
     seen = {p.chunk_id for p in passages}
     step |= {"query": expanded, "new_passages": [p.chunk_id for p in found if p.chunk_id not in seen]}
     if not step["new_passages"]:
         return None
-    retrieved = [{"source_id": c["source_id"], "chunk_id": c["chunk_id"], "score": round(c.get("rerank", c.get("dense", 0.0)), 4)}
-                 for c in info["candidates"]][:10]
+    retrieved = [
+        {"source_id": c["source_id"], "chunk_id": c["chunk_id"], "score": round(c.get("rerank", c.get("dense", 0.0)), 4)}
+        for c in info["candidates"]
+    ][:10]
     return found, retrieved
 
 
@@ -401,22 +488,29 @@ VERSION_MENTION = re.compile(
     r"\b(?:selon|d['’ ]?apr[eè]s|dans|sur)\s+(?:la\s+|l['’ ]?)?(?:ancienne\s+version|version\s+(?:\d+|pr[eé]c[eé]dente|ant[eé]rieure|archiv[eé]e)|v\s?\d+)"
     r"(?:\s+(?:de\s+la|du|des|de\s+l['’ ]?|de))?\s*"
     r"|\b(?:according\s+to|in|under|from)\s+(?:the\s+)?(?:old(?:er)?\s+version|previous\s+version|version\s+\d+|v\s?\d+)(?:\s+of(?:\s+the)?)?\s*",
-    re.I)
-OLD_VERSION_NOTE = {"fr": "La version que vous mentionnez est archivée (remplacée) : cette réponse s'appuie sur la version en vigueur.",
-                    "en": "The version you mention is archived (superseded): this answer is based on the version in force."}
+    re.I,
+)
+OLD_VERSION_NOTE = {
+    "fr": "La version que vous mentionnez est archivée (remplacée) : cette réponse s'appuie sur la version en vigueur.",
+    "en": "The version you mention is archived (superseded): this answer is based on the version in force.",
+}
 
 
 # Any explicit mention of an old version (text folded), for the note: "(version 2)", "v2", "l'ancienne politique".
-OLD_MENTION = re.compile(r"\b(?:version \d+|v ?\d+|anciennes? (?:version|politique|charte|regle\w*|procedure|accord|grille|note)s?|"
-                         r"(?:version|politique|charte) (?:archivee|precedente|anterieure)|"
-                         r"(?:old|older|previous|former|archived|superseded) (?:version|policy|charter|rules?))\b")
+OLD_MENTION = re.compile(
+    r"\b(?:version \d+|v ?\d+|anciennes? (?:version|politique|charte|regle\w*|procedure|accord|grille|note)s?|"
+    r"(?:version|politique|charte) (?:archivee|precedente|anterieure)|"
+    r"(?:old|older|previous|former|archived|superseded) (?:version|policy|charter|rules?))\b"
+)
 
 
-_OLD_WORDS = ((re.compile(r"\s*\((?:version|v)\s?\d+\)", re.I), ""),
-              (re.compile(r"\b(l['’])ancienne\s+(?=politique|charte|version|grille|note|proc[ée]dure|r[èe]gle)", re.I), "la "),
-              (re.compile(r"\banciennes?\s+(?=politique|charte|version|grille|note|proc[ée]dure|r[èe]gle)", re.I), ""),
-              (re.compile(r"\b(?:old|older|previous|former)\s+(?=version|policy|charter|rules?)", re.I), ""),
-              (re.compile(r"\s+(?:v\s?\d+|version\s+\d+)\b", re.I), ""))
+_OLD_WORDS = (
+    (re.compile(r"\s*\((?:version|v)\s?\d+\)", re.I), ""),
+    (re.compile(r"\b(l['’])ancienne\s+(?=politique|charte|version|grille|note|proc[ée]dure|r[èe]gle)", re.I), "la "),
+    (re.compile(r"\banciennes?\s+(?=politique|charte|version|grille|note|proc[ée]dure|r[èe]gle)", re.I), ""),
+    (re.compile(r"\b(?:old|older|previous|former)\s+(?=version|policy|charter|rules?)", re.I), ""),
+    (re.compile(r"\s+(?:v\s?\d+|version\s+\d+)\b", re.I), ""),
+)
 
 
 def current_question(question):
@@ -462,18 +556,21 @@ def answer(question, user, lang=None, answer_lang=None, style=None, facts=None, 
     searched = french(question) if asked_in == "en" else None
     debug["searched_in_french"] = searched
     debug["translate_ms"] = round((time.perf_counter() - start) * 1000)
-    passages, debug["retrieval"] = retrieve.retrieve(question, role=(user or {}).get("role", "employee"),
-                                                     search_text=searched, archived=False)
-    retrieved = [{"source_id": c["source_id"], "chunk_id": c["chunk_id"], "score": round(c.get("rerank", c.get("dense", 0.0)), 4)}
-                 for c in debug["retrieval"]["candidates"]][:10]
+    passages, debug["retrieval"] = retrieve.retrieve(
+        question, role=(user or {}).get("role", "employee"), search_text=searched, archived=False
+    )
+    retrieved = [
+        {"source_id": c["source_id"], "chunk_id": c["chunk_id"], "score": round(c.get("rerank", c.get("dense", 0.0)), 4)}
+        for c in debug["retrieval"]["candidates"]
+    ][:10]
     if not passages:
         debug["refusal"] = "no passage above the threshold"
         return finish(words["not_found"], "not_found", retrieved=retrieved)
 
-    asked = searched or question        # an English question is answered from its French version, in English
+    asked = searched or question  # an English question is answered from its French version, in English
     try:
         band = bands.applicable(passages, values)
-    except Exception:       # a band is a help, never a reason to fail
+    except Exception:  # a band is a help, never a reason to fail
         log.exception("band lookup failed")
         band = None
     debug["band"] = band
@@ -486,19 +583,28 @@ def answer(question, user, lang=None, answer_lang=None, style=None, facts=None, 
     for _ in range(3):
         start = time.perf_counter()
         try:
-            text, usage = ollama.chat(SYSTEM, current, max_tokens=MAX_TOKENS, schema=SCHEMA, temperature=0.3 if retried else 0,
-                                      timeout=10)      # a normal answer takes 1-3 s; a stuck call must not eat the budget
+            text, usage = ollama.chat(
+                SYSTEM, current, max_tokens=MAX_TOKENS, schema=SCHEMA, temperature=0.3 if retried else 0, timeout=10
+            )  # a normal answer takes 1-3 s; a stuck call must not eat the budget
             reply = json.loads(text)
-            reply = {"found": bool(reply.get("found")), "answer": str(reply.get("answer") or ""),
-                     "cited": [str(c) for c in reply.get("cited") or []]}
+            reply = {
+                "found": bool(reply.get("found")),
+                "answer": str(reply.get("answer") or ""),
+                "cited": [str(c) for c in reply.get("cited") or []],
+            }
         except Exception as exc:
             debug["attempts"].append({"error": type(exc).__name__})
             if retried or (time.perf_counter() - started) * 1000 > BUDGET_MS:
                 break
             retried = True
             continue
-        step = {"ms": round((time.perf_counter() - start) * 1000), "found": reply["found"], "cited": reply["cited"],
-                "prompt_tokens": usage["prompt_tokens"], "completion_tokens": usage["completion_tokens"]}
+        step = {
+            "ms": round((time.perf_counter() - start) * 1000),
+            "found": reply["found"],
+            "cited": reply["cited"],
+            "prompt_tokens": usage["prompt_tokens"],
+            "completion_tokens": usage["completion_tokens"],
+        }
         debug["attempts"].append(step)
         if not reply["found"]:
             again = None if debug.get("corrective") else _corrective(question, user, searched, passages, debug, started)
@@ -511,8 +617,11 @@ def answer(question, user, lang=None, answer_lang=None, style=None, facts=None, 
             debug["refusal"] = "the passages do not answer, said the model"
             return finish(words["not_found"], "not_found", retrieved=retrieved)
         cited_passages = [labels[c] for c in reply["cited"] if c in labels]
-        problem = step["check"] = check(reply, labels, question, facts, answer_lang, disagreements) \
-            or band_problem(reply["answer"], band) or list_problem(reply["answer"], asked, cited_passages, answer_lang == "fr")
+        problem = step["check"] = (
+            check(reply, labels, question, facts, answer_lang, disagreements)
+            or band_problem(reply["answer"], band)
+            or list_problem(reply["answer"], asked, cited_passages, answer_lang == "fr")
+        )
         last = retried or (time.perf_counter() - started) * 1000 > BUDGET_MS
         note = ""
         if problem and problem.startswith(LIST) and last:
@@ -520,8 +629,9 @@ def answer(question, user, lang=None, answer_lang=None, style=None, facts=None, 
         if problem and problem.startswith(BAND) and last:
             # The row is known: the code writes it rather than refusing.
             reply["answer"], step["check"] = band_answer(band, answer_lang), "band row written by the code"
-            reply["cited"] = [c for c in labels if (labels[c].source_id, labels[c].locator) == (band["source_id"], band["locator"])] \
-                or reply["cited"]
+            reply["cited"] = [
+                c for c in labels if (labels[c].source_id, labels[c].locator) == (band["source_id"], band["locator"])
+            ] or reply["cited"]
             problem = None
         if problem and problem.startswith(CONFLICT) and last:
             # Everything else passed: the code names the other document instead of throwing the answer away.
@@ -533,16 +643,20 @@ def answer(question, user, lang=None, answer_lang=None, style=None, facts=None, 
             text = f"{text} {note}".strip()
             if old_version:
                 text = f"{text} {OLD_VERSION_NOTE[answer_lang]}"
-            named = [other for first, other, unit in disagreements if first in reply["cited"]
-                     and numbers(text) & amounts(labels[other].text).get(unit, set())]
+            named = [
+                other
+                for first, other, unit in disagreements
+                if first in reply["cited"] and numbers(text) & amounts(labels[other].text).get(unit, set())
+            ]
             cited = list(dict.fromkeys([c for c in reply["cited"] if c in labels] + named))
-            sources = [{"source_id": labels[c].source_id, "locator": labels[c].locator, "snippet": snippet(labels[c], text)}
-                       for c in cited]
+            sources = [{"source_id": labels[c].source_id, "locator": labels[c].locator, "snippet": snippet(labels[c], text)} for c in cited]
             return finish(text, "ok", sources, retrieved)
         if last:
             debug["refusal"] = "the answer failed the checks twice" if retried else "time budget spent"
             return finish(words["not_found"], "unchecked", retrieved=retrieved)
         retried = True
-        current = f"{prompt}\n\nYour previous answer was refused: {problem}.\nPrevious answer: {json.dumps(reply, ensure_ascii=False)[:600]}"
+        current = (
+            f"{prompt}\n\nYour previous answer was refused: {problem}.\nPrevious answer: {json.dumps(reply, ensure_ascii=False)[:600]}"
+        )
     debug["refusal"] = "the answer failed the checks twice"
     return finish(words["not_found"], "unchecked", retrieved=retrieved)

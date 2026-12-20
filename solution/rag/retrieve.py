@@ -6,6 +6,7 @@
   no model); the better of the two sets is kept. Abstain only if both fail.
 - Every decision is returned in `debug`: candidates with their scores, filters, the corrective search, what was kept.
 """
+
 import os
 import re
 import time
@@ -18,9 +19,9 @@ from nl2sql import reranker
 from nl2sql.text import fold
 from rag import glossary
 
-DENSE_K = FULL_TEXT_K = 20      # candidates of each search
-RRF_K = 60                      # usual constant of reciprocal rank fusion
-RERANK_K = 15                   # candidates given to the cross-encoder
+DENSE_K = FULL_TEXT_K = 20  # candidates of each search
+RRF_K = 60  # usual constant of reciprocal rank fusion
+RERANK_K = 15  # candidates given to the cross-encoder
 # Passages given to the model. Section chunks are short (about 150 tokens): 8 of them cost little to read, and with
 # only 5 an answer in a lower-ranked chunk of another file was missed (DOC-008).
 TOP_K = int(os.getenv("RAG_TOP_K", "8"))
@@ -40,12 +41,18 @@ ACCESS = {"employee": ["all"], "manager": ["all", "managers"], "hr_admin": ["all
 NEIGHBOUR_CHARS = 400
 
 # The user asks about a former version: archived documents may answer.
-OLD_VERSION = re.compile(r"\b(ancienne?s?|precedente?s?|anterieure?s?|archiv\w*|obsolete|perime\w*|avant (la|le) (nouvelle?|v\d)|"
-                         r"v ?\d\b|version \d|old(er)?|previous|former|earlier|outdated|superseded|used to)\b")
-MONTHS = "janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre|january|february|march|april|may|june|" \
-         "july|august|september|october|november|december"
-COLUMNS = ("chunk_id, source_id, locator, title, section, text, status, version, doc_type, modified, superseded_by, page, "
-           "is_table, prev_chunk_id, next_chunk_id, effective_from")
+OLD_VERSION = re.compile(
+    r"\b(ancienne?s?|precedente?s?|anterieure?s?|archiv\w*|obsolete|perime\w*|avant (la|le) (nouvelle?|v\d)|"
+    r"v ?\d\b|version \d|old(er)?|previous|former|earlier|outdated|superseded|used to)\b"
+)
+MONTHS = (
+    "janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre|january|february|march|april|may|june|"
+    "july|august|september|october|november|december"
+)
+COLUMNS = (
+    "chunk_id, source_id, locator, title, section, text, status, version, doc_type, modified, superseded_by, page, "
+    "is_table, prev_chunk_id, next_chunk_id, effective_from"
+)
 
 
 @dataclass
@@ -67,8 +74,8 @@ class Passage:
     next_chunk_id: str
     effective_from: object
     scores: dict = field(default_factory=dict)
-    context: str = ""           # text given to the model: the chunk with the end of the previous one and the start of the next
-    not_in_force: list = field(default_factory=list)       # dates after the reference date found in the passage
+    context: str = ""  # text given to the model: the chunk with the end of the previous one and the start of the next
+    not_in_force: list = field(default_factory=list)  # dates after the reference date found in the passage
 
     @property
     def score(self):
@@ -88,7 +95,7 @@ class Passage:
         return 2 if path.endswith(".pdf") or (self.doc_type or "").lower() in ("policy", "agreement", "politique", "accord") else 1
 
 
-DEFAULT_STRATEGY = "section"        # measured best with the embeddings (rag/benchmark.py, step 4b)
+DEFAULT_STRATEGY = "section"  # measured best with the embeddings (rag/benchmark.py, step 4b)
 
 
 def strategy():
@@ -124,13 +131,16 @@ def _search(con, text, vector, name, archived, access):
     status = "" if archived else "AND status NOT IN ('archived', 'superseded', 'draft') AND superseded_by IS NULL"
     where = f"strategy = %s AND access = ANY(%s) {status}"
     dense = con.execute(
-        f"SELECT chunk_id, 1 - (embedding <=> %s::vector) FROM app.doc_chunks WHERE {where} "
-        "ORDER BY embedding <=> %s::vector LIMIT %s", (vector, name, access, vector, DENSE_K)).fetchall()
+        f"SELECT chunk_id, 1 - (embedding <=> %s::vector) FROM app.doc_chunks WHERE {where} ORDER BY embedding <=> %s::vector LIMIT %s",
+        (vector, name, access, vector, DENSE_K),
+    ).fetchall()
     # Any word of the question may match (OR), the ranking does the rest.
     full_text = con.execute(
         "WITH q AS (SELECT nullif(replace(plainto_tsquery('french', unaccent(%s))::text, ' & ', ' | '), '')::tsquery AS q) "
         f"SELECT chunk_id, ts_rank_cd(fts, q.q) FROM app.doc_chunks, q WHERE q.q IS NOT NULL AND fts @@ q.q AND {where} "
-        "ORDER BY 2 DESC LIMIT %s", (text, name, access, FULL_TEXT_K)).fetchall()
+        "ORDER BY 2 DESC LIMIT %s",
+        (text, name, access, FULL_TEXT_K),
+    ).fetchall()
     return dense, full_text
 
 
@@ -175,8 +185,7 @@ def _best(passages):
     return max(p.scores["rerank"] for p in passages) if "rerank" in passages[0].scores else max(p.scores["dense"] for p in passages)
 
 
-def retrieve(question, *, role="employee", archived=None, top_k=TOP_K, rerank=None, corrective=None, search_text=None,
-             dense_text=None):
+def retrieve(question, *, role="employee", archived=None, top_k=TOP_K, rerank=None, corrective=None, search_text=None, dense_text=None):
     """-> (passages, debug). archived: None or False = current documents only (rag.answer says when an old version is asked).
 
     search_text: the text searched, when it is not the question (the French version of an English question). The
@@ -185,12 +194,20 @@ def retrieve(question, *, role="employee", archived=None, top_k=TOP_K, rerank=No
     """
     started, timings = time.perf_counter(), {}
     text = search_text or question
-    archived = False if archived is None else archived     # never cited: an old version is answered from the one in force
+    archived = False if archived is None else archived  # never cited: an old version is answered from the one in force
     rerank = RERANK if rerank is None else rerank
     corrective = CORRECTIVE if corrective is None else corrective
     access = ACCESS.get(role, ACCESS["employee"])
-    debug = {"strategy": None, "archived_allowed": archived, "access": access, "searched": text, "candidates": [],
-             "filtered": [], "selected": [], "timings": timings}
+    debug = {
+        "strategy": None,
+        "archived_allowed": archived,
+        "access": access,
+        "searched": text,
+        "candidates": [],
+        "filtered": [],
+        "selected": [],
+        "timings": timings,
+    }
     name = debug["strategy"] = strategy()
     if not name:
         return [], debug
@@ -222,8 +239,10 @@ def retrieve(question, *, role="employee", archived=None, top_k=TOP_K, rerank=No
         p.not_in_force = future_dates(p.text)
         if p.effective_from and p.effective_from > REFERENCE_DATE:
             p.not_in_force.insert(0, p.effective_from.isoformat())
-    debug["selected"] = [{"chunk_id": p.chunk_id, "source_id": p.source_id, "score": p.score, "current": p.current,
-                          "not_in_force": p.not_in_force} for p in kept]
+    debug["selected"] = [
+        {"chunk_id": p.chunk_id, "source_id": p.source_id, "score": p.score, "current": p.current, "not_in_force": p.not_in_force}
+        for p in kept
+    ]
     timings["total_ms"] = round((time.perf_counter() - started) * 1000)
     return kept, debug
 
@@ -235,17 +254,27 @@ def _rerank_text(p):
 def _expand(con, passages, access):
     """Neighbours give the start of a list or the end of a sentence cut by the chunking. Tables are kept whole, alone."""
     ids = [n for p in passages if not p.is_table for n in (p.prev_chunk_id, p.next_chunk_id) if n]
-    near = dict(con.execute("SELECT chunk_id, text FROM app.doc_chunks WHERE chunk_id = ANY(%s) AND access = ANY(%s)",
-                            (ids, access)).fetchall()) if ids else {}
+    near = (
+        dict(
+            con.execute("SELECT chunk_id, text FROM app.doc_chunks WHERE chunk_id = ANY(%s) AND access = ANY(%s)", (ids, access)).fetchall()
+        )
+        if ids
+        else {}
+    )
     chosen = {p.chunk_id for p in passages}
     for p in passages:
         before = near.get(p.prev_chunk_id, "") if not p.is_table and p.prev_chunk_id not in chosen else ""
         after = near.get(p.next_chunk_id, "") if not p.is_table and p.next_chunk_id not in chosen else ""
-        p.context = "\n".join(x for x in (f"[…] {before[-NEIGHBOUR_CHARS:]}" if before else "", p.text,
-                                           f"{after[:NEIGHBOUR_CHARS]} […]" if after else "") if x)
+        p.context = "\n".join(
+            x
+            for x in (f"[…] {before[-NEIGHBOUR_CHARS:]}" if before else "", p.text, f"{after[:NEIGHBOUR_CHARS]} […]" if after else "")
+            if x
+        )
         if p.is_table:
-            tables = con.execute("SELECT data FROM app.doc_tables WHERE source_id = %s AND (locator = %s OR page = %s) "
-                                 "AND access = ANY(%s)", (p.source_id, p.locator, p.page, access)).fetchall()
+            tables = con.execute(
+                "SELECT data FROM app.doc_tables WHERE source_id = %s AND (locator = %s OR page = %s) AND access = ANY(%s)",
+                (p.source_id, p.locator, p.page, access),
+            ).fetchall()
             p.context += "".join("\n" + render_table(t[0]) for t in tables)
 
 

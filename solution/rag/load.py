@@ -7,6 +7,7 @@ Idempotent: a chunk whose title, section and text did not change keeps its embed
 files are deleted. Every source_id must be a file of the HR corpus (core.corpus), otherwise nothing is loaded.
 Writes with the administrator connection: the API only reads the index.
 """
+
 import argparse
 import hashlib
 import json
@@ -24,13 +25,29 @@ log = logging.getLogger("rag.load")
 DEFAULT_DIR = Path(os.getenv("INGESTION_OUT_DIR", Path(__file__).resolve().parents[1] / "ingestion" / "out"))
 CHUNKS, TABLES, REPORT = "chunks.jsonl", "structured_tables.jsonl", "sanitization_report.jsonl"
 REQUIRED = ("chunk_id", "source_id", "strategy", "locator", "text", "status", "content_hash")
-OPTIONAL = ("position", "title", "section", "lang", "version", "doc_type", "extraction", "modified", "superseded_by", "page",
-            "is_table", "prev_chunk_id", "next_chunk_id", "n_tokens", "effective_from", "access")
+OPTIONAL = (
+    "position",
+    "title",
+    "section",
+    "lang",
+    "version",
+    "doc_type",
+    "extraction",
+    "modified",
+    "superseded_by",
+    "page",
+    "is_table",
+    "prev_chunk_id",
+    "next_chunk_id",
+    "n_tokens",
+    "effective_from",
+    "access",
+)
 # Who may read a passage (db/persistent/081): missing = every employee. Any other value stops the load.
 ACCESS = ("all", "managers", "hr")
 TABLE_REQUIRED = ("source_id", "content_hash")
 BATCH = 16
-MAX_TEXT = 20000        # characters: a chunk larger than that is a broken extraction
+MAX_TEXT = 20000  # characters: a chunk larger than that is a broken extraction
 
 
 class BadInput(ValueError):
@@ -62,7 +79,7 @@ def validate(chunks, tables, check):
         if len(c["text"]) > MAX_TEXT:
             raise BadInput(f"chunk {c['chunk_id']}: text longer than {MAX_TEXT} characters")
         seen.add(c["chunk_id"])
-        c["source_id"] = check(c["source_id"])       # raises corpus.NotInCorpus
+        c["source_id"] = check(c["source_id"])  # raises corpus.NotInCorpus
         c["access"] = c.get("access") or "all"
         if c["access"] not in ACCESS:
             raise BadInput(f"chunk {c['chunk_id']}: access {c['access']!r} is not one of {', '.join(ACCESS)}")
@@ -111,7 +128,7 @@ def load(folder=DEFAULT_DIR, con=None, check=corpus.check, embed=ollama.embed, c
             known = dict(con.execute("SELECT chunk_id, embed_hash FROM app.doc_chunks").fetchall())
             todo = [c for c in chunks if known.get(c["chunk_id"]) != embed_hash(c)]
             for i in range(0, len(todo), BATCH):
-                batch = todo[i:i + BATCH]
+                batch = todo[i : i + BATCH]
                 for c, v in zip(batch, embed([embedding_text(c) for c in batch])):
                     _upsert(con, c, v)
             # Metadata may change without the text (status archived, superseded_by): always refreshed.
@@ -127,8 +144,18 @@ def load(folder=DEFAULT_DIR, con=None, check=corpus.check, embed=ollama.embed, c
                     "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (table_id) DO UPDATE SET source_id = EXCLUDED.source_id, "
                     "locator = EXCLUDED.locator, page = EXCLUDED.page, title = EXCLUDED.title, status = EXCLUDED.status, "
                     "content_hash = EXCLUDED.content_hash, access = EXCLUDED.access, data = EXCLUDED.data, loaded_at = now()",
-                    (t["table_id"], t["source_id"], t.get("locator"), t.get("page"), t.get("title"), t.get("status"),
-                     t["content_hash"], t["access"], Jsonb(t)))
+                    (
+                        t["table_id"],
+                        t["source_id"],
+                        t.get("locator"),
+                        t.get("page"),
+                        t.get("title"),
+                        t.get("status"),
+                        t["content_hash"],
+                        t["access"],
+                        Jsonb(t),
+                    ),
+                )
             con.execute("DELETE FROM app.doc_tables WHERE NOT (table_id = ANY(%s))", ([t["table_id"] for t in tables],))
     finally:
         if own:
@@ -146,15 +173,20 @@ def _values(c):
 
 
 def _upsert(con, c, embedding):
-    row = _values(c) | {"embedding": vector(embedding), "embed_hash": embed_hash(c),
-                        "fts_head": " ".join(x for x in (c.get("title"), c.get("section")) if x)}
+    row = _values(c) | {
+        "embedding": vector(embedding),
+        "embed_hash": embed_hash(c),
+        "fts_head": " ".join(x for x in (c.get("title"), c.get("section")) if x),
+    }
     columns = ", ".join(FIELDS)
     con.execute(
         f"INSERT INTO app.doc_chunks ({columns}, fts, embedding, embed_hash) VALUES ({', '.join(f'%({f})s' for f in FIELDS)}, "
         "setweight(to_tsvector('french', unaccent(%(fts_head)s)), 'A') || to_tsvector('french', unaccent(%(text)s)), %(embedding)s, "
         "%(embed_hash)s) "
         f"ON CONFLICT (chunk_id) DO UPDATE SET ({columns}, fts, embedding, embed_hash, loaded_at) = "
-        f"({', '.join(f'EXCLUDED.{f}' for f in FIELDS)}, EXCLUDED.fts, EXCLUDED.embedding, EXCLUDED.embed_hash, now())", row)
+        f"({', '.join(f'EXCLUDED.{f}' for f in FIELDS)}, EXCLUDED.fts, EXCLUDED.embedding, EXCLUDED.embed_hash, now())",
+        row,
+    )
 
 
 def _metadata(con, c):
@@ -166,12 +198,13 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     parser = argparse.ArgumentParser()
     parser.add_argument("--dir", type=Path, default=DEFAULT_DIR)
-    parser.add_argument("--clean-source", action="append", default=[], metavar="SOURCE_ID",
-                        help="reload this document from scratch (repeatable)")
+    parser.add_argument(
+        "--clean-source", action="append", default=[], metavar="SOURCE_ID", help="reload this document from scratch (repeatable)"
+    )
     args = parser.parse_args()
     folder = args.dir
     if not (folder / CHUNKS).is_file():
-        print(f"no {CHUNKS} in {folder}: document index left as it is")       # not an error: ingestion not delivered yet
+        print(f"no {CHUNKS} in {folder}: document index left as it is")  # not an error: ingestion not delivered yet
         return
     try:
         print("document index:", load(folder, clean=args.clean_source))

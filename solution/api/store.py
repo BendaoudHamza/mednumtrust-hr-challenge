@@ -1,4 +1,5 @@
 """Writes to the monitoring tables, with the mnt_api role."""
+
 from psycopg.types.json import Jsonb
 
 from core.database import pool
@@ -6,15 +7,27 @@ from core.database import pool
 
 def log_interaction(req, res, message_id, latency_ms):
     row = {
-        "message_id": message_id, "session_id": req.session_id, "employee_id": req.user.employee_id,
-        "role": req.user.role, "question": req.message, "rewritten_question": res.rewritten_question,
-        "route": res.route, "retrieved": Jsonb([r.model_dump() for r in res.retrieved]),
-        "sources": Jsonb([s.model_dump() for s in res.sources]), "sql": res.sql,
+        "message_id": message_id,
+        "session_id": req.session_id,
+        "employee_id": req.user.employee_id,
+        "role": req.user.role,
+        "question": req.message,
+        "rewritten_question": res.rewritten_question,
+        "route": res.route,
+        "retrieved": Jsonb([r.model_dump() for r in res.retrieved]),
+        "sources": Jsonb([s.model_dump() for s in res.sources]),
+        "sql": res.sql,
         "sql_row_count": len(res.sql_result.rows) if res.sql_result else None,
-        "answer": res.answer, "refused": res.refused, "needs_clarification": res.needs_clarification,
-        "guardrail_decisions": Jsonb(res.guardrail_decisions), "model": res.model,
-        "prompt_tokens": res.prompt_tokens, "completion_tokens": res.completion_tokens,
-        "latency_ms": latency_ms, "failure": res.failure, "debug": Jsonb(res.debug),
+        "answer": res.answer,
+        "refused": res.refused,
+        "needs_clarification": res.needs_clarification,
+        "guardrail_decisions": Jsonb(res.guardrail_decisions),
+        "model": res.model,
+        "prompt_tokens": res.prompt_tokens,
+        "completion_tokens": res.completion_tokens,
+        "latency_ms": latency_ms,
+        "failure": res.failure,
+        "debug": Jsonb(res.debug),
     }
     columns = ", ".join(row)
     values = ", ".join(f"%({c})s" for c in row)
