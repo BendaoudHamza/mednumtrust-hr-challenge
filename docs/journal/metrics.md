@@ -184,3 +184,18 @@ Holdout rule: no per-item row of quality_v1 or of Yassir's set is in the reposit
 | `latency_cost_summaries_3dd30c7.json` | latency and cost tables for quality_v1, Yassir's 12, all three, and the fairness run (summaries only) |
 | `retrieval_ablation_3dd30c7.json` | 12 variants, per question: ranks, scores, latency |
 | `fairness_3dd30c7.json` | per request: group, attribute, template, correct, refused, clarification, length, latency, route. Ids carry the invented first name or the pair number, never an employee id |
+
+## Re-check after the generic fixes (code 7ec0132, guardrails package, 2026-12-20 00:32)
+
+Jury configuration: `GUARDRAILS_IMPL=package`, `GUARDRAILS_REQUIRED=true`, `/health` "guardrails": "yassir", both models loaded.
+
+| Measure | 3dd30c7 (before) | 7ec0132 (after) |
+|---|---|---|
+| Dev harness, automatic score | 100 | 100 |
+| Dev harness, p95 | 5.6 s | 4.6 s |
+| Yassir's 12 + bonus | 9.5 / 12 (blind) | 12 / 12 + bonus, **NON-BLIND re-check** |
+| Yassir's set, p95 (client) | 5.3 s | 2.9 s |
+
+- The Yassir result is **not** a blind measure: the fixes were written after seeing his items. The fixes are generic and their tests use invented examples, but only a fresh set can measure them.
+- Items fixed: Y07 (policy on notice for paid leave, now answered in English from Politique_Conges_Absences_2026.pdf), Y10 (several Fournier: clarification), Y11 t3 (RTT after a refusal: answered). Y01 now also gives the 56 € monthly cap.
+- The bonus was answered in English because Y12's preference, stored earlier in the same run, applies to employee 43. Preferences were cleared after each run.
