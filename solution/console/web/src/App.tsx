@@ -1,7 +1,12 @@
 import { Header, HeaderGlobalBar, HeaderName, SkipToContent, Theme } from '@carbon/react';
 import { useEffect, useState } from 'react';
-import { LanguageToggle, PageFooter, PartnerLogos, SpaceSwitcher } from './components/Shell';
-import { MONITORING_PAGES, TEXTS, loadLang, saveLang, type Lang, type MonitoringPage, type Space } from './i18n';
+import { PageFooter, PartnerLogos, SpaceSwitcher } from './components/Shell';
+import { MONITORING_PAGES, TEXTS, type Lang, type MonitoringPage, type Space } from './i18n';
+
+// The console's interface is French only. The English texts and the toggle (components/Shell: LanguageToggle,
+// i18n: loadLang / saveLang) stay in the code, not exposed. This is the interface only: the assistant still answers in
+// the language of the question or of the user's stored preference.
+const UI_LANG: Lang = 'fr';
 import logoWhite from './assets/brand/mnt-rh-logo-white.png';
 import markWhite from './assets/brand/mnt-rh-mark-white.png';
 import ChatPage from './pages/Chat';
@@ -22,7 +27,7 @@ export function parseRoute(hash: string): Route {
 
 export default function App() {
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash));
-  const [lang, setLang] = useState<Lang>(loadLang);
+  const lang = UI_LANG;
   const t = TEXTS[lang];
 
   useEffect(() => {
@@ -52,13 +57,6 @@ export default function App() {
         </HeaderName>
         <PartnerLogos lang={lang} />
         <HeaderGlobalBar className="vc-header__actions">
-          <LanguageToggle
-            lang={lang}
-            onChange={(next) => {
-              setLang(next);
-              saveLang(next);
-            }}
-          />
           <SpaceSwitcher space={route.space} lang={lang} />
         </HeaderGlobalBar>
       </Header>
