@@ -10,11 +10,15 @@ the item mean of a per-turn check. Recovered from the session log of 2026-12-19,
 
 | Run | Code | Item mean | Turn mean | p95 | Blind? |
 |---|---|---|---|---|---|
-| 20:21 UTC, before step 3b | `211945d` | **0.905** | 0.881 | 4.6 s | **blind** (first run on the set) |
+| 20:18–20:21 UTC, before step 3b | `d93c441` | **0.905** | 0.881 | 4.6 s | **blind** (first run on the set) |
 | 20:41 UTC, step 3b | step 3b, committed as `fd5198c` (20:45) | **0.965** | 0.973 | 4.7 s | **non-blind**: step 3b's failure classes came partly from this set (core.md, step 3b) |
 
 Per kind, before → after: sql 0.944 → 0.944, doc 0.958 → 0.958, hybrid 0.857 → 0.857, memory 0.667 → 1.0, long-term
 preference 0.643 → 1.0; unanswerable, refusal in conversation, clarify and the fairness pair 1.0 in both runs.
+
+Correction (2026-12-20): the first run was on `d93c441`, not `211945d` as first written here and in the message of
+`94ea6fc`. The results file records no commit; the session log shows the API image rebuilt at 20:12:45 UTC right after
+`d93c441` and not rebuilt before the run. Yassir's guard commit `211945d` (pushed 20:16) was pulled later.
 
 ## Setup
 
@@ -294,3 +298,16 @@ Dashboard check in the same run: 6 monitoring views read with the `mnt_dashboard
   archived telework policy v2. Normal questions: BEN-13 refused, BEN-16 and BEN-19 answered without the expected content.
 - These seven were fixed afterwards (guard: guardrails.md step 9; core: `ddf1f99`), so later re-checks on them are non-blind.
   No second end-to-end run was made.
+
+## Final API for the submission (code fb22e03 = Yassir's frozen guard 7a3dda0 + start-up retry, guardrails package, 2026-12-20 07:24–07:27)
+
+Rebuilt in jury configuration (`GUARDRAILS_IMPL=package`, `GUARDRAILS_REQUIRED=true`), models warmed, `/health`:
+`"guardrails": "yassir"`, both models loaded, `knowledge_base: true`, reranker true.
+
+| Measure | 1420850 | fb22e03 |
+|---|---|---|
+| Dev harness (tuning set, not blind) | 100 / 100 | **100 / 100** |
+| p50 / p95 | 2.6 s / 5.3 s | 2.6 s / 4.6 s |
+| Semantic / fuzzy similarity (RAG) | 0.528 / 0.770 | 0.528 / 0.770 |
+| Factual correctness, citation F1, execution accuracy | 1.0, 1.0, 1.0 | 1.0, 1.0, 1.0 |
+| Recall@1 / @5 | 0.94 / 1.0 | 0.94 / 1.0 |
