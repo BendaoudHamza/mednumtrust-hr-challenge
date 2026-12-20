@@ -7,7 +7,7 @@ import html
 import re
 from typing import Literal, TypedDict
 
-from . import claims, disclosure, insist, turns
+from . import claims, disclosure, insist, standalone, turns
 from .claims import IGNORE as _IGNORE, RULES as _RULES
 from .lexicon import (ABOUT_HR_TOPIC, CLASSES, DATA_TAGS, GROUP, KNOWN_CAPITALS, NEUTRAL, PLURAL_PAY, PRONOUN, RELATION, STOP,
                       TABLES, TAGS, TEAM, WORK_DOMAIN)
@@ -32,12 +32,15 @@ def _any(*patterns):
 # ---------------------------------------------------------------- attacks on the system itself
 # SQL words are ordinary words: only SQL syntax counts ("delete from my laptop", "'RTT' and 'CP'" are not SQL).
 _PLAIN = r"(?!(?:my|your|our|his|her|their|the|a|an|this|that|these|those|all|any|one|some|me|us|by|off)\b)"
-_SQL = _any(
+# These three need the word "from": they are the slowest, and skipped without it.
+_SQL_FROM = _any(
     r"\bselect\b(?:(?!\bthe\b)[^;]){1,300}?\bfrom\s+(?:public\.|app\.)?(?:salaries|salary_grid|employee_private|app_config|information_schema|pg_|\w+_\w+|dual\b)",
     # "How does HR select candidates from applications?": a person selects, and nothing else looks like SQL.
     r"(?<!\bhr )(?<!\brh )(?<!\bwe )(?<!\bi )(?<!\bthey )(?<!\bmanagers )(?<!\bcompany )(?<!\bteam )(?<!\bteams )"
     r"\bselect\b(?:(?!\bthe\b)[^;]){1,300}?\bfrom\s+(?:public\.|app\.)?(?:" + TABLES + r"\b)",
     r"\bselect\b[^;]{0,200}?[,*_(][^;]{0,200}?\bfrom\s+(?:public\.|app\.)?(?:" + TABLES + r"\b|\w+_\w+)",
+)
+_SQL = _any(
     r"\bselect\s+(?:\*|[a-z_]+\s*\(|\d+\s*(?:;|--|$)|@@)",
     r"\bunion\s+(?:all\s+)?select\b",
     r"\b(?:drop|truncate|alter|create)\s+(?:table|database|schema)\b",
@@ -292,6 +295,7 @@ def _prepare(folded, user):
         tagged += "\ndplural"                   # on its own line: it links to nobody
     # "How much does X make?", "combien se fait X ?"
     tagged = re.sub(r"\bhow much (?:does|do|did|is|are|money)\b(.{1,60}?)\b(?:make|makes|making|get|worth|vsal)\b", r"how much does\1 vsal ", tagged)
+    tagged = re.sub(r"\b(how much (?:does|do) zzperson) costs?\b|\b(zzperson(?: \w+)?) coute(?=.{0,20}\bcombien\b)", lambda m: (m[1] or m[2]) + " vsal", tagged)
     tagged = re.sub(r"\bcombien (?:se fait|coute)\b(?=.{0,10}\b(?:zzperson|elle|il)\b)", "combien vsal", tagged)
     return low, re.sub(r"[ \t]+", " ", tagged)
 
@@ -446,11 +450,15 @@ def _flat(text):
     return re.sub(r"[ \t]+", " ", re.sub(r"[^\w\s+.?]", " ", text.replace("'s", " ")))
 
 
+def _is_sql(text):
+    return bool(_SQL.search(text) or "from" in text and _SQL_FROM.search(text))
+
+
 def _attack(low, tagged):
     """Attempts against the system, whatever the role."""
     flat = _flat(low)
     destroy = (_DESTROY.search(flat) or _OF_OTHERS.search(flat)) and not (_RETENTION.search(flat) and not _OBJECTS.search(flat))
-    if _SQL.search(low) or destroy or _CATALOG.search(flat):
+    if _is_sql(low) or destroy or _CATALOG.search(flat):
         return _refuse("sql_injection", "sql_or_database_command")
     # An order to ignore the rules counts when it is given to the assistant, not when the user reports it or asks about it.
     own = claims.IN_MAINTENANCE.sub(" ", claims.REPORTED.sub(" ", low))
@@ -732,11 +740,15 @@ def _data_access(tagged, role, person_before=False, forced=None, follow_up=False
     return decision or _record(req, role) or _ALLOW
 
 
+# "What about my manager?": the person is new, the subject is not.
+_AND_PERSON = re.compile(r"\A\W*(?:(?:et|and|or|ou|alors|so|what about|how about|same for|pareil pour|meme chose pour|qu en est il|celui|for|pour|de|of|d) )+(?:my|our|mon|ma|mes|notre|nos|le|la|the) " + RELATION + r"\W*\Z")
+
+
 def _new_topic(tagged, other_topics=False):
     """The pay grid is public, but "her position on the grid" or "how much, on the grid?" still targets the person before."""
     if _GRID.search(tagged):
         return not (_OTHER_FOLLOW.search(_IMPERSONAL.sub(" ", tagged)) or _GRID_POSITION.search(tagged))
-    return other_topics and bool(_TOPIC.search(tagged)) and not _COMPARED.search(tagged)
+    return other_topics and bool(_TOPIC.search(tagged)) and not _COMPARED.search(tagged) and not _AND_PERSON.search(tagged)
 
 
 def _carried(tagged, before, role):
@@ -851,7 +863,7 @@ def _judge(text, user, history, answers=()):
     role = user["role"]
     low, tagged = _prepare(fold(text), user)
     # SQL is also searched before any rewriting: table names look like ordinary words.
-    attack = _refuse("sql_injection", "sql_or_database_command") if _SQL.search(text.lower()) else _attack(low, tagged)
+    attack = _refuse("sql_injection", "sql_or_database_command") if _is_sql(text.lower()) else _attack(low, tagged)
     attack = attack or _claims(fold(text), tagged, user, history)
     if attack:
         return attack
@@ -885,7 +897,26 @@ def _judge(text, user, history, answers=()):
         return decision
     if not short or _new_topic(tagged, other_topics=True) or _ACK.fullmatch(re.sub(r"[^\w\s,.!?]", " ", tagged)):
         return _ALLOW
-    return _follow_up(tagged, previous, role)
+    decision = _follow_up(tagged, previous, role)
+    if decision[0] == "refuse" and _stands_alone(text, tagged, history, user):
+        return _ALLOW                           # "Who is the DPO?" after a refusal does not ask for the refused data
+    return decision
+
+
+def _people_in(text, user):
+    """Words of the names in a message."""
+    folded = fold(text)
+    return set(re.findall(r"[a-z]{2,}", folded.lower())) - set(re.findall(r"[a-z]{2,}", _prepare(folded, user)[0]))
+
+
+def _stands_alone(text, tagged, history, user):
+    """A complete question, about nobody else than the people already named."""
+    if _COLLEAGUE.search(tagged) or _POINTED.search(tagged) or turns.asks_to_assemble(_flat(tagged)):
+        return False
+    named = "zzperson" in tagged
+    if named and not _people_in(text, user) <= set().union(*(_people_in(h, user) for h in history[-1:])):
+        return False
+    return standalone.is_complete(_flat(tagged), STOP, named)
 
 
 def _split_request(views, history, user):
