@@ -161,7 +161,7 @@ def answer(question, user, lang=None, context=None, *, exclude=(), model=None, a
         if small:
             debug["small_group"] = True         # a k >= 5 refusal: counted by the monitoring dashboard
         text = words["small_group"] if small else \
-            phrasing.build(outcome, sentence, question, answer_lang, style)
+            phrasing.build(outcome, sentence, question, answer_lang, style, sql)
         return finish(text, "ok" if outcome.rows else "empty",
                       sql=execution.display_sql(sql, user), sql_result={"columns": outcome.columns, "rows": outcome.rows})
     return finish(words["failed"], "failed")

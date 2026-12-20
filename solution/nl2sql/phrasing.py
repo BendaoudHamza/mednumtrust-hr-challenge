@@ -15,14 +15,16 @@ TEXT = {
            "which_person": "Plusieurs personnes s'appellent {} : laquelle ? Précisez le prénom et le nom, ou le département.", "more": "… la liste complète est plus longue.",
            "empty": "non renseigné", "yes": "oui", "no": "non",
            "failed": "Je n'ai pas pu répondre à cette question à partir de la base RH. Pouvez-vous la reformuler ?",
-           "not_covered": "Je ne trouve pas cette information dans la base RH."},
+           "not_covered": "Je ne trouve pas cette information dans la base RH.",
+           "taken": "Jours pris : {}.", "remaining": "Solde restant : {} jours."},
     "en": {"none": "There is no result: no employee or record matches this request.",
            "one": "The result is {}.", "many": "Here is the result:", "small_group": "I cannot give this statistic: the group has fewer than 5 people.",
            "unknown_term": "I do not know the term \"{}\". What does it mean in the company?",
            "which_person": "Several people are called {}: which one? Please give the first and last name, or the department.", "more": "… the full list is longer.",
            "empty": "not set", "yes": "yes", "no": "no",
            "failed": "I could not answer this question from the HR database. Could you rephrase it?",
-           "not_covered": "I cannot find this information in the HR database."},
+           "not_covered": "I cannot find this information in the HR database.",
+           "taken": "Days taken: {}.", "remaining": "Remaining balance: {} days."},
 }
 
 
@@ -69,6 +71,34 @@ def subject(question, lang):
     return text[:1].upper() + text[1:]
 
 
+# The words of a sentence must name the metric the query computed: a count of days taken is not a "solde"
+# (the remaining balance), and a balance is not what was taken. The model sometimes keeps the word of the
+# previous turn after a correction, so the code checks the label against the selected expression.
+BALANCE_WORDS = re.compile(r"\b(soldes?|balances?|restants?|restantes?|reste\w*|remaining|left)\b", re.I)
+TAKEN_WORDS = re.compile(r"\b(pris|prises?|pos[ée]s?|consomm[ée]s?|taken|used)\b", re.I)
+
+
+def metric(sql):
+    """"taken", "remaining" or None, from the first selected expression of the query."""
+    m = re.search(r"\bselect\b(.*?)\bfrom\b", sql or "", re.I | re.S)
+    head = m[1].lower() if m else ""
+    if "taken_days" not in head:
+        return None
+    return "remaining" if re.search(r"accrued_days|carried_over_days", head) else "taken"
+
+
+def labelled(sentence, sql):
+    """The sentence, or None when its words contradict the metric of the query."""
+    kind = metric(sql)
+    if not sentence or not kind:
+        return sentence
+    if kind == "taken" and BALANCE_WORDS.search(sentence):
+        return None
+    if kind == "remaining" and TAKEN_WORDS.search(sentence) and not BALANCE_WORDS.search(sentence):
+        return None
+    return sentence
+
+
 def safe_sentence(sentence, question, single):
     """Keeps the model's sentence only if it states nothing the code cannot vouch for."""
     if not sentence or len(sentence) > 300 or re.search(r"[<>`\[\]|]|https?:|:current_|SELECT\b", sentence):
@@ -81,8 +111,9 @@ def safe_sentence(sentence, question, single):
     return sentence
 
 
-def build(outcome, sentence, question, lang, style=None):
-    """style: the lasting preferences {"length": "short" | "detailed", "format": "bullets" | "text"}."""
+def build(outcome, sentence, question, lang, style=None, sql=None):
+    """style: the lasting preferences {"length": "short" | "detailed", "format": "bullets" | "text"}.
+    sql: the query that gave the rows, so the label of the answer follows the metric it computed."""
     words, columns, rows = TEXT[lang], outcome.columns, outcome.rows
     style = style or {}
     shown = SHOWN[style.get("length")]
@@ -91,10 +122,13 @@ def build(outcome, sentence, question, lang, style=None):
     if not rows or all(v is None for r in rows for v in r):
         return words["none"]
     single = len(rows) == 1 and len(columns) == 1
-    sentence = safe_sentence(sentence, question, single)
+    sentence = labelled(safe_sentence(sentence, question, single), sql)
     if single:
         value = cell(rows[0][0], columns[0], lang)
         if not sentence:
+            kind = metric(sql)
+            if kind:
+                return words[kind].format(value)
             what = subject(question, lang)
             return f"{what}{' :' if lang == 'fr' else ':'} {value}." if what else words["one"].format(value)
         sentence = re.sub(r"(€|%)\s*(?=\1)", "", sentence.replace("{value}", value))
