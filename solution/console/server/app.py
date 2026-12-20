@@ -13,6 +13,7 @@ Nothing here connects to an HR table, and no exception text is ever returned (it
 import logging
 import os
 import re
+from datetime import datetime
 from pathlib import Path
 
 import httpx
@@ -147,13 +148,18 @@ async def feedback(body: FeedbackIn):
 
 
 @app.get("/metrics/{name}")
-def page(name: str, period: str = Query("24 h")):
+def page(name: str, period: str = Query("24 h"), since: str | None = Query(None, max_length=40)):
     if name not in metrics.PAGES:
         raise HTTPException(404, "unknown page")
     if period not in metrics.PERIODS:
         raise HTTPException(422, "unknown period")
+    if since is not None:
+        try:
+            since = datetime.fromisoformat(since.replace("Z", "+00:00")).isoformat()
+        except ValueError:
+            raise HTTPException(422, "since must be an ISO date and time") from None
     try:
-        return metrics.page(name, period)
+        return metrics.page(name, period, since=since)
     except Exception as exc:  # never the exception text: it may hold a host or a login name
         log.warning("metrics %s failed: %s", name, type(exc).__name__)
         return JSONResponse(

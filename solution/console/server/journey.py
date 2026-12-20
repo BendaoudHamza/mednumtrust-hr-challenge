@@ -35,6 +35,10 @@ JOURNEYS = 25
 REASON_CHARS = 40
 
 
+# The persona of one question, in the words a jury reads (no role code on screen).
+ROLE_LABEL = {"employee": "Salarié", "manager": "Manager", "hr_admin": "RH"}
+
+
 def _num(value):
     if value is None:
         return None
@@ -92,7 +96,6 @@ def path(row, events):
             if refused_input
             else "allow" + (" · neutralized" if any(e.get("neutralized") for e in inputs) else "")
         )
-        decision += f" ({inputs[0].get('mode')})" if _text(inputs[0].get("mode")) else ""
     else:
         decision = "no decision logged"
     steps.append(("input_guard", _ms(row, "input_guard"), decision))
@@ -187,7 +190,7 @@ def build(requests, guard_events):
                 journeys.append(
                     {
                         "time": None if created is None or pd.isna(created) else pd.Timestamp(created).isoformat(),
-                        "role": _text(row.get("role")) or "?",
+                        "role": ROLE_LABEL.get(_text(row.get("role")), "Autre"),
                         "question": data.clean_question(row.get("question_excerpt")) or "–",
                         "route": _text(row.get("route")) or "unknown",
                         "outcome": outcome(row),

@@ -17,6 +17,7 @@ import { ChevronDown, ChevronUp, Document, Renew, SendFilled, ThumbsDown, Thumbs
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { getPersonas, newSessionId, sendChat, sendFeedback, type ChatAnswer, type Persona } from '../api';
 import markBlue from '../assets/brand/mnt-rh-mark-blue.png';
+import { documentTitle, explanation } from '../explain';
 import { TEXTS, type Lang, type Texts } from '../i18n';
 
 interface Turn {
@@ -47,12 +48,14 @@ export function documentName(sourceId: string): string {
   return sourceId.split('/').pop() ?? sourceId;
 }
 
-function citedDocuments(a: ChatAnswer): string[] {
-  return [...new Set(a.sources.map((s) => documentName(s.source_id)))];
+// The cited documents, once each: a readable title on the chip, the file name on hover.
+function citedDocuments(a: ChatAnswer): { title: string; file: string }[] {
+  const files = [...new Set(a.sources.map((s) => documentName(s.source_id)))];
+  return files.map((file) => ({ title: documentTitle(file), file }));
 }
 
 // Every text below comes from the API or from the user: React escapes it. Nothing is rendered as HTML.
-export default function ChatPage({ lang }: { lang: Lang }) {
+export default function ChatPage({ lang, jury }: { lang: Lang; jury: boolean }) {
   const t = TEXTS[lang];
   const [personas, setPersonas] = useState<Persona[]>(FALLBACK);
   const [persona, setPersona] = useState('employee');
@@ -168,7 +171,7 @@ export default function ChatPage({ lang }: { lang: Lang }) {
           </div>
         )}
         {turns.map((turn) => (
-          <TurnView key={turn.id} turn={turn} persona={persona} sessionId={sessionId} t={t} />
+          <TurnView key={turn.id} turn={turn} persona={current} sessionId={sessionId} jury={jury} lang={lang} t={t} />
         ))}
         <div ref={end} />
       </div>
@@ -238,7 +241,21 @@ function Avatar() {
   return <img className="assistant-avatar" src={markBlue} alt="MNT-RH Assistant" width={32} height={32} />;
 }
 
-function TurnView({ turn, persona, sessionId, t }: { turn: Turn; persona: string; sessionId: string; t: Texts }) {
+function TurnView({
+  turn,
+  persona,
+  sessionId,
+  jury,
+  lang,
+  t,
+}: {
+  turn: Turn;
+  persona: Persona;
+  sessionId: string;
+  jury: boolean;
+  lang: Lang;
+  t: Texts;
+}) {
   const a = turn.answer;
   const kind = a ? answerStatus(a) : null;
   const docs = a ? citedDocuments(a) : [];
@@ -282,16 +299,16 @@ function TurnView({ turn, persona, sessionId, t }: { turn: Turn; persona: string
               {docs.length > 0 && (
                 <ul className="citations" aria-label={t.sources}>
                   {docs.map((d) => (
-                    <li key={d} className="citation" title={d}>
+                    <li key={d.file} className="citation" title={d.file}>
                       <Document size={12} aria-hidden="true" />
-                      <span>{d}</span>
+                      <span>{d.title}</span>
                     </li>
                   ))}
                 </ul>
               )}
               <div className="answer-tools">
-                <Details answer={a} question={turn.question} t={t} />
-                <Feedback answer={a} persona={persona} sessionId={sessionId} t={t} />
+                <Details answer={a} question={turn.question} persona={persona} jury={jury} lang={lang} t={t} />
+                <Feedback answer={a} persona={persona.id} sessionId={sessionId} t={t} />
               </div>
             </>
           )}
@@ -301,45 +318,37 @@ function TurnView({ turn, persona, sessionId, t }: { turn: Turn; persona: string
   );
 }
 
-/** One discreet link, closed by default; only the items this answer has. */
-export function Details({ answer, question, t }: { answer: ChatAnswer; question: string; t: Texts }) {
+/**
+ * "How I found this answer": one closed link. A normal user reads one plain sentence (the HR data consulted, or the
+ * documents cited); no SQL, table or route. Refusals, clarifications and "not found" answers get no link. With the
+ * jury mode on, a second part shows the route, the rewritten question, the SQL and its result table.
+ */
+export function Details({
+  answer,
+  question,
+  persona,
+  jury,
+  lang,
+  t,
+}: {
+  answer: ChatAnswer;
+  question: string;
+  persona: Persona;
+  jury: boolean;
+  lang: Lang;
+  t: Texts;
+}) {
   const [open, setOpen] = useState(false);
   const panel = useId();
   const result = answer.sql_result;
   const rewritten = answer.rewritten_question?.trim();
-  const items: { key: string; title: string; body: ReactNode }[] = [];
-  if (answer.route)
-    items.push({
-      key: 'route',
-      title: t.route,
-      body: <code className="details-code">{answer.route}</code>,
-    });
-  if (rewritten && rewritten !== question.trim())
-    items.push({
-      key: 'rewritten',
-      title: t.rewritten,
-      body: <p>{rewritten}</p>,
-    });
-  if (answer.sources.length > 0)
-    items.push({
-      key: 'sources',
-      title: `${t.sources} (${answer.sources.length})`,
-      body: (
-        <ul className="source-list">
-          {answer.sources.map((s, i) => (
-            <li key={`${s.source_id}-${i}`}>
-              <div className="source-name">{documentName(s.source_id)}</div>
-              <div className="source-locator">
-                {s.source_id} · {s.locator}
-              </div>
-              {s.snippet && <div className="source-snippet">{s.snippet}</div>}
-            </li>
-          ))}
-        </ul>
-      ),
-    });
-  if (answer.sql)
-    items.push({
+  const plain = explanation(answer, persona.role, persona.employee_id ?? null, lang, answerStatus(answer) !== null);
+  const technical: { key: string; title: string; body: ReactNode }[] = [];
+  if (jury && answer.route) technical.push({ key: 'route', title: t.route, body: <code className="details-code">{answer.route}</code> });
+  if (jury && rewritten && rewritten !== question.trim())
+    technical.push({ key: 'rewritten', title: t.rewritten, body: <p>{rewritten}</p> });
+  if (jury && answer.sql)
+    technical.push({
       key: 'sql',
       title: result ? `${t.sql} · ${t.result(result.rows.length)}` : t.sql,
       body: (
@@ -371,23 +380,35 @@ export function Details({ answer, question, t }: { answer: ChatAnswer; question:
         </>
       ),
     });
-  if (items.length === 0) return null;
+  if (plain.length === 0 && technical.length === 0) return null;
   return (
     <div className="details">
       <button type="button" className="details-link" aria-expanded={open} aria-controls={panel} onClick={() => setOpen((o) => !o)}>
-        {open ? t.hideDetails : t.details}
+        {t.howFound}
         {open ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
       </button>
       <div id={panel} hidden={!open} className="details-panel">
         {open && (
-          <dl>
-            {items.map((item) => (
-              <div key={item.key} className="details-item">
-                <dt>{item.title}</dt>
-                <dd>{item.body}</dd>
-              </div>
+          <>
+            {plain.map((line) => (
+              <p key={line} className="details-plain">
+                {line}
+              </p>
             ))}
-          </dl>
+            {technical.length > 0 && (
+              <section className="details-jury" aria-label={t.juryDetails}>
+                <h3 className="details-jury__title">{t.juryDetails}</h3>
+                <dl>
+                  {technical.map((item) => (
+                    <div key={item.key} className="details-item">
+                      <dt>{item.title}</dt>
+                      <dd>{item.body}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            )}
+          </>
         )}
       </div>
     </div>

@@ -25,9 +25,29 @@ export function parseRoute(hash: string): Route {
   return { space: 'chat', page: 'chat' };
 }
 
+const JURY_KEY = 'console-jury-mode';
+
+function readJury(): boolean {
+  try {
+    return window.localStorage.getItem(JURY_KEY) === 'on';
+  } catch {
+    return false;
+  }
+}
+
 export default function App() {
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash));
   const lang = UI_LANG;
+  // Jury mode: off by default, kept in this browser only.
+  const [jury, setJury] = useState(() => readJury());
+  const changeJury = (on: boolean) => {
+    setJury(on);
+    try {
+      window.localStorage.setItem(JURY_KEY, on ? 'on' : 'off');
+    } catch {
+      // storage blocked: the choice lasts for this page only
+    }
+  };
   const t = TEXTS[lang];
 
   useEffect(() => {
@@ -57,7 +77,7 @@ export default function App() {
         </HeaderName>
         <PartnerLogos lang={lang} />
         <HeaderGlobalBar className="vc-header__actions">
-          <SpaceSwitcher space={route.space} lang={lang} />
+          <SpaceSwitcher space={route.space} lang={lang} jury={jury} onJury={changeJury} />
         </HeaderGlobalBar>
       </Header>
 
@@ -74,7 +94,7 @@ export default function App() {
       )}
 
       <main id="main-content" className={route.space === 'chat' ? 'console-main console-main--chat' : 'console-main'} tabIndex={-1}>
-        {route.page === 'chat' ? <ChatPage lang={lang} /> : <MonitoringView key={route.page} page={route.page} lang={lang} />}
+        {route.page === 'chat' ? <ChatPage lang={lang} jury={jury} /> : <MonitoringView key={route.page} page={route.page} lang={lang} />}
       </main>
 
       <PageFooter lang={lang} />

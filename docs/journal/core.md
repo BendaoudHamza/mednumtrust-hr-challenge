@@ -999,3 +999,86 @@ From Mustapha's review of the console. The red team was over, so the API could b
   - the Details link: closed by default and listing the route when open.
 - The smoke test passes on the host server (port 3010) and on the container (port 3000).
 - Rebuilt and restarted, each with `--no-deps`: the API in jury configuration (`ccde09d`, models warmed, `/health` "guardrails": "yassir"), and the console. Stored preferences were cleared after each run.
+
+## Pre-freeze fixes, console polish and final review pass (2026-12-20, 05:30–06:40)
+
+**Pre-freeze fixes (pushed before 06:00), generic, tests on invented sentences**
+- `af46ebe`: the label of a single value follows the metric of the query. Days taken are "Jours pris", never a "solde".
+- `09ce3f0`: a leave query must compute the metric the question asks. "How many days did I take" with a balance
+  formula goes back to self-correction with the reason, like the join check. Found on the live API: the model computed
+  the balance for a "did I take" question. Model sentences now start with a capital.
+- `1420850`: a unit after a figure of 2 or more takes the plural ("8 jour" → "8 jours").
+- The API runs `1420850` in jury configuration since 05:50; harness and Yassir's set are in metrics.md.
+
+**Console** (`46e848a`, `fa66c75`, `dd8e1ea`)
+- Chat page rebuilt as an assistant: centred column, sticky composer (Enter sends, Shift+Enter new line), persona
+  dropdown, welcome card and suggestions per persona (one "Démo sécurité" chip that must be refused), status tags,
+  citation chips, Details closed by default, quiet feedback buttons. The tab bar is hidden in the chat space.
+- Product logo in the header, blue mark as avatar and favicon (32 and 180 px from the mark). The image first missed
+  `public/`, so the favicons were served as HTML: the Dockerfile copies it now, and the smoke test checks the type.
+- The interface is French only; the English texts stay in `i18n.ts`, not exposed. Answers still follow the question's
+  language or the stored preference.
+- Suggestions were checked against the dev, red-team and hold-out questions: three matched word for word and were
+  reworded.
+
+**Final review pass** (`75312f8`, no behaviour change)
+- `solution/ruff.toml` (line length 140; Yassir's packages excluded). Lint: 31 findings fixed or explained (unused
+  imports and variable, ambiguous names, a test that caught any exception now expects `ValidationError`). `B905`
+  (`zip(strict=True)`) is ignored on purpose: it would change behaviour. 83 files formatted. Console: `tsc` strict and
+  Prettier (`.prettierrc.json`); the project has no ESLint and none was added after the freeze.
+- No TODO, no commented-out code, no debug print outside command-line tools, every module imported or a CLI.
+- Every rule list of the rule-based components has a comment with its principle and why (39 added).
+- Verbatim check: our rules, prompts, data and tests against the dev set, Yassir's red-team sets and the hold-out
+  sets (the attack file `e2e_v1` stayed closed). Fixed: a holdout question in a `prefs.py` comment, Yassir's Y11
+  turn in a `session.py` comment, one test question, three console suggestions. Left: the organisers' seed examples
+  (which Yassir's benign sets reuse), our refusal text (in an output fixture), generic XSS payloads in tests.
+- Secret and privacy scan of the whole history (all branches): no `.env` ever committed (only `.env.example`, empty
+  values); token patterns found only in Yassir's fake output-leak fixtures; no value of `employee_private` (869) or
+  `app_config` (4) in any of 1,015 committed file versions outside the organisers' data folders; no hold-out, attack
+  or backup file committed.
+- `docs/ARCHITECTURE.md`; README "For the jury" section.
+
+## Console for a jury: monitoring in plain French, chat explanation, jury mode (2026-12-20, 06:10–06:45)
+
+Console only; the API is unchanged (code freeze since 06:00).
+
+**Monitoring pages**
+- Each page answers one question: at most 4 tiles and 3 charts, plain French, no internal name ("yassir", "fallback",
+  "package", `mnt_dashboard`, role codes). Roles read Salariés / Managers / RH.
+- Overview: response time p95 against ≤ 8 s, questions handled, attempts blocked, error rate against < 1 %, each with
+  a status tag and at most an arrow. One combined chart: requests as bars, p95 as a line. The line first shared the
+  bars' 0–400 axis and lay flat at zero; Carbon scales each axis separately only when the series read different
+  fields, so the line now reads its own field.
+- Security headline "0 fuite de données · N tentatives bloquées"; RAG: share of answers with a source, "Je ne trouve
+  pas", most cited documents by readable title; Learning: corrections accepted / rejected, learned terms.
+- Everything technical moved into a collapsed "Détails techniques" section. The question journey no longer shows the
+  guard implementation's name or the role code.
+- Test traffic: the monitoring views expose no session id, user agent or header, so the harness, red-team and
+  measurement runs cannot be told apart from a person. No filter was added. Instead there is a period "Depuis le début
+  de la démo": a start point kept in the browser, which the server applies as `created_at >= since`. No data is deleted.
+
+**Chat**
+- The technical panel is gone for normal users. Under each answer, a closed link "Comment j'ai trouvé cette réponse"
+  gives one sentence built from the response: the HR data consulted (subject and years read from the SQL text, e.g.
+  "votre solde de RTT pour 2026"), or one "Source : <title>" line per cited document. There is no link on a refusal, a
+  clarification or "not found".
+- "Mode jury" toggle in the header menu, off by default, kept in the browser: it adds "Détails techniques (jury)" with
+  the route, the rewritten question, the SQL and the result table.
+- Citation chips show the readable document title; the file name is on hover.
+- Smoke: with the jury mode off, no "SELECT", table or "Route" in the chat; on, they appear. The toggle is switched by
+  keyboard in the test because the Carbon label covers the switch for a pointer click.
+
+**Fresh clone** (commit `75312f8`, 06:11–06:45, compose project `mntfresh`, its own ports and volumes)
+- Clone 2 s; `docker compose up -d` returned after 15 min 21 s (model download into the new volume; the images were
+  reused from this machine). `/health` ok with both models.
+- `kb` and `docs` failed with an Ollama read timeout. Both Ollama servers held qwen2.5 + bge-m3 (2 × 5.2 GB) on one
+  8 GB GPU, and Windows spilled the overflow into shared memory. With the fresh Ollama's chat model unloaded,
+  `up -d` again built both in seconds. The first chat after that timed out too, because the chat model had to load
+  cold. After the `models` warm-up it answered in 5.1 s.
+- To fit the fresh stack's models, the main Ollama's models were unloaded with `keep_alive: 0` (no restart; the main
+  API stayed up, unused). Then the dev harness ran on the fresh API: **100 / 100**, p50 2.5 s, p95 5.5 s.
+- `docker compose -p mntfresh down -v` removed only the `mntfresh_*` volumes and network; the six `mnt-rh_*` volumes
+  are intact. The main models were warmed again (`/health` lists both). The clone folder
+  `C:\Users\mosta\Desktop\HACKATHON\fresh_clone_test` is left in place.
+- README: a troubleshooting line. If `/health` shows `"knowledge_base": false`, run `docker compose up -d` again;
+  the API picks the result up without a restart (seen on the fresh stack).

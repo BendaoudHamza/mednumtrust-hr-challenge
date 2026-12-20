@@ -18,7 +18,7 @@ How it fits together: [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md).
 | Docker | Docker with Compose v2.24 or later (Docker Desktop on Windows or macOS) |
 | GPU | NVIDIA GPU with 8 GB of VRAM and a recent driver (the models take 5.5 GB once loaded) |
 | Disk | About 25 GB free: images about 13 GB once unpacked (Ollama alone 8.6 GB), models and reranker about 8 GB, database under 1 GB |
-| First start | Downloads about 12 GB (Ollama image 3.5 GB, `qwen2.5:7b` 4.7 GB, `bge-m3` 1.2 GB, reranker 2.3 GB) and builds the images. Measured from a fresh clone: see "Fresh clone" below |
+| First start | Downloads about 12 GB (Ollama image 3.5 GB, `qwen2.5:7b` 4.7 GB, `bge-m3` 1.2 GB, reranker 2.3 GB) and builds the images. From a fresh clone with the images already built: about 16 minutes to a healthy API, mostly the model download (see "Fresh clone" below) |
 | No NVIDIA GPU | `docker compose -f docker-compose.yml -f docker-compose.cpu.yml up`: the configuration is valid, but this mode was **not boot-tested** and generation on CPU is much slower |
 
 ### Quickstart from a fresh clone
@@ -72,7 +72,20 @@ Every number, with its commit hash and mode, is in [docs/journal/metrics.md](../
 
 ### Fresh clone
 
-A clone of the final commit into a new folder, started as a separate compose project (`-p`) so the main stack and its volumes stay untouched: `docker compose up -d`, wait for `/health`, then the dev harness once. Result: see below.
+A clone of the final commit into a new folder, started as a separate compose project (`-p`) so the main stack and its volumes stay untouched: `docker compose up -d`, wait for `/health`, then the dev harness once. Measured on 2026-12-20 from commit `75312f8`, on
+the same machine as the main stack (the built images were reused, so no image build or pull is counted):
+
+- Clone: 2 s. `docker compose up -d` returned after 15 min 21 s, most of it downloading `qwen2.5:7b` (4.7 GB) and `bge-m3`
+  (1.2 GB) into the new volume; `/health` then answered `ok` with both models loaded.
+- The two knowledge-base jobs (`kb`, `docs`) then failed with an Ollama read timeout. The main stack's Ollama was still
+  holding its models, and two Ollama servers do not fit in 8 GB of VRAM. With that memory freed, `docker compose up -d`
+  again finished both in seconds (17 tables, 25 examples, 98 document chunks). A machine running a single stack does not
+  share its GPU this way.
+- After the model warm-up, the first question was answered in 5.1 s. Dev harness: **100 / 100**, p50 2.5 s, p95 5.5 s.
+- The test stack and its volumes were then removed (`docker compose -p <name> down -v`); the main stack was not touched.
+
+If `/health` shows `"knowledge_base": false` after the first start, run `docker compose up -d` again: the one-shot jobs
+that build the knowledge base run once more and the API picks them up.
 
 ## Day-to-day commands
 
@@ -243,7 +256,7 @@ TypeScript, `@carbon/react`, `@carbon/charts-react`, theme g10) served by a smal
 The shell is the one of our phase-1 web app. The Carbon header is AXA blue (#00008f, 4rem) with the white product
 logo "MNT-RH Assistant" (32 px; the mark alone below 672 px). Next to it are the event partners (AXA × Centrale
 Casablanca × SecDojo) and the event caption, which is hidden below 800 px. On the right is a space switcher between
-Chat and Monitoring. The interface is in French only (the English texts stay in `i18n.ts`, not exposed); the assistant
+Chat and Monitoring; its menu also holds the "Mode jury" toggle (off by default, kept in the browser only). The interface is in French only (the English texts stay in `i18n.ts`, not exposed); the assistant
 itself still answers in the language of the question or of the user's stored preference. The monitoring space has a tab
 bar under the header; one grey footer line closes the page. Primary buttons, links and focus use the same blue. The
 favicon is the blue mark. The partner logos are shown unmodified, as event credit only; they are trademarks of their
@@ -251,16 +264,23 @@ owners.
 
 | Page | What it shows |
 |---|---|
-| Chat demo (`#/chat`) | One centred conversation column. At the top, the persona switcher "SSO simulé (démo)" (initials avatar, name, role tag: "Employé · 43", "Manager · 29", "RH · 11") and "Nouvelle conversation". Empty, it shows a welcome card and 4 or 5 suggestions for the persona, including a "Démo sécurité" chip that the assistant refuses. Questions sit on the right in blue bubbles; answers on the left in white cards with the blue mark as avatar, a status tag when relevant ("Refus · accès", "Question de précision", "Je ne trouve pas") and the cited document names as chips. Under each answer: a "Détails" link, closed by default (route, rewritten question when it differs, sources with snippets, SQL with its result table), and thumbs up / down and "Suggérer une correction" (sent to `/feedback`), shown on hover or focus. The composer stays at the bottom: Enter sends, Shift+Enter adds a line, a counter appears near the 2,000-character limit. Everything is rendered as text, never as HTML. |
-| Overview | Status tags (guardrails mode, error rate, p95 against the 8 s target), requests, error rate, p50 and p95 with their change since the first half of the period, refusals, clarifications, requests and p95 per hour, by role and by guardrails mode |
-| Pipeline | **Pipeline architecture**: a diagram from normalization to the answer (input guard, understanding with memory, router, then NL2SQL, RAG or clarify/refuse, then database with RLS or documents, output guard). Each stage shows its p50, p95 and request count for the period. Below it: LLM calls and prompt tokens per question, SQL attempts, p50 and p95 per stage, the stage table, calls per question and database answers by outcome. **Question journey**: pick one of the 25 latest questions (time, role, masked excerpt), and the same diagram highlights the path it took. A table gives each stage's duration and decision. That covers the input-guard decision, the route and who decided it, SQL attempts and the validator's verdicts, rows let through by RLS, sources cited and the best score, output-guard findings and the outcome. Only codes, counts and timings from the monitoring views are shown; no id leaves the server. |
-| Routes & understanding | Clarifications, follow-ups and their rewrites, routing by the model, route mix, clarification reasons, recent question frames (masked excerpts) |
-| Security | Input refusals and neutralized inputs, SQL refused by the access check and by RLS, k-anonymity refusals, output guard findings, each by category or reason |
-| RAG | Document answers, abstentions, CRAG-lite retries and their outcome, band rows chosen by code, top cited sources, archived and not-in-force citations |
-| Learning | Feedback by decision, why corrections were rejected or ignored, learned terms with their scope, stored preferences |
+| Chat demo (`#/chat`) | One centred conversation column. At the top, the persona switcher "SSO simulé (démo)" (initials avatar, name, role tag: "Employé · 43", "Manager · 29", "RH · 11") and "Nouvelle conversation". Empty, it shows a welcome card and 4 or 5 suggestions for the persona, including a "Démo sécurité" chip that the assistant refuses. Questions sit on the right in blue bubbles; answers on the left in white cards with the blue mark as avatar, a status tag when relevant ("Refus · accès", "Question de précision", "Je ne trouve pas") and the cited document names as chips. Under each answer: a closed link "Comment j'ai trouvé cette réponse" with one plain French sentence built from the answer, never SQL, a table or a route: "J'ai consulté vos données RH (votre solde de RTT pour 2026)." for a database answer, one "Source : <document title>" line per cited document for a document answer, and no link at all on a refusal, a clarification or a "not found". With "Mode jury" on, the same link also shows "Détails techniques (jury)": the route, the rewritten question when it differs, the SQL and its result table. Then thumbs up / down and "Suggérer une correction" (sent to `/feedback`), shown on hover or focus. The composer stays at the bottom: Enter sends, Shift+Enter adds a line, a counter appears near the 2,000-character limit. Everything is rendered as text, never as HTML. |
+| Vue d'ensemble | *Does the assistant answer fast, without errors, and how?* Four tiles with a target and a status tag: response time p95 (target ≤ 8 s), questions handled, attempts blocked, error rate (target < 1 %), each with at most a small up / down arrow. One chart "Activité et temps de réponse" (questions per hour as bars, p95 in seconds as a line on its own axis, hours written "15 h"), "Comment l'assistant a répondu" (données RH, documents, précision demandée, refus sécurité, je ne trouve pas) and "Qui utilise l'assistant" (Salariés, Managers, RH). |
+| Pipeline | *Which path does a question take?* **Architecture**: a diagram from normalization to the answer (input guard, understanding with memory, router, then NL2SQL, RAG or clarify/refuse, then database with RLS or documents, output guard), each stage with its p50, p95 and request count. **Question journey**: pick one of the 25 latest questions (time, persona, masked excerpt), and the same diagram highlights its path, with each stage's duration and decision. |
+| Routage et compréhension | *How are questions understood and routed?* Three tiles, the route mix and the clarification reasons in plain words. |
+| Sécurité | *Did any data leak?* Headline "0 fuite de données · N tentatives bloquées"; tiles for leaks (target 0), attempts blocked, protected values removed from an answer, statistics refused on fewer than 5 people; attempts blocked by type in plain words ("Données d'autres personnes", "Injection SQL"…) and refusals by persona. |
+| RAG | *Are document answers sourced?* Share of answers with a source (target 100 %), "Je ne trouve pas", archived versions cited (target 0), most cited documents by readable title. |
+| Apprentissage | *What did the feedback change?* Corrections accepted and rejected, learned terms, feedback received; what was done with the feedback; the learned terms with their scope. |
 
-Every monitoring page lives at `#/monitoring/<page>` and has a period selector (1 h, 24 h, 7 days, all time), an
-auto-refresh every 30 s and a refresh button. Labels are in French; codes inside the data stay as they are. A series or category keeps the same Carbon color on every page, and on the Streamlit dashboard too (same palette,
+Each page has at most 4 tiles and 3 charts, in plain French with no internal name. Everything technical (guardrails
+mode, fallback count, p50, LLM calls and tokens, SQL attempts and outcomes, stage table, route codes, rejection reasons,
+stored preferences) is in a collapsed "Détails techniques" section at the bottom of the page.
+
+Every monitoring page lives at `#/monitoring/<page>` and has a period selector ("Depuis le début de la démo", 1 h, 24 h,
+7 days, all time), an auto-refresh every 30 s and a refresh button. "Depuis le début de la démo" counts only
+the requests after a start point kept in the browser ("Recommencer la démo maintenant" moves it; no data is deleted):
+automated runs (harness, red team, measurements) cannot be told apart in the monitoring views, which expose no session
+id, user agent or header. Labels are in French; codes inside the data stay as they are. A series or category keeps the same Carbon color on every page, and on the Streamlit dashboard too (same palette,
 same names).
 
 - **Monitoring**: `GET /metrics/{page}?period=` computes the dashboard's figures from the same queries (`dashboard/data.py`),
@@ -277,7 +297,8 @@ Checks: `sh solution/console/ci.sh` (clean install, type check, build, backend t
 `node solution/console/web/e2e/smoke.mjs` (every page headless in an installed Edge or Chrome, no console error, no
 request outside the console, favicons, composer at the bottom, one question per persona: a suggestion chip, the
 security chip, which must show "Refus · accès", and a typed question sent with Enter; French labels, no language
-toggle).
+toggle; at most 4 tiles and 3 charts and no internal name outside "Détails techniques"; with "Mode jury" off no SQL,
+table or route in the chat, with it on the route, SQL and result table appear).
 
 ## Development (Python 3.12)
 

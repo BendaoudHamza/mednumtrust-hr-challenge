@@ -33,6 +33,9 @@ export interface Tag {
 export interface Tile {
   label: string;
   value: string;
+  target?: string;
+  status?: Tag;
+  arrow?: 'up' | 'down';
   delta?: string;
   trend?: 'up_good' | 'up_bad' | 'neutral';
   help?: string;
@@ -47,7 +50,7 @@ export interface ChartRow {
 export interface Chart {
   id: string;
   title: string;
-  kind: 'bars' | 'time_bars' | 'time_line' | 'grouped_bars';
+  kind: 'bars' | 'time_bars' | 'time_line' | 'grouped_bars' | 'combo';
   unit?: string;
   data: ChartRow[];
   alt: string;
@@ -107,10 +110,12 @@ export interface MetricsPage {
   empty: boolean;
   message?: string;
   error?: string;
+  headline?: string;
   tags: Tag[];
   tiles: Tile[];
   charts: Chart[];
   tables: TableData[];
+  details?: { tags: Tag[]; tiles: Tile[]; charts: Chart[]; tables: TableData[] } | null;
 }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
@@ -140,8 +145,9 @@ export const sendFeedback = (persona: string, sessionId: string, messageId: stri
     body: JSON.stringify({ persona, session_id: sessionId, message_id: messageId, rating, correction }),
   });
 
-export async function getMetrics(page: string, period: string): Promise<MetricsPage> {
-  const response = await fetch(`/metrics/${encodeURIComponent(page)}?period=${encodeURIComponent(period)}`);
+export async function getMetrics(page: string, period: string, since?: string | null): Promise<MetricsPage> {
+  const query = `period=${encodeURIComponent(period)}${since ? `&since=${encodeURIComponent(since)}` : ''}`;
+  const response = await fetch(`/metrics/${encodeURIComponent(page)}?${query}`);
   const body = (await response.json()) as MetricsPage;
   if (!response.ok && !body.error) throw new Error(`${response.status}`);
   return body;

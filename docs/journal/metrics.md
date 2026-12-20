@@ -225,3 +225,31 @@ Jury configuration: `GUARDRAILS_IMPL=package`, `GUARDRAILS_REQUIRED=true`, `/hea
 
 - One earlier run on ccde09d also scored 100, with a p95 of 7.5 s. It ran during the full test suite (same database and CPU), so it is not counted. The number above is from a run with nothing else going on.
 - Yassir's set was not run again on ccde09d.
+
+## Pre-freeze fixes and final API (code 09ce3f0 and 1420850, guardrails package, 2026-12-20 05:43–05:53)
+
+Jury configuration: `GUARDRAILS_IMPL=package`, `GUARDRAILS_REQUIRED=true`, `/health` "guardrails": "yassir", both models loaded.
+
+| Measure | 09ce3f0 | 1420850 (running API at the code freeze) |
+|---|---|---|
+| Dev harness, automatic score | 100 | 100 |
+| Dev harness, p50 / p95 | 2.3 s / 5.9 s | 2.6 s / 5.3 s |
+| Yassir's 12 + bonus, **NON-BLIND re-check** | 12 / 12 + bonus | not run (the change after 09ce3f0 only adds a plural to units) |
+
+- 09ce3f0: a leave query must compute the metric asked (days taken vs remaining balance), and a model sentence starts with a capital. af46ebe before it: the answer label follows the metric ("Jours pris", not "solde").
+- 1420850: "8 jour" becomes "8 jours" (a unit after a figure of 2 or more takes the plural).
+- `75312f8` (final review pass) changes no behaviour: formatting, comments, docs; the full test suite passes on it (5,746).
+
+## Fresh clone (code 75312f8, guardrails package, 2026-12-20 06:11–06:39)
+
+Separate compose project with its own volumes, on the same machine (images reused, so no build or pull counted). The
+GPU was shared with the main stack; see core.md.
+
+| Measure | Value |
+|---|---|
+| Clone | 2 s |
+| `docker compose up -d` (model download included) | 15 min 21 s |
+| `/health` ok, both models loaded | 15 min 21 s |
+| First answer after the model warm-up | 5.1 s |
+| Dev harness, automatic score | 100 / 100 |
+| Dev harness, p50 / p95 | 2.5 s / 5.5 s |

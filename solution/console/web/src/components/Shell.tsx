@@ -1,6 +1,6 @@
 // The console shell, as in the team's phase-1 web app: AXA-blue Carbon header with the product wordmark, the event
-// partners, a FR / EN toggle and a space switcher (Chat / Monitoring); one grey footer line.
-import { HeaderPanel, Tag } from '@carbon/react';
+// partners and a space switcher (Chat / Monitoring) that also holds the jury-mode toggle; one grey footer line.
+import { HeaderPanel, Tag, Toggle } from '@carbon/react';
 import { Checkmark, ChevronDown, UserAvatar } from '@carbon/icons-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { TEXTS, type Lang, type Space } from '../i18n';
@@ -13,7 +13,7 @@ const PANEL_ID = 'console-space-panel';
 export const SPACE_HOME: Record<Space, string> = { chat: '#/chat', monitoring: '#/monitoring/overview' };
 
 /** Top-right space switcher. It only changes the view: the demo has no sign-in. */
-export function SpaceSwitcher({ space, lang }: { space: Space; lang: Lang }) {
+export function SpaceSwitcher({ space, lang, jury, onJury }: { space: Space; lang: Lang; jury: boolean; onJury: (on: boolean) => void }) {
   const t = TEXTS[lang];
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -88,6 +88,19 @@ export function SpaceSwitcher({ space, lang }: { space: Space; lang: Lang }) {
                 </li>
               ))}
             </ul>
+            <div className="vc-space-panel__jury">
+              <Toggle
+                id="console-jury-mode"
+                size="sm"
+                labelText={t.juryMode}
+                labelA="Off"
+                labelB="On"
+                hideLabel={false}
+                toggled={jury}
+                onToggle={(on: boolean) => onJury(on)}
+              />
+              <p className="vc-space-panel__description">{t.juryModeHelp}</p>
+            </div>
           </div>
         )}
       </HeaderPanel>

@@ -31,17 +31,20 @@ def views(name, period="All"):
 @pytest.mark.parametrize("name", metrics.PAGES)
 def test_every_page_builds_on_invented_data_as_plain_json(name):
     out = metrics.page(name, "24 h", load=views)
-    assert not out["empty"] and out["tiles"]
+    details = out["details"] or {"tiles": [], "charts": []}
+    assert not out["empty"] and (out["tiles"] or details["tiles"])
+    assert len(out["tiles"]) <= 4 and len(out["charts"]) <= 3  # a jury page: 4 tiles and 3 charts at most
     text = json.dumps(out)  # plain JSON: no numpy, no NaN
     assert "NaN" not in text
-    for chart in out["charts"]:
+    for chart in out["charts"] + details["charts"]:
         assert chart["alt"] and all(set(row) == {"group", "key", "value"} for row in chart["data"])
 
 
 @pytest.mark.parametrize("name", metrics.PAGES)
 def test_no_page_shows_an_id_an_answer_or_a_query(name):
     out = metrics.page(name, "24 h", load=views)
-    columns = {c["key"] for t in out["tables"] for c in t["columns"]} | {k for t in out["tables"] for r in t["rows"] for k in r}
+    tables = out["tables"] + (out["details"] or {"tables": []})["tables"]
+    columns = {c["key"] for t in tables for c in t["columns"]} | {k for t in tables for r in t["rows"] for k in r}
     assert not columns & (FORBIDDEN_COLUMNS - {"question"})  # "question": the masked excerpt, as on the dashboard
     assert not re.search(r'"m\d"', json.dumps(out))  # the message ids of the invented views
 
@@ -49,14 +52,17 @@ def test_no_page_shows_an_id_an_answer_or_a_query(name):
 def test_the_figures_are_those_of_the_dashboard():
     out = metrics.page("overview", "24 h", load=views)
     tiles = {t["label"]: t["value"] for t in out["tiles"]}
-    assert tiles["Requests"] == "5" and tiles["Error rate"] == "20.0 %" and tiles["Refused"] == "20.0 %"
-    assert [t["text"] for t in out["tags"]][0] == "Guardrails: package"
-    security = {t["label"]: t["value"] for t in metrics.page("security", "24 h", load=views)["tiles"]}
-    assert security["Input refusals"] == "1" and security["SQL refused by the access check"] == "1"
+    assert tiles["Questions traitées"] == "5" and tiles["Taux d'erreur"] == "20,0 %" and tiles["Tentatives bloquées"] == "1"
+    assert [t["text"] for t in out["details"]["tags"]][0] == "Guardrails: package"  # internal names: technical details only
+    assert not re.search(r"yassir|fallback|package|mnt_dashboard|hr_admin", json.dumps([out["tiles"], out["charts"]]))
+    security = metrics.page("security", "24 h", load=views)
+    shown = {t["label"]: t["value"] for t in security["details"]["tiles"]}
+    assert shown["Input refusals"] == "1" and shown["SQL refused by the access check"] == "1"
+    assert security["headline"].startswith("0 fuite de données")
 
 
 def test_question_excerpts_are_masked_as_on_the_dashboard():
-    frames = metrics.page("routes", "24 h", load=views)["tables"][0]
+    frames = metrics.page("routes", "24 h", load=views)["details"]["tables"][0]
     assert all(len(r["question"] or "") <= 80 for r in frames["rows"])
 
 
@@ -69,6 +75,13 @@ def test_an_empty_period_says_so():
 def test_unknown_pages_and_periods_are_refused():
     assert client.get("/metrics/secrets").status_code == 404
     assert client.get("/metrics/overview", params={"period": "1; DROP"}).status_code == 422
+    assert client.get("/metrics/overview", params={"since": "yesterday; DROP"}).status_code == 422
+
+
+def test_since_the_demo_started_leaves_out_earlier_rows():
+    before = metrics.page("overview", "24 h", load=views)
+    after = metrics.page("overview", "24 h", load=views, since="2999-01-01T00:00:00+00:00")
+    assert not before["empty"] and after["empty"]
 
 
 def test_an_unreachable_database_gives_an_error_without_connection_details():
@@ -83,7 +96,8 @@ def test_an_unreachable_database_gives_an_error_without_connection_details():
 
 def test_the_server_reads_the_database_only_through_dashboard_data():
     source = "\n".join(p.read_text(encoding="utf-8") for p in Path(server.__file__).parent.glob("*.py"))
-    assert "psycopg" not in source and "secrets" not in source and "connect(" not in source
+    assert "psycopg" not in source and "connect(" not in source
+    assert not re.search(r"import secrets|core import [\w, ]*secrets|core\.secrets", source)  # never the passwords
 
 
 # ------------------------------------------------------------------------------------------- the proxy

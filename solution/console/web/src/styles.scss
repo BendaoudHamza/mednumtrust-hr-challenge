@@ -531,7 +531,31 @@ html {
 }
 
 .details-panel {
-  margin-top: $spacing-03;
+  margin-top: $spacing-02;
+}
+
+.details-plain {
+  @include type.type-style('body-compact-01');
+  margin: $spacing-03 0 0;
+  color: var(--cds-text-primary);
+}
+
+.details-jury {
+  margin-top: $spacing-05;
+  padding: $spacing-03 $spacing-04 0;
+  background: var(--cds-layer-accent-01, #e8e8e8);
+  border-left: 3px solid #00008f;
+}
+
+.details-jury__title {
+  @include type.type-style('label-02');
+  color: var(--cds-text-primary);
+  font-weight: 600;
+}
+
+.vc-space-panel__jury {
+  margin-top: $spacing-05;
+  padding: $spacing-05 $spacing-05 $spacing-04;
   border-top: 1px solid var(--cds-border-subtle);
 }
 
@@ -1023,4 +1047,61 @@ html {
 
 .composer-count {
   color: #a2191f;
+}
+
+// ------------------------------------------------------------------------------------- monitoring for a jury
+// Four large tiles at most, each with its target and a status tag; technical figures go into a collapsed section.
+.tiles {
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+}
+
+.kpi {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-02;
+  min-height: 9rem;
+  .kpi-value {
+    display: flex;
+    align-items: center;
+    gap: $spacing-03;
+    font-size: 2.25rem;
+    line-height: 1.2;
+  }
+  .kpi-target {
+    @include type.type-style('helper-text-01');
+    color: var(--cds-text-secondary);
+  }
+  .cds--tag {
+    align-self: flex-start;
+    margin: $spacing-02 0 0;
+  }
+}
+
+.kpi-arrow {
+  display: inline-flex;
+  color: var(--cds-text-secondary);
+  svg {
+    fill: currentColor;
+  }
+}
+
+.headline {
+  @include type.type-style('heading-04');
+  margin-bottom: $spacing-06;
+  padding: $spacing-05 $spacing-06;
+  background: var(--cds-layer);
+  border-left: 4px solid #198038; // green 60, support success
+}
+
+.demo-since {
+  @include type.type-style('helper-text-01');
+  color: var(--cds-text-secondary);
+  margin: (-$spacing-03) 0 $spacing-05;
+}
+
+.tech-details {
+  margin-top: $spacing-07;
+  .cds--accordion__content {
+    padding-right: 0;
+  }
 }

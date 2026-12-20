@@ -1,5 +1,7 @@
-import { GroupedBarChart, LineChart, ScaleTypes, SimpleBarChart } from '@carbon/charts-react';
+import { ComboChart, GroupedBarChart, LineChart, ScaleTypes, SimpleBarChart } from '@carbon/charts-react';
 import {
+  Accordion,
+  AccordionItem,
   Button,
   DataTable,
   InlineLoading,
@@ -17,7 +19,7 @@ import {
   Tile,
   Toggle,
 } from '@carbon/react';
-import { CheckmarkFilled, ErrorFilled, InformationFilled, Renew, WarningAltFilled } from '@carbon/icons-react';
+import { ArrowDown, ArrowUp, CheckmarkFilled, ErrorFilled, InformationFilled, Renew, WarningAltFilled } from '@carbon/icons-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getMetrics, type Chart, type MetricsPage, type TableData, type Tag as TagData, type Tile as TileData } from '../api';
 import { scale } from '../colors';
@@ -25,7 +27,20 @@ import { PipelineArchitecture, QuestionJourney } from '../components/PipelineDia
 import { TEXTS, type Lang, type MonitoringPage, type Texts } from '../i18n';
 import { translate } from '../labels';
 
-const PERIODS = ['1 h', '24 h', '7 days', 'All'];
+const PERIODS = ['demo', '1 h', '24 h', '7 days', 'All'];
+// "Since the demo started": a point in time kept in this browser only. The server leaves out the rows before it; no data
+// is deleted. Automated runs (harness, red team, measurements) cannot be told apart in the monitoring views (no session
+// id, user agent or header is exposed there), so this is how a jury sees only its own questions.
+const DEMO_KEY = 'console-demo-start';
+
+function demoStart(): string {
+  let start = localStorage.getItem(DEMO_KEY);
+  if (!start) {
+    start = new Date().toISOString();
+    localStorage.setItem(DEMO_KEY, start);
+  }
+  return start;
+}
 const REFRESH_MS = 30_000;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -34,6 +49,7 @@ type Any = any;
 export default function MonitoringView({ page, lang }: { page: MonitoringPage; lang: Lang }) {
   const t = TEXTS[lang];
   const [period, setPeriod] = useState(() => sessionStorage.getItem('console-period') ?? '24 h');
+  const [since, setSince] = useState<string | null>(() => (period === 'demo' ? demoStart() : null));
   const [auto, setAuto] = useState(true);
   const [data, setData] = useState<MetricsPage | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -44,7 +60,7 @@ export default function MonitoringView({ page, lang }: { page: MonitoringPage; l
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const body = await getMetrics(page, period);
+      const body = await getMetrics(page, period === 'demo' ? 'All' : period, period === 'demo' ? since : null);
       setData(body);
       setFailure(body.error ?? null);
       setUpdated(new Date());
@@ -53,7 +69,7 @@ export default function MonitoringView({ page, lang }: { page: MonitoringPage; l
     } finally {
       setLoading(false);
     }
-  }, [page, period]);
+  }, [page, period, since]);
 
   useEffect(() => {
     heading.current?.focus();
@@ -82,6 +98,7 @@ export default function MonitoringView({ page, lang }: { page: MonitoringPage; l
             value={period}
             onChange={(e) => {
               setPeriod(e.target.value);
+              setSince(e.target.value === 'demo' ? demoStart() : null);
               sessionStorage.setItem('console-period', e.target.value);
             }}
           >
@@ -89,6 +106,19 @@ export default function MonitoringView({ page, lang }: { page: MonitoringPage; l
               <SelectItem key={p} value={p} text={t.periods[p] ?? p} />
             ))}
           </Select>
+          {period === 'demo' && (
+            <Button
+              kind="tertiary"
+              size="md"
+              onClick={() => {
+                const now = new Date().toISOString();
+                localStorage.setItem(DEMO_KEY, now);
+                setSince(now);
+              }}
+            >
+              {t.demoRestart}
+            </Button>
+          )}
           <Toggle id="auto-refresh" labelText={t.autoRefresh} toggled={auto} onToggle={setAuto} size="sm" />
           <Button kind="ghost" size="md" renderIcon={Renew} onClick={() => void load()} disabled={loading}>
             {t.refresh}
@@ -98,6 +128,7 @@ export default function MonitoringView({ page, lang }: { page: MonitoringPage; l
       <div aria-live="polite" className="empty-note" style={{ marginBottom: '1rem' }}>
         {loading ? <InlineLoading description={t.reading} /> : updated ? t.updated(updated.toLocaleTimeString(t.locale)) : null}
       </div>
+      {period === 'demo' && since && <p className="demo-since">{t.demoSince(new Date(since).toLocaleString(t.locale))}</p>}
       {failure && <InlineNotification kind="error" title={t.unavailable} subtitle={t.cannotRead(failure)} lowContrast hideCloseButton />}
       {data && !data.error && data.empty && (
         <InlineNotification
@@ -115,30 +146,65 @@ export default function MonitoringView({ page, lang }: { page: MonitoringPage; l
 
 function PageBody({ data, lang }: { data: MetricsPage; lang: Lang }) {
   const t = TEXTS[lang];
+  const details = data.details;
+  const hasDetails = !!details && details.tags.length + details.tiles.length + details.charts.length + details.tables.length > 0;
   return (
     <>
       {data.diagram && <PipelineArchitecture diagram={data.diagram} lang={lang} />}
-      {data.tags.length > 0 && (
+      {data.headline && <p className="headline">{data.headline}</p>}
+      <Blocks tags={data.tags} tiles={data.tiles} charts={data.charts} tables={data.tables} lang={lang} />
+      {data.diagram && <QuestionJourney diagram={data.diagram} lang={lang} />}
+      {hasDetails && details && (
+        <Accordion className="tech-details" align="start">
+          <AccordionItem title={t.technicalDetails}>
+            <Blocks tags={details.tags} tiles={details.tiles} charts={details.charts} tables={details.tables} lang={lang} />
+          </AccordionItem>
+        </Accordion>
+      )}
+    </>
+  );
+}
+
+function Blocks({
+  tags,
+  tiles,
+  charts,
+  tables,
+  lang,
+}: {
+  tags: TagData[];
+  tiles: TileData[];
+  charts: Chart[];
+  tables: TableData[];
+  lang: Lang;
+}) {
+  const t = TEXTS[lang];
+  return (
+    <>
+      {tags.length > 0 && (
         <div className="tags" aria-label={t.status}>
-          {data.tags.map((x) => (
+          {tags.map((x) => (
             <StatusTag key={x.text} tag={x} lang={lang} />
           ))}
         </div>
       )}
-      <div className="tiles">
-        {data.tiles.map((x) => (
-          <Kpi key={x.label} tile={x} lang={lang} />
-        ))}
-      </div>
-      <div className="cards">
-        {data.charts.map((c) => (
-          <ChartCard key={c.id} chart={c} t={t} lang={lang} />
-        ))}
-      </div>
-      {data.tables.map((x) => (
+      {tiles.length > 0 && (
+        <div className="tiles">
+          {tiles.map((x) => (
+            <Kpi key={x.label} tile={x} lang={lang} />
+          ))}
+        </div>
+      )}
+      {charts.length > 0 && (
+        <div className="cards">
+          {charts.map((c) => (
+            <ChartCard key={c.id} chart={c} t={t} lang={lang} />
+          ))}
+        </div>
+      )}
+      {tables.map((x) => (
         <TableCard key={x.id} table={x} t={t} lang={lang} />
       ))}
-      {data.diagram && <QuestionJourney diagram={data.diagram} lang={lang} />}
     </>
   );
 }
@@ -161,20 +227,21 @@ function StatusTag({ tag, lang }: { tag: TagData; lang: Lang }) {
 }
 
 function Kpi({ tile, lang }: { tile: TileData; lang: Lang }) {
-  let deltaColor = 'var(--cds-text-secondary)';
-  if (tile.delta && tile.trend === 'up_bad') {
-    if (tile.delta.startsWith('+') && !/^\+0(\.0)?\b/.test(tile.delta)) deltaColor = 'var(--cds-text-error)';
-    else if (tile.delta.startsWith('-')) deltaColor = '#198038';
-  }
+  const Arrow = tile.arrow === 'up' ? ArrowUp : tile.arrow === 'down' ? ArrowDown : null;
   return (
     <Tile className="kpi" title={tile.help ? translate(tile.help, lang) : undefined}>
       <div className="kpi-label">{translate(tile.label, lang)}</div>
-      <div className="kpi-value">{tile.value}</div>
-      {tile.delta && (
-        <div className="kpi-delta" style={{ color: deltaColor }}>
-          {translate(tile.delta, lang)}
-        </div>
-      )}
+      <div className="kpi-value">
+        {tile.value}
+        {Arrow && (
+          <span className="kpi-arrow" role="img" aria-label={tile.arrow === 'up' ? 'en hausse' : 'en baisse'}>
+            <Arrow size={16} />
+          </span>
+        )}
+      </div>
+      {tile.target && <div className="kpi-target">{tile.target}</div>}
+      {tile.status && <StatusTag tag={tile.status} lang={lang} />}
+      {tile.delta && <div className="kpi-delta">{translate(tile.delta, lang)}</div>}
       {tile.help && <div className="cds--visually-hidden">{translate(tile.help, lang)}</div>}
     </Tile>
   );
@@ -219,6 +286,26 @@ function chartOptions(chart: Chart, lang: Lang): Any {
         accessibility: { svgAriaLabel: chart.alt },
       };
     }
+    case 'combo': {
+      const [bar, line] = groups;
+      return {
+        ...BASE,
+        height: '300px',
+        color: colors,
+        legend: { alignment: 'center', truncation: { type: 'none' } },
+        // Each axis reads its own field, so the seconds line gets its own scale instead of the request counts'.
+        axes: {
+          bottom: { mapsTo: 'key', scaleType: ScaleTypes.LABELS },
+          left: { mapsTo: 'value', title: bar, correspondingDatasets: [bar] },
+          right: { mapsTo: 'seconds', title: line, correspondingDatasets: [line] },
+        },
+        comboChartTypes: [
+          { type: 'simple-bar', correspondingDatasets: [bar] },
+          { type: 'line', options: { points: { enabled: true, radius: 3 } }, correspondingDatasets: [line] },
+        ],
+        accessibility: { svgAriaLabel: chart.alt },
+      };
+    }
     case 'time_bars':
     case 'time_line':
       return {
@@ -237,15 +324,21 @@ function chartOptions(chart: Chart, lang: Lang): Any {
 }
 
 function ChartCard({ chart, t, lang }: { chart: Chart; t: Texts; lang: Lang }) {
-  const wide = chart.kind === 'grouped_bars';
+  const wide = chart.kind === 'grouped_bars' || chart.kind === 'combo';
   const options = chartOptions(chart, lang);
+  // In a combo chart the second series is the line (as chartOptions reads it).
+  const comboLine = Array.from(new Set(chart.data.map((r) => r.group)))[1];
   // Stage names are labels (translated); groups keep their name, so each series keeps its color.
   const rows: Any[] =
     chart.kind === 'time_bars' || chart.kind === 'time_line'
       ? chart.data.filter((r) => r.value !== null).map((r) => ({ group: r.group, date: new Date(r.key), value: r.value }))
       : chart.kind === 'grouped_bars'
         ? chart.data.map((r) => ({ ...r, key: translate(r.key, lang) }))
-        : chart.data;
+        : chart.kind === 'combo'
+          ? chart.data
+              .filter((r) => r.value !== null)
+              .map((r) => (r.group === comboLine ? { group: r.group, key: r.key, seconds: r.value } : r))
+          : chart.data;
   return (
     <figure className={`card${wide ? ' wide' : ''}`} aria-label={chart.alt}>
       <h2>{translate(chart.title, lang)}</h2>
@@ -254,6 +347,8 @@ function ChartCard({ chart, t, lang }: { chart: Chart; t: Texts; lang: Lang }) {
         <p className="empty-note">{t.nothingPeriod}</p>
       ) : chart.kind === 'bars' || chart.kind === 'time_bars' ? (
         <SimpleBarChart data={rows} options={options} />
+      ) : chart.kind === 'combo' ? (
+        <ComboChart data={rows} options={options} />
       ) : chart.kind === 'grouped_bars' ? (
         <GroupedBarChart data={rows} options={options} />
       ) : (

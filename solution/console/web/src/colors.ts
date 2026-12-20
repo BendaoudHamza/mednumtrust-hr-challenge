@@ -35,6 +35,22 @@ const NAMED = [
   'hr_admin',
 ];
 const FIXED: Record<string, string> = Object.fromEntries(NAMED.map((name, i) => [name, PALETTE[i]]));
+// The French series of the jury pages take the color of the code they stand for, so a category looks the same in the
+// plain view and under "Détails techniques".
+const SAME_AS: Record<string, string> = {
+  Questions: 'Requests',
+  'Temps de réponse p95 (s)': 'p95',
+  'Données RH': 'sql',
+  Documents: 'doc',
+  'Précision demandée': 'clarify',
+  'Refus sécurité': 'refuse',
+  "Accueil, règles d'accès, préférences": 'policy',
+  Salariés: 'employee',
+  Managers: 'manager',
+  RH: 'hr_admin',
+};
+for (const [name, code] of Object.entries(SAME_AS)) FIXED[name] = FIXED[code];
+FIXED['Je ne trouve pas'] = PALETTE[10];
 
 // CRC-32, as zlib.crc32 in the dashboard: the same name gets the same color in both.
 const TABLE = (() => {
