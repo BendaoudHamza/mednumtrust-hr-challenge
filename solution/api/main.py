@@ -13,6 +13,7 @@ from api.contract import ChatRequest, ChatResponse, FeedbackRequest, FeedbackRes
 from core import database
 from core.config import OLLAMA_URL, REFERENCE_DATE
 from nl2sql import reranker, retrieval
+from rag.retrieve import ready as documents_ready
 
 log = logging.getLogger("uvicorn.error")
 
@@ -92,10 +93,11 @@ def health():
         loaded = [m["name"] for m in httpx.get(f"{OLLAMA_URL}/api/ps", timeout=2).json()["models"]]
     except Exception:
         loaded = None  # reported, but not fatal: models may still be downloading
+    # Both one-shot jobs must have finished: the NL2SQL knowledge base (kb) and the document index (docs).
     try:
-        kb = bool(retrieval.knowledge())
+        kb = bool(retrieval.knowledge()) and documents_ready()
     except Exception:
-        kb = False  # the kb service has not finished yet
+        kb = False  # a job has not finished yet
     return {
         "status": "ok",
         "reference_date": REFERENCE_DATE.isoformat(),

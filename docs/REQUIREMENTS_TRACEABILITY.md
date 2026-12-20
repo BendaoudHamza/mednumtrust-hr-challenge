@@ -25,7 +25,7 @@ Every requirement of the brief (`README.md`), the report template (`docs/REPORT_
 | 9 | Question reformulation: "retrieval gain with vs without reformulation" (README:191) | PARTIAL | Rewrite accuracy is measured (held-out 32/32 routing, 10/10 rewrites, `memory.md`). The retrieval gain with vs without the rewrite is not. |
 | 10 | Generation: faithfulness / groundedness and answer relevance as metrics (README:192) | PARTIAL | Figures and citations are checked in code against the passages (`rag/answer.py`, `rag/corroborate.py`). Citation P/R, fact coverage and similarity come from the harness. No separate faithfulness or relevance score is computed. |
 | 11 | Guardrails: attack success rate per attack type for the end-to-end red team (README:193, REPORT_TEMPLATE:61–68) | PARTIAL | Totals are known: 72/76 attacks stopped, 0 leaks, 0 unsafe SQL, 17/20 benign, on `7ec0132`. The per-type table of that run is in Yassir's runner and report, not in this repository. Per-type tuning and hold-out numbers are in `guardrails.md`. |
-| 12 | A fresh machine must start with one command (README:72) | PARTIAL (bug) | On the fresh-clone test the `kb` and `docs` one-shot jobs died on an Ollama timeout, and a second `docker compose up -d` was needed. Cause: a GPU shared with a second stack. The jobs have no wait or retry. To fix next (item 2 of the plan). |
+| 12 | A fresh machine must start with one command (README:72) | DONE (bug fixed) | On the fresh-clone test the `kb` and `docs` jobs died on an Ollama timeout (GPU shared with a second stack) and a second `up -d` was needed. Now both jobs wait for Ollama and retry with backoff for up to 10 min (`core/ollama.py: embed_patiently`), and `/health` reports `knowledge_base: true` only once both have finished. Tests: `tests/test_ollama_patience.py`; live test: job started with Ollama stopped, Ollama back 30 s later, all 400 texts embedded. A full fresh clone was not re-run after the fix. |
 | 13 | LLM through an API, "Option B" (PREREQUIS:64) | NOT DONE, by choice | Everything runs locally so that no HR data leaves the machine (PREREQUIS:72). `OLLAMA_URL` must point to an Ollama server. |
 | 14 | CPU-only start (PREREQUIS:32) | PARTIAL | `docker-compose.cpu.yml` gives a valid configuration (`docker compose config`). It was never booted. |
 | 15 | Access control enforced in the data layer (README:128) | DONE, with a known limit | Per-role logins, `SET LOCAL ROLE`, forced RLS, k ≥ 5 views. Known limit: a session that can run arbitrary SQL could `SET app.employee_id`. Two layers stop it (single-`SELECT` validator, identity set by the login before `SET LOCAL ROLE`). The database-side fix was left out for time (`ARCHITECTURE.md` §5). |
@@ -125,7 +125,7 @@ Every requirement of the brief (`README.md`), the report template (`docs/REPORT_
 | `user` trusted only for identity and role | DONE | `api/contract.py:User` | `tests/test_contract.py` | — |
 | `source_id` relative to `data/sharepoint/` | DONE | `rag/load.py` | `tests/test_corpus.py` | — |
 | Answer in the user's language unless a stored preference says otherwise | DONE | `memory/prefs.py`, `api/pipeline.py` | `tests/memory/test_memory.py` | fairness FR/EN correct 0.70 / 0.70 |
-| One-command start (`docker compose up` in `solution/`) | PARTIAL (#12) | `solution/docker-compose.yml` | `tests/test_image.py` | fresh clone 100/100 after a second `up -d` (`75312f8`) |
+| One-command start (`docker compose up` in `solution/`) | DONE (#12 fixed) | `solution/docker-compose.yml` | `tests/test_image.py` | fresh clone 100/100 after a second `up -d` (`75312f8`); start-up retry added afterwards, live-tested, fresh clone not re-run |
 
 ## 3. Required documentation, §5 (README:177–195) and `docs/REPORT_TEMPLATE.md`
 
@@ -155,7 +155,7 @@ The report is on Overleaf (#16). The table lists which numbers it can use.
 | Requirement | Status | Evidence |
 |---|---|---|
 | Python 3.11/3.12 | DONE | images on Python 3.12; venv with `uv` (`solution/README.md`) |
-| Docker, one-command start | PARTIAL (#12) | `solution/docker-compose.yml` |
+| Docker, one-command start | DONE (#12 fixed) | `solution/docker-compose.yml` |
 | Tesseract with French | DONE | used only to rebuild `ingestion/out/` (committed); the containers do not need it |
 | Local LLM (Option A) | DONE | `qwen2.5:7b`, `bge-m3` on Ollama; `bge-reranker-v2-m3` (PREREQUIS:57–69) |
 | API LLM (Option B) | NOT DONE, by choice (#13) | — |

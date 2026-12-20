@@ -207,7 +207,7 @@ def main():
         print(f"no {CHUNKS} in {folder}: document index left as it is")  # not an error: ingestion not delivered yet
         return
     try:
-        print("document index:", load(folder, clean=args.clean_source))
+        print("document index:", load(folder, clean=args.clean_source, embed=ollama.embed_patiently))
     except (BadInput, corpus.NotInCorpus) as exc:
         sys.exit(f"ABORT, nothing loaded: {exc}")
 

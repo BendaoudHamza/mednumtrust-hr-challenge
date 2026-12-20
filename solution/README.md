@@ -84,8 +84,9 @@ the same machine as the main stack (the built images were reused, so no image bu
 - After the model warm-up, the first question was answered in 5.1 s. Dev harness: **100 / 100**, p50 2.5 s, p95 5.5 s.
 - The test stack and its volumes were then removed (`docker compose -p <name> down -v`); the main stack was not touched.
 
-If `/health` shows `"knowledge_base": false` after the first start, run `docker compose up -d` again: the one-shot jobs
-that build the knowledge base run once more and the API picks them up.
+The one-shot jobs that build the indexes (`kb`, `docs`) wait for Ollama and retry slow or refused calls for up to
+10 minutes, so a first start needs no second `docker compose up`. `/health` shows `"knowledge_base": true` only once
+both have finished (tables and examples indexed, document passages loaded).
 
 ## Day-to-day commands
 

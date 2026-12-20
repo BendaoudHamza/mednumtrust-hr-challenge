@@ -1082,3 +1082,19 @@ Console only; the API is unchanged (code freeze since 06:00).
   `C:\Users\mosta\Desktop\HACKATHON\fresh_clone_test` is left in place.
 - README: a troubleshooting line. If `/health` shows `"knowledge_base": false`, run `docker compose up -d` again;
   the API picks the result up without a restart (seen on the fresh stack).
+
+## Start-up jobs wait for Ollama (2026-12-20, 07:05–07:25)
+
+Bug from the fresh-clone test: the `kb` and `docs` one-shot jobs died on an Ollama ReadTimeout (two Ollama servers
+sharing the 8 GB GPU) and a second `docker compose up -d` was needed.
+
+- `core/ollama.py`: `patiently()` retries a call on a transient error (timeout, connection refused, HTTP 5xx) with
+  backoff 2, 4, 8 … s capped at 30 s, within a 10-minute budget; a 4xx is raised at once. `wait_ready()` waits until
+  Ollama answers and lists the embedding model. `embed_patiently()` waits, then embeds by batches of 32, each retried.
+- `nl2sql/build_kb.py` and `rag/load.py` use `embed_patiently`. The API itself keeps the plain calls (a user waits).
+- `/health`: `knowledge_base` is true only when the knowledge base has its fingerprint and `app.doc_chunks` has rows.
+- Tests on a fake Ollama with a fake clock (no real wait): timeouts and a 500 are survived; a model not yet pulled is
+  waited for; the backoff is capped and the budget ends it; a 400 is not retried.
+- Live test on the jury image: Ollama container stopped, job started, Ollama started 30 s later. The job retried
+  (2, 4, 8, 16 s) and embedded all 400 invented texts in 54 s. A full fresh clone was not re-run after the fix.
+

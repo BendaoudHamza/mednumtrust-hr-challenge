@@ -91,7 +91,7 @@ def main():
 
         texts = [("table", n, k, t) for n, d in docs.items() for k, t in table_texts(d)]
         texts += [("example", e["id"], k, t) for e in examples for k, t in example_texts(e)]
-        vectors = ollama.embed([t[3] for t in texts])
+        vectors = ollama.embed_patiently([t[3] for t in texts])
         # One transaction: readers see the old knowledge base or the new one, never half of it.
         con.execute("DELETE FROM app.kb_embeddings")
         con.execute("DELETE FROM app.kb_tables")
